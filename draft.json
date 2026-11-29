@@ -1,8 +1,19 @@
 {
   "name": "MTC Document Validation",
-  "edition": "draft-01",
+  "edition": "draft-02",
   "status": "working-draft",
   "kind": "independent-draft",
   "stable": false,
-  "upstreamSubmitted": false
+  "upstreamSubmitted": false,
+  "relatedUpstreamSubmissions": [
+    {
+      "url": "https://github.com/ietf-plants-wg/deploy-use-cases/pull/20",
+      "target": "draft-ietf-plants-mtc-deploy-use-cases, section 3.5.5",
+      "submittedBy": "VeriCommons",
+      "submittedOn": "2026-11-03",
+      "scope": "Narrower archival-plan wording. Neither this draft nor the wording in upstream-amendment.md was submitted.",
+      "state": "draft-open-unmerged",
+      "stateAsOf": "2026-11-29"
+    }
+  ]
 }
