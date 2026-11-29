@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 04.** The edition advances with every change to normative text or validation results.
+**Draft 05.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -35,6 +35,8 @@ The [original signed authority corpus](vectors/raw-authority-bytes.json) and [ca
 The [original publication witness corpus](vectors/raw-publication-witness.json) and [cases](vectors/raw-publication-witness-cases.json) constrain a separate [log-prefix reference](reference/raw-publication-witness.mjs). It checks original entries against a signed application head, an independently admitted earlier anchor, a consistency proof, and a separately signed monitor observation. `MONITORED_STREAM_THROUGH` covers only the logged prefix at that head. The valid four-entry vector deliberately omits a fifth source-signed action: a monitor cannot infer an unsubmitted event, and this result never establishes complete real-world history or document validity.
 
 The [history-resolution reference](reference/history-resolution.mjs), its [original corpus](vectors/raw-history-resolution.json) and [cases](vectors/raw-history-resolution-cases.json) turn source-signed authority records from one monitored log head into `history.mjs` facts when the application admits a source roster equal to the required sources, a no-bypass rule, a publication deadline and an observation time for that head. `knowledgeThrough` is the earlier of the seal's `through` and the observation time minus the deadline. A later head that forks a stream, skips a sequence number or adds a record announced by that cutoff rejects the result.
+
+The [status-resolution reference](reference/status-resolution.mjs), its [original corpus](vectors/raw-status-resolution.json) and [cases](vectors/raw-status-resolution-cases.json) apply the same premises to original OCSP and CRL records logged under one monitored head. The latest record for the target becomes a `certificate-status` fact with `knowledgeThrough` at the earlier of its `nextUpdate` and the observation time minus the deadline. A later head that adds a record issued or revoked by that cutoff rejects the result; a later revocation with an earlier `invalidityDate` adds a `DENY` fact under `use-invalidity-date`.
 
 The [original signed retirement corpus](vectors/raw-retirement-closure.json) and [cases](vectors/raw-retirement-closure-cases.json) constrain a [declared-inventory and retrieval-claim reference](reference/raw-retirement-closure.mjs). It binds an independently signed inventory to a verified log prefix and original document, certificate, status, authority and preservation bytes, then checks signed archive claims against supplied bytes at one check second. `BOUND_RETIREMENT_RETRIEVAL_CLAIMS` does not prove that the archive actually served the bytes then, that its list is globally complete, or that the document is valid. A signed four-entry claimed-final inventory remains bounded despite the unsubmitted fifth same-second `DENY`.
 

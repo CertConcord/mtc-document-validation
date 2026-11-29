@@ -8,7 +8,7 @@ const instant = value => Number.isSafeInteger(value) && value >= 0;
 const printable = value => typeof value === 'string' && /^[\x21-\x7e]+$/.test(value);
 const streamKey = r => JSON.stringify([r.profileId, r.role, r.subjectId, r.scope, r.sourceId]);
 
-function capturePremises(value) {
+export function capturePremises(value) {
   if (!value || typeof value !== 'object') return null;
   const roster = value.sourceRoster;
   const premises = {rosterComplete: value.rosterComplete, noBypass: value.noBypass,
@@ -28,7 +28,7 @@ function capturePremises(value) {
   return premises;
 }
 
-function captureHead(value) {
+export function captureHead(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.entries)) fail('HISTORY_INPUT');
   const entries = [];
   const count = value.entries.length;
@@ -47,7 +47,7 @@ function captureHead(value) {
     proof: copy(value.proof)};
 }
 
-function witness(publicationPolicy, input, evaluatedAt) {
+export function witnessHead(publicationPolicy, input, evaluatedAt) {
   const result = assessRawPublicationWitness({policy: publicationPolicy, ...input,
     knownAt: evaluatedAt});
   const issuedAt = JSON.parse(new TextDecoder('utf-8', {fatal: true})
@@ -74,7 +74,7 @@ export function resolveAuthorityHistory(input) {
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
 
-  const logged = witness(publicationPolicy, resolutionHead, evaluatedAt);
+  const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const parsed = logged.entries.map(parseAuthorityEntry);
   const authority = assessRawAuthorityHistory({document, stateAt, knownAt,
     policy: authorityPolicy, records: parsed.map(x => ({
@@ -113,7 +113,7 @@ export function resolveAuthorityHistory(input) {
     if (!later.anchor || later.anchor.treeSize !== logged.result.treeSize ||
         later.anchor.rootSha256 !== logged.result.rootSha256)
       fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    const next = witness(publicationPolicy, later, evaluatedAt);
+    const next = witnessHead(publicationPolicy, later, evaluatedAt);
     for (const entry of next.entries.slice(logged.result.treeSize)) {
       const item = parseAuthorityEntry(entry);
       const stream = streams.get(streamKey(item.record));
