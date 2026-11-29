@@ -4,6 +4,7 @@ import {certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
+import {assessRawErs} from './raw-ers.mjs';
 
 const OID = {
   signedData: '1.2.840.113549.1.7.2', data: '1.2.840.113549.1.7.1',
@@ -12,6 +13,7 @@ const OID = {
   signatureTimeStamp: '1.2.840.113549.1.9.16.2.14',
   archiveTimestampV3: '0.4.0.1733.2.4', archiveTimestampV2: '1.2.840.113549.1.9.16.2.48',
   longTermValidation: '0.4.0.1733.2.2', sha1: '1.3.14.3.2.26',
+  erInternal: '1.2.840.113549.1.9.16.2.49', erExternal: '1.2.840.113549.1.9.16.2.50',
   certificateValues: '1.2.840.113549.1.9.16.2.23', revocationValues: '1.2.840.113549.1.9.16.2.24',
   sha256: '2.16.840.1.101.3.4.2.1', sha512: '2.16.840.1.101.3.4.2.3', ed25519: '1.3.101.112'
 };
@@ -66,7 +68,7 @@ function derSetMembers(nodes, duplicate, order) {
 // With section 6.3 admitted, archive-time-stamp-v3 attributes may follow; the
 // deprecated archive-time-stamp (ATSv2) and long-term-validation attributes
 // (EN 319 122-1 V1.3.1 annex A.2) reject.
-function longTermUnsigned(nodes, admitArchive) {
+function longTermUnsigned(nodes, admitArchive, admitEvidence) {
   derSetMembers(nodes, 'CADES_ATTRIBUTE_DUPLICATE', 'CADES_ATTRIBUTE_ORDER');
   let token = null;
   const values = [];
@@ -78,6 +80,13 @@ function longTermUnsigned(nodes, admitArchive) {
     if (type === OID.certificateValues || type === OID.revocationValues) fail('CADES_LT_LEGACY_ATTRIBUTE');
     if (admitArchive && (type === OID.archiveTimestampV2 || type === OID.longTermValidation))
       fail('CADES_LTA_LEGACY_ATTRIBUTE');
+    if (admitEvidence && type === OID.erInternal) fail('CADES_ERS_INTERNAL');
+    if (admitEvidence && type === OID.erExternal) {
+      if (items.length !== 1) fail('CADES_ERS_MULTIPLE_VALUES');
+      if (values.some(v => v.evidence)) fail('CADES_ERS_MULTIPLE_ATTRIBUTES');
+      values.push({evidence: true, attribute, token: Buffer.from(raw(items[0]))});
+      continue;
+    }
     if (admitArchive && type === OID.archiveTimestampV3) {
       if (items.length !== 1) fail('CADES_LTA_ATTRIBUTE');
     } else {
@@ -124,6 +133,40 @@ function compareIndex(entries, present) {
   if (entries.some((e, i) => e !== present[i])) fail('CADES_LTA_INDEX_ORDER');
 }
 
+// Removes one node and re-encodes only the lengths of its ancestors, as RFC 4998
+// appendix A requires for the evidence-records attribute; all other bytes stay.
+function withoutNode(ancestors, target) {
+  let replacement = Buffer.alloc(0), child = target;
+  for (const parent of [...ancestors].reverse()) {
+    const inner = Buffer.concat([parent.bytes.subarray(parent.valueStart, child.start), replacement,
+      parent.bytes.subarray(child.end, parent.end)]);
+    const n = inner.length;
+    const length = n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255]
+      : [0x83, n >> 16, (n >> 8) & 255, n & 255];
+    replacement = Buffer.concat([Buffer.from([parent.tag, ...length]), inner]);
+    child = parent;
+  }
+  return replacement;
+}
+
+// Section 6.4. One external-evidence-records attribute (ETSI TS 119 122-3 V1.2.1
+// clause 5.3) holds a section 4.2 EvidenceRecord whose first data group holds
+// the SHA-256 of the ContentInfo without that attribute and of the document.
+function evidenceBinding({entry, ancestors, documentDer, evidence}) {
+  const contentInfo = withoutNode(ancestors, entry.attribute);
+  const record = children(one(entry.token, 0x30));
+  const chains = children(record[record.length - 1]);
+  const timestampEvidence = chains.map(chain => children(chain).map(() => evidence));
+  const result = assessRawErs({evidenceDer: entry.token, objectDer: contentInfo, timestampEvidence,
+    alsoBoundDer: [documentDer]});
+  if (result.decision !== 'BOUND_CLAIMS')
+    fail(result.reasons[0] === 'ERS_TREE_BINDING' ? 'CADES_ERS_UNPROTECTED' : result.reasons[0]);
+  const first = result.observations[0], last = result.observations[result.observations.length - 1];
+  return {lowerMicros: 2n * BigInt(first.genTimeMicros) - BigInt(first.claimedUpperBoundMicros),
+    upperMicros: last.claimedUpperBoundMicros, stamps: result.observations.length,
+    evidenceSha256: result.evidenceSha256};
+}
+
 // Section 6.3. Each archive-time-stamp-v3 is a section 4.1 signed claim over the
 // clause 5.5.3 input of EN 319 122-1 V1.3.1; its ats-hash-index-v3 covers every
 // certificate, status record and unsigned value present when it was made. The
@@ -134,7 +177,7 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
   const h = bytes => digest('sha256', bytes).toString('hex');
   const certificates = children(certificatesNode).map(n => h(raw(n)));
   const crls = children(crlsNode).map(n => h(raw(n)));
-  const hashed = values.map(v => ({...v, hash: h(v.hashed)}));
+  const hashed = values.filter(v => !v.evidence).map(v => ({...v, hash: h(v.hashed)}));
   const archives = hashed.filter(v => v.archive);
   if (!archives.length) fail('CADES_LTA_ARCHIVE_MISSING');
   const prefix = Buffer.concat([contentTypeDer, digest('sha256', documentDer), ...signerFields]);
@@ -143,7 +186,6 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     const stamp = assessRawTimestampToken({tokenDer: entry.token, coveredDer: Buffer.concat([prefix, indexDer]),
       tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy, admitAtsHashIndex: true});
     if (stamp.decision !== 'SIGNED_CLAIM') fail(stamp.reasons[0] ?? 'CADES_LTA_TIMESTAMP');
-    if (!stamp.atsHashIndexDer.equals(indexDer)) fail('CADES_LTA_HASH_INDEX');
     const index = hashIndex(indexDer);
     const covers = archives.filter(other => other !== entry && index.unsigned.includes(other.hash));
     return {entry, stamp, index, covers};
@@ -228,21 +270,25 @@ function longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer, st
 // MTC issuance comes from section 3.4; status, authority, history and
 // preservation stay with their own sections.
 export function assessCadesMtcSignature({signedDataDer, documentDer, certificateDer, mtcPolicy,
-  timestamp, lt, archive}) {
+  timestamp, lt, archive, evidence}) {
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('CADES_INPUT');
   if (archive !== undefined && (lt === undefined || !archive || !Buffer.isBuffer(archive.tsaDer) ||
       !Buffer.isBuffer(archive.issuerDer) || !archive.policy)) fail('CADES_INPUT');
+  if (evidence !== undefined && (lt === undefined || !evidence || !Buffer.isBuffer(evidence.tsaDer) ||
+      !Buffer.isBuffer(evidence.issuerDer) || !evidence.policy)) fail('CADES_INPUT');
   const signedDataSha256 = digest('sha256', signedDataDer).toString('hex');
   const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
   try {
     if (issuance.decision !== 'ISSUANCE_PROVEN') fail(issuance.reason);
     const cert = certificate(certificateDer);
-    const info = children(one(signedDataDer, 0x30));
+    const info0 = one(signedDataDer, 0x30);
+    const info = children(info0);
     if (info.length !== 2 || oid(info[0]) !== OID.signedData) fail('CADES_STRUCTURE');
-    const sd = children(children(expect(info[1], 0xa0))[0]);
+    const sdNode = children(expect(info[1], 0xa0))[0];
+    const sd = children(sdNode);
     let at = 0;
     const version = smallInteger(sd[at++]);
     if (version !== 1 && !(lt !== undefined && version === 5)) fail('CADES_STRUCTURE');
@@ -254,7 +300,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     const certificatesNode = sd[at] && raw(sd[at])[0] === 0xa0 ? sd[at++] : null;
     const crlsNode = sd[at] && raw(sd[at])[0] === 0xa1 ? sd[at++] : null;
     if (crlsNode && lt === undefined) fail('CADES_STRUCTURE');
-    const signerInfos = children(expect(sd[at++], 0x31));
+    const signerInfosNode = expect(sd[at++], 0x31);
+    const signerInfos = children(signerInfosNode);
     if (at !== sd.length || signerInfos.length !== 1) fail('CADES_STRUCTURE');
     const si = children(expect(signerInfos[0], 0x30));
     if (smallInteger(si[0]) !== 1) fail('CADES_STRUCTURE');
@@ -299,9 +346,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (key.asymmetricKeyType !== 'ed25519' || !verify(null, signed, key, signature))
       fail('CADES_SIGNATURE');
 
-    let timestampResult = null, longTermResult = null, archiveResult = null;
+    let timestampResult = null, longTermResult = null, archiveResult = null, recordResult = null;
     if (lt !== undefined) {
-      const {token, values} = longTermUnsigned(unsigned, archive !== undefined);
+      const {token, values} = longTermUnsigned(unsigned, archive !== undefined, evidence !== undefined);
       timestampResult = assessRawTimestampToken({tokenDer: token, coveredDer: signature,
         tsaDer: timestamp.tsaDer, issuerDer: timestamp.issuerDer, policy: timestamp.policy});
       if (timestampResult.decision !== 'SIGNED_CLAIM')
@@ -311,10 +358,20 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       // RFC 5652 section 5.1: version 5 exactly when crls holds an other entry.
       if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
       delete longTermResult.otherRevocationInfo;
+      const recordEntry = values.find(v => v.evidence);
+      if (evidence !== undefined && !recordEntry) fail('CADES_ERS_MISSING');
+      const evidenceResult = recordEntry && evidenceBinding({entry: recordEntry, documentDer, evidence,
+        ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]]});
       if (archive !== undefined)
         archiveResult = archiveChain({values, certificatesNode, crlsNode, contentTypeDer: Buffer.from(raw(encap[0])),
           documentDer, signerFields: si.slice(0, 6).map(f => Buffer.from(raw(f))), archive,
           signatureStamp: timestampResult});
+      if (evidenceResult) {
+        const before = archiveResult ? archiveResult[archiveResult.length - 1].claimedUpperBoundMicros
+          : timestampResult.claimedUpperBoundMicros;
+        if (evidenceResult.lowerMicros < BigInt(before)) fail('CADES_ERS_TIME_ORDER');
+        recordResult = evidenceResult;
+      }
     } else if (timestamp !== undefined) {
       const tokens = unsigned.filter(a => oid(children(a)[0]) === OID.signatureTimeStamp);
       if (tokens.length !== 1 || unsigned.length !== 1) fail('CADES_TIMESTAMP_ATTRIBUTE');
@@ -326,7 +383,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       if (timestampResult.decision !== 'SIGNED_CLAIM')
         fail(timestampResult.reasons[0] ?? 'CADES_TIMESTAMP');
     } else if (unsigned.length) fail('CADES_UNSIGNED_ATTRIBUTE');
-    return {decision: archiveResult ? 'CADES_LTA_BOUND_CLAIMS' : longTermResult ? 'CADES_LT_BOUND_CLAIMS'
+    return {decision: recordResult ? 'CADES_ERS_BOUND_CLAIMS' : archiveResult ? 'CADES_LTA_BOUND_CLAIMS'
+      : longTermResult ? 'CADES_LT_BOUND_CLAIMS'
       : 'CADES_BOUND_CLAIMS', reason: null,
       signedDataSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision,
@@ -335,7 +393,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult,
-        existenceAtMicros: archiveResult[archiveResult.length - 1].claimedUpperBoundMicros} : {})};
+        existenceAtMicros: archiveResult[archiveResult.length - 1].claimedUpperBoundMicros} : {}),
+      ...(recordResult ? {evidenceRecord: {evidenceSha256: recordResult.evidenceSha256,
+        stamps: recordResult.stamps}, existenceAtMicros: recordResult.upperMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',

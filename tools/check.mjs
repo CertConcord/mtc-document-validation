@@ -418,6 +418,22 @@ for(const [id,item] of Object.entries(cadesLta.signedData)){
 for(const vector of cadesLtaCases.cases)
   assert(vector.ltSignedData?Object.hasOwn(cadesLt.signedData,vector.ltSignedData)
     :Object.hasOwn(cadesLta.signedData,vector.signedData),vector.id);
+const cadesErs=json('vectors/raw-cades-ers.json');
+const cadesErsCases=json('vectors/raw-cades-ers-cases.json');
+assert.equal(cadesErs.format,'original-cades-ers-corpus-v1');
+assert.equal(cadesErsCases.format,'original-cades-ers-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cades-ers')
+  .map(x=>[x.id,x.expected]),cadesErsCases.cases.map(x=>[x.id,x.expected]));
+assert(Object.hasOwn(cadesLt.signedData,cadesErs.bases.lt.id));
+assert(Object.hasOwn(cadesLta.signedData,cadesErs.bases.lta.id));
+for(const [id,item] of Object.entries(cadesErs.signedData)){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes,id);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+}
+for(const vector of cadesErsCases.cases)
+  assert(vector.ltSignedData?Object.hasOwn(cadesLt.signedData,vector.ltSignedData)
+    :Object.hasOwn(cadesErs.signedData,vector.signedData),vector.id);
 const custodySuccessor=json('vectors/raw-custody-successor-resolution.json');
 const custodySuccessorCases=json('vectors/raw-custody-successor-resolution-cases.json');
 assert.equal(custodySuccessor.format,'original-custody-successor-resolution-corpus-v1');
