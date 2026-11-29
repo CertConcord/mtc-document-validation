@@ -65,6 +65,8 @@
     {"id":"pades-dts-token-other-policy","pdf":"pades-dts-token-other-policy","timestamp":true,"lt":true,"archive":true,"expected":"TIMESTAMP_POLICY_MISMATCH"},
     {"id":"pades-dss-update-not-append-only","pdf":"pades-dss-update-not-append-only","timestamp":true,"lt":true,"archive":true,"expected":"PADES_DSS"},
     {"id":"pades-dts-annots-replaced","pdf":"pades-dts-annots-replaced","timestamp":true,"lt":true,"archive":true,"expected":"PADES_LATER_REVISION"},
+    {"id":"pades-dts-v-nonzero","pdf":"pades-dts-v-nonzero","timestamp":true,"lt":true,"archive":true,"expected":"PADES_DOC_TIMESTAMP_KEY"},
+    {"id":"pades-dts-merged-field-and-stamp","pdf":"pades-dts-merged-field-and-stamp","timestamp":true,"lt":true,"archive":true,"expected":"PADES_DOC_TIMESTAMP_KEY"},
     {"id":"pades-dts-without-archive-admission","pdf":"pades-b-lta","timestamp":true,"lt":true,"expected":"PADES_DOC_TIMESTAMP_UNADMITTED"},
     {"id":"pades-archive-admission-without-dts","pdf":"pades-b-lt","timestamp":true,"lt":true,"archive":true,"expected":"PADES_DOC_TIMESTAMP_MISSING"}
   ]

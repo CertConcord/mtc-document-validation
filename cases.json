@@ -878,6 +878,8 @@
     {"id":"pades-dts-token-other-policy","expected":"TIMESTAMP_POLICY_MISMATCH","component":"raw-pades"},
     {"id":"pades-dss-update-not-append-only","expected":"PADES_DSS","component":"raw-pades"},
     {"id":"pades-dts-annots-replaced","expected":"PADES_LATER_REVISION","component":"raw-pades"},
+    {"id":"pades-dts-v-nonzero","expected":"PADES_DOC_TIMESTAMP_KEY","component":"raw-pades"},
+    {"id":"pades-dts-merged-field-and-stamp","expected":"PADES_DOC_TIMESTAMP_KEY","component":"raw-pades"},
     {"id":"pades-dts-without-archive-admission","expected":"PADES_DOC_TIMESTAMP_UNADMITTED","component":"raw-pades"},
     {"id":"pades-archive-admission-without-dts","expected":"PADES_DOC_TIMESTAMP_MISSING","component":"raw-pades"},
     {"id":"custody-successor-two-handoffs-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-resolution"},
