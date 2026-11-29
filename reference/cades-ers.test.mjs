@@ -45,9 +45,13 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.signedDataSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));
   if (vector.expected === 'CADES_ERS_BOUND_CLAIMS') {
-    const times = vector.signedData === 'ers-on-lt' ? corpus.times.onLt
+    const chain = corpus.times.multi[vector.signedData];
+    const times = chain ? chain[chain.length - 1] : vector.signedData === 'ers-on-lt' ? corpus.times.onLt
       : vector.signedData === 'ers-on-lta' ? corpus.times.onLta : [corpus.times.signatureTimestampUpper + 1];
-    assert.equal(result.evidenceRecord.stamps, times.length);
+    assert.equal(result.evidenceRecords.length, chain ? chain.length : 1);
+    if (chain) assert.deepEqual(result.evidenceRecords.map(r => r.lastUpperBoundMicros),
+      chain.map(ts => String((ts[ts.length - 1] + 1) * 1000000)));
+    assert.equal(result.evidenceRecords[result.evidenceRecords.length - 1].stamps, times.length);
     assert.equal(result.existenceAtMicros, String((times[times.length - 1] + 1) * 1000000));
     assert.equal(Object.hasOwn(result, 'archiveTimestamps'), vector.archive === true);
   }
