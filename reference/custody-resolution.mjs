@@ -98,6 +98,9 @@ export function resolveCustodyHistory(input) {
   if (knowledgeThrough < last.acceptedAt) return bounded('HISTORY_CUTOFF_BEFORE_RECORD');
 
   let lastRaw = handoffs.at(-1).raw;
+  // A later handoff keeps the set the resolved chain uses. A move to a successor
+  // set must first appear in a resolved head, where section 5.4 checks it.
+  const currentSet = handoffs.at(-1).row.requiredSetSha256;
   const previousValues = new Set(handoffs.map(x => x.row.previousSha256));
   const observedItems = new Map(observations.map(x => [x.row.handoffId, JSON.stringify(x.row.items)]));
   for (const later of laterHeads) {
@@ -120,6 +123,7 @@ export function resolveCustodyHistory(input) {
       if (previousValues.has(item.row.previousSha256)) fail('HISTORY_FORK');
       if (item.row.previousSha256 !== sha(lastRaw)) fail('HISTORY_SEQUENCE_GAP');
       if (item.row.acceptedAt <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
+      if (item.row.requiredSetSha256 !== currentSet) fail('TRANSFER_SET_GAP');
       previousValues.add(item.row.previousSha256);
       lastRaw = item.raw;
     }
