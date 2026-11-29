@@ -136,11 +136,13 @@ export function assessRawMtcStatus(input) {
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
       observedAt: receipt.observedAt, sourceId: receipt.sourceId}
   };
-  return assessStatus(captured, (target, issuer, policy, stateAt, kind) => {
+  let mtcRevision;
+  const result = assessStatus(captured, (target, issuer, policy, stateAt, kind) => {
     const issuance = assessRawMtcIssuance({certificateDer: target.encoded,
       policy: mtcPolicy});
     if (issuance.decision !== 'ISSUANCE_PROVEN')
       throw new DerError(issuance.reason);
+    mtcRevision = issuance.mtcRevision;
     const admitted = admittedPolicy(mtcPolicy);
     const caKey = admitted.cosigners.get(mtcPolicy.caIdHex).key;
     const usage = admittedMtcIssuer(target, issuer, policy.issuerSha256,
@@ -150,4 +152,5 @@ export function assessRawMtcStatus(input) {
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
   }, true);
+  return mtcRevision === undefined ? result : {...result, mtcRevision};
 }

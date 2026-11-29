@@ -71,6 +71,10 @@ test('MTC proof and direct CA status edges use the same original target', async 
     assert.equal(actual.decision, item.expected, item.id);
     assert.deepEqual(actual.reasons, item.reason ? [item.reason] : [], item.id);
     assert.equal(actual.recordSha256, corpus.objects[item.record].sha256, item.id);
+    if (['GOOD', 'REVOKED', 'UNKNOWN'].includes(item.expected))
+      assert.equal(actual.mtcRevision, item.mtcRevision ?? '07', item.id);
+    if (item.reason === 'MTC_UNSUPPORTED' || item.reason === 'MTC_COSIGNER_QUORUM')
+      assert.ok(!Object.hasOwn(actual, 'mtcRevision'), item.id);
     for (const forbidden of ['VALID', 'historyComplete', 'knowledgeThrough'])
       assert.ok(!Object.hasOwn(actual, forbidden), `${item.id}: ${forbidden}`);
   });
