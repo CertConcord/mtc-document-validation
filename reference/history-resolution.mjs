@@ -85,8 +85,11 @@ export function resolveAuthorityHistory(input) {
   const requirements = authorityPolicy.requirements.map(r => ({profileId: authorityPolicy.profileId,
     role: r.role, subjectId: r.subjectId, scope: r.scope, sourceId: r.sourceId,
     publicKeySpkiBase64: r.publicKeySpkiBase64}));
-  if (!requirements.every(r => premises.sourceRoster.includes(r.sourceId)))
+  const requiredSources = new Set(requirements.map(r => r.sourceId));
+  if (![...requiredSources].every(id => premises.sourceRoster.includes(id)))
     return bounded('HISTORY_ROSTER_INCOMPLETE');
+  if (premises.sourceRoster.length !== requiredSources.size)
+    return bounded('HISTORY_ROSTER_MISMATCH');
   if (authority.decision !== 'BOUND_CLAIMS') return bounded('HISTORY_CLAIMS_NOT_BOUND');
   if (premises.headObservedAt < logged.issuedAt || premises.headObservedAt > evaluatedAt)
     fail('HISTORY_OBSERVATION_CLOCK');

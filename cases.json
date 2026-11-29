@@ -644,6 +644,7 @@
     {"id":"resolution-no-bypass-not-admitted","expected":"BOUNDED","component":"raw-history-resolution"},
     {"id":"resolution-roster-not-declared-complete","expected":"BOUNDED","component":"raw-history-resolution"},
     {"id":"resolution-roster-missing-source","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-roster-extra-source","expected":"BOUNDED","component":"raw-history-resolution"},
     {"id":"resolution-monitor-time-not-admitted-clock","expected":"BOUNDED","component":"raw-history-resolution"},
     {"id":"resolution-observation-before-head-issue","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-history-resolution"},
     {"id":"resolution-observation-after-evaluation","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-history-resolution"},

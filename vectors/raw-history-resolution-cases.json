@@ -18,6 +18,7 @@
     {"id":"resolution-no-bypass-not-admitted","premises":{"noBypass":false},"expected":"BOUNDED","reason":"HISTORY_PREMISES_NOT_ADMITTED"},
     {"id":"resolution-roster-not-declared-complete","premises":{"rosterComplete":false},"expected":"BOUNDED","reason":"HISTORY_PREMISES_NOT_ADMITTED"},
     {"id":"resolution-roster-missing-source","premises":{"sourceRoster":["issuer-registry-R"]},"expected":"BOUNDED","reason":"HISTORY_ROSTER_INCOMPLETE"},
+    {"id":"resolution-roster-extra-source","premises":{"sourceRoster":["issuer-registry-R","action-registry-R","issuer-registry-X"]},"expected":"BOUNDED","reason":"HISTORY_ROSTER_MISMATCH"},
     {"id":"resolution-monitor-time-not-admitted-clock","omitPremise":"headObservedAt","expected":"BOUNDED","reason":"HISTORY_PREMISES_NOT_ADMITTED"},
     {"id":"resolution-observation-before-head-issue","premises":{"headObservedAt":205},"expected":"HISTORY_OBSERVATION_CLOCK"},
     {"id":"resolution-observation-after-evaluation","premises":{"headObservedAt":221},"expected":"HISTORY_OBSERVATION_CLOCK"},
