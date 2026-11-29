@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 15.** The edition advances with every change to normative text or validation results.
+**Draft 16.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -64,7 +64,7 @@ With an evidence record, the [ERS corpus](vectors/raw-cades-ers.json) and [cases
 
 The [PAdES reference](reference/pades-mtc.mjs), its [original corpus](vectors/raw-pades.json) and [cases](vectors/raw-pades-cases.json) apply EN 319 142-1 V1.3.1 to a classic cross-reference PDF 1.7 file: one `ETSI.CAdES.detached` signature whose gapless ByteRange covers the signed revision, `/M` as the signing time, and at B-LT a DSS in a later revision that carries the certificates and status records of the CAdES B-LT rules. At B-LTA, document timestamps in later revisions follow DSS revisions, each covering its whole revision except its own Contents. The results are `PADES_BOUND_CLAIMS`, `PADES_LT_BOUND_CLAIMS` and `PADES_LTA_BOUND_CLAIMS`.
 
-The [JAdES reference](reference/jades-mtc.mjs), its [original corpus](vectors/raw-jades.json) and [cases](vectors/raw-jades-cases.json) apply TS 119 182-1 V1.2.1 to a flattened JWS JSON signature with an `Ed25519` key (RFC 9864), `x5t#S256` and `iat`. At B-T the `etsiU` carries a `sigTst` over the signature value, and at B-LT a `tstVD` with the TSA certificates, `xVals` with the CA representation and `rVals` with the status records. The results are `JADES_BOUND_CLAIMS` and `JADES_LT_BOUND_CLAIMS`.
+The [JAdES reference](reference/jades-mtc.mjs), its [original corpus](vectors/raw-jades.json) and [cases](vectors/raw-jades-cases.json) apply TS 119 182-1 V1.2.1 to a flattened JWS JSON signature with an `Ed25519` key (RFC 9864), `x5t#S256` and `iat`. At B-T the `etsiU` carries a `sigTst` over the signature value, and at B-LT a `tstVD` with the TSA certificates, `xVals` with the CA representation and `rVals` with the status records. At B-LTA, `arcTst` elements cover the payload, protected header, signature value and the preceding `etsiU` elements. The results are `JADES_BOUND_CLAIMS`, `JADES_LT_BOUND_CLAIMS` and `JADES_LTA_BOUND_CLAIMS`.
 
 Run with Node.js 24.15 or later:
 

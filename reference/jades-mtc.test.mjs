@@ -41,7 +41,8 @@ test('original JAdES corpus is pinned and its positive signing input verifies in
 for (const vector of vectors.cases) test(vector.id, () => {
   const item = corpus.jws[vector.jws];
   const result = assessJadesMtcSignature({jwsJson: item.json, certificateDer: certificate('target'),
-    mtcPolicy: corpus.mtcPolicy, ...(vector.timestamp ? {timestamp} : {}), ...(vector.lt ? {lt} : {})});
+    mtcPolicy: corpus.mtcPolicy, ...(vector.timestamp ? {timestamp} : {}), ...(vector.lt ? {lt} : {}),
+    ...(vector.archive ? {archive: timestamp} : {})});
   assert.equal(result.reason ?? result.decision, vector.expected);
   assert.equal(result.jwsSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));
@@ -50,5 +51,11 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.equal(result.payloadSha256, corpus.document.sha256);
     assert.equal(result.timestamp === null, !vector.timestamp);
     if (vector.lt) assert.equal(result.longTerm.stateAtMicros, String(corpus.timestampBounds.upper * 1000000));
+    if (vector.archive) {
+      const {first, second} = corpus.archiveTimes;
+      const times = vector.jws === 'jades-b-lta-two-archives' ? [first, second] : [first];
+      assert.deepEqual(result.archiveTimestamps.map(a => a.genTime), times);
+      assert.equal(result.existenceAtMicros, String((times[times.length - 1] + 1) * 1000000));
+    }
   }
 });

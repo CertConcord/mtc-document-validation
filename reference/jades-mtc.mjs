@@ -8,7 +8,32 @@ import {assessLongTermValues} from './cades-mtc.mjs';
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest();
 const PROTECTED = new Set(['alg', 'cty', 'x5t#S256', 'x5c', 'iat']);
-const ETSIU = new Set(['sigTst', 'tstVD', 'xVals', 'rVals']);
+const ETSIU = new Set(['sigTst', 'tstVD', 'xVals', 'rVals', 'arcTst']);
+
+// JSON.parse keeps the last of duplicate member names (RFC 7515 section 4 allows
+// that); this subset rejects them instead, so first-wins parsers read the same.
+function duplicateMembers(text) {
+  const stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1));
+        if (top.keys.has(key)) return true;
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = j;
+    } else if (ch === '{') stack.push({keys: new Set(), expectKey: true});
+    else if (ch === '[') stack.push(null);
+    else if (ch === '}' || ch === ']') stack.pop();
+    else if (ch === ',' && stack[stack.length - 1]) stack[stack.length - 1].expectKey = true;
+  }
+  return false;
+}
 
 // Strict decoders: the encoded text must be the canonical encoding of its bytes.
 function base64url(text, code) {
@@ -25,7 +50,9 @@ function base64(text, code) {
 }
 function json(bytes, code) {
   try {
-    const value = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    const text = Buffer.from(bytes).toString('utf8');
+    const value = JSON.parse(text);
+    if (duplicateMembers(text)) fail('JADES_DUPLICATE_MEMBER');
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail(code);
     return value;
   } catch (error) {
@@ -36,7 +63,9 @@ function json(bytes, code) {
 const exactKeys = (object, keys) => Object.keys(object).length === keys.length && keys.every(k => Object.hasOwn(object, k));
 
 // One tstContainer (TS 119 182-1 V1.2.1 clause 5.4.3) with one token and no canonAlg.
-function container(value) {
+// Requirement l) lets an arcTst hold several tokens; this subset returns UNSUPPORTED.
+function container(value, archive = false) {
+  if (archive && Array.isArray(value?.tstTokens) && value.tstTokens.length > 1) fail('JADES_ARCHIVE_TOKENS_UNSUPPORTED');
   if (!value || typeof value !== 'object' || !exactKeys(value, ['tstTokens']) ||
       !Array.isArray(value.tstTokens) || value.tstTokens.length !== 1 ||
       !value.tstTokens[0] || !exactKeys(value.tstTokens[0], ['val'])) fail('JADES_TIMESTAMP_CONTAINER');
@@ -44,24 +73,28 @@ function container(value) {
 }
 
 // The etsiU array (clause 5.3.1): base64url-encoded JSON objects, each with
-// exactly one of sigTst, tstVD, xVals and rVals, each at most once, in the
-// order sigTst, tstVD immediately after it (clause 5.3.6.1), xVals, rVals.
+// exactly one component. Before the first arcTst: sigTst, tstVD immediately
+// after it (clause 5.3.6.1), xVals and rVals, each at most once and in that
+// order. From the first arcTst on: only further arcTst elements.
 function unsigned(header) {
-  if (header === undefined) return {};
+  if (header === undefined) return {found: {}, items: [], archives: []};
   if (!header || typeof header !== 'object' || !exactKeys(header, ['etsiU']) || !Array.isArray(header.etsiU))
     fail('JADES_UNPROTECTED_HEADER');
-  const found = {}, order = [];
-  for (const item of header.etsiU) {
+  const found = {}, order = [], archives = [];
+  header.etsiU.forEach((item, index) => {
     const object = json(base64url(item, 'JADES_ETSIU'), 'JADES_ETSIU');
     const keys = Object.keys(object);
-    if (keys.length !== 1 || !ETSIU.has(keys[0]) || Object.hasOwn(found, keys[0])) fail('JADES_ETSIU');
+    if (keys.length !== 1 || !ETSIU.has(keys[0])) fail('JADES_ETSIU');
+    if (keys[0] === 'arcTst') { archives.push({index, value: object.arcTst}); return; }
+    if (archives.length) fail('JADES_ETSIU_ORDER');
+    if (Object.hasOwn(found, keys[0])) fail('JADES_ETSIU');
     found[keys[0]] = object[keys[0]];
     order.push(keys[0]);
-  }
+  });
   const rank = {sigTst: 0, tstVD: 1, xVals: 2, rVals: 3};
   if (order.some((k, i) => i && rank[order[i - 1]] >= rank[k]) ||
       (found.tstVD && order[order.indexOf('tstVD') - 1] !== 'sigTst')) fail('JADES_ETSIU_ORDER');
-  return found;
+  return {found, items: header.etsiU, archives};
 }
 
 // A list of {x509Cert} objects with base64 DER values.
@@ -77,11 +110,13 @@ const sameSet = (list, expected) => list.length === expected.length && expected.
 // Section 6.6. A JAdES baseline signature (TS 119 182-1 V1.2.1) in flattened JWS
 // JSON serialization with an attached payload, signed with Ed25519 (RFC 8037, RFC 9864) by
 // one retained standalone MTC certificate.
-export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, timestamp, lt}) {
+export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, timestamp, lt, archive}) {
   if (typeof jwsJson !== 'string' || !Buffer.isBuffer(certificateDer)) fail('JADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
+  if (archive !== undefined && (lt === undefined || !archive || !Buffer.isBuffer(archive.tsaDer) ||
+      !Buffer.isBuffer(archive.issuerDer) || !archive.policy)) fail('JADES_INPUT');
   const jwsSha256 = digest(Buffer.from(jwsJson, 'utf8')).toString('hex');
   const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
   try {
@@ -113,8 +148,9 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     if (key.asymmetricKeyType !== 'ed25519' || signature.length !== 64 ||
         !verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
 
-    const etsiU = unsigned(jws.header);
-    let stamp = null, longTerm = null;
+    const {found: etsiU, items, archives} = unsigned(jws.header);
+    let stamp = null, longTerm = null, archiveTimestamps = [];
+    if (archives.length && archive === undefined) fail('JADES_ETSIU_UNADMITTED');
     if (timestamp === undefined) {
       if (Object.keys(etsiU).length) fail('JADES_ETSIU_UNADMITTED');
     } else {
@@ -148,11 +184,30 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
           lt, timestamp, certificateDer, stamp});
       }
     }
-    return {decision: longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: null, jwsSha256,
+    if (archive !== undefined) {
+      if (!archives.length) fail('JADES_ARCHIVE_TIMESTAMP_MISSING');
+      // Clause 5.3.6.2.3 steps 1 b), 3 to 6 and 7a): payload, protected header and
+      // signature value, each base64url and separated by '.', then a '.' and the
+      // characters of every preceding etsiU element (without JSON quotes), in order.
+      let previousUpper = BigInt(stamp.claimedUpperBoundMicros);
+      archiveTimestamps = archives.map(({index, value}) => {
+        const covered = Buffer.from(`${jws.payload}.${jws.protected}.${jws.signature}.` + items.slice(0, index).join(''), 'ascii');
+        const claim = assessRawTimestampToken({tokenDer: container(value, true), coveredDer: covered,
+          tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy});
+        if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
+        if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('JADES_LTA_TIME_ORDER');
+        previousUpper = BigInt(claim.claimedUpperBoundMicros);
+        return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros};
+      });
+    }
+    return {decision: archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS' : longTerm ? 'JADES_LT_BOUND_CLAIMS'
+      : 'JADES_BOUND_CLAIMS', reason: null, jwsSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros},
-      ...(longTerm ? {longTerm} : {})};
+      ...(longTerm ? {longTerm} : {}),
+      ...(archiveTimestamps.length ? {archiveTimestamps,
+        existenceAtMicros: archiveTimestamps[archiveTimestamps.length - 1].claimedUpperBoundMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', reason: error.code, jwsSha256};
