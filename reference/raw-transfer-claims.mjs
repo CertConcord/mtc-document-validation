@@ -74,6 +74,36 @@ function sortedUnique(items, getId) {
   }
   return true;
 }
+// A logged handoff entry is its original JSON followed by the predecessor and
+// successor signatures; a logged observation is its JSON and one signature.
+export function parseTransferEntry(entry) {
+  if (!Buffer.isBuffer(entry)) fail('TRANSFER_ENTRY');
+  const attempt = (signatureBytes, keys, code) => {
+    if (entry.length <= signatureBytes) return null;
+    try { return record(Buffer.from(entry.subarray(0, -signatureBytes)), keys, code); }
+    catch { return null; }
+  };
+  const handoff = attempt(128, HANDOFF_KEYS, 'TRANSFER_HANDOFF');
+  if (handoff) return {kind: 'handoff', row: handoff,
+    raw: Buffer.from(entry.subarray(0, -128)),
+    predecessorSignature: Buffer.from(entry.subarray(-128, -64)),
+    successorSignature: Buffer.from(entry.subarray(-64))};
+  const observation = attempt(64, OBSERVATION_KEYS, 'TRANSFER_OBSERVATION');
+  if (observation) return {kind: 'observation', row: observation,
+    raw: Buffer.from(entry.subarray(0, -64)), signature: Buffer.from(entry.subarray(-64))};
+  fail('TRANSFER_ENTRY');
+}
+
+export function verifyTransferEntry(item, fromSpki, toSpki) {
+  if (item.kind === 'handoff') {
+    verified(item.raw, item.predecessorSignature, HANDOFF_DOMAIN,
+      publicKey(fromSpki).parsed, 'TRANSFER_SIGNATURE');
+    verified(item.raw, item.successorSignature, HANDOFF_DOMAIN,
+      publicKey(toSpki).parsed, 'TRANSFER_SIGNATURE');
+  } else verified(item.raw, item.signature, OBSERVATION_DOMAIN,
+    publicKey(fromSpki).parsed, 'TRANSFER_SIGNATURE');
+}
+
 function copyList(value, code) {
   if (!Array.isArray(value)) fail(code);
   const count = value.length;
