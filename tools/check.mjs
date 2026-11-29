@@ -330,6 +330,22 @@ for(const [name,item] of Object.entries(resolution.heads))
 for(const vector of resolutionCases.cases)
   for(const name of [vector.head,...(vector.laterHeads??[])])
     if(name!==undefined)assert(Object.hasOwn(resolution.heads,name),`${vector.id}: ${name}`);
+const statusResolution=json('vectors/raw-status-resolution.json');
+const statusResolutionCases=json('vectors/raw-status-resolution-cases.json');
+assert.equal(statusResolution.format,'original-status-resolution-corpus-v1');
+assert.equal(statusResolutionCases.format,'original-status-resolution-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-status-resolution')
+  .map(x=>[x.id,x.expected]),statusResolutionCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(statusResolution.records)){
+  const bytes=item.origin==='created'?Buffer.from(item.derBase64,'base64'):
+    Buffer.from(json(`vectors/${item.origin}`).objects[item.object??id].derBase64,'base64');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+}
+for(const [name,item] of Object.entries(statusResolution.heads))
+  for(const id of item.entryIds)assert(Object.hasOwn(statusResolution.records,id),`${name}: ${id}`);
+for(const vector of statusResolutionCases.cases)
+  for(const name of [vector.head,...(vector.laterHeads??[])])
+    if(name!==undefined)assert(Object.hasOwn(statusResolution.heads,name),`${vector.id}: ${name}`);
 const mtcVectors=json('vectors/raw-mtc-cases.json');
 const mtcDer=json('vectors/raw-mtc-der.json');
 assert.equal(mtcVectors.format,'original-mtc07-issuance-cases-v1');
