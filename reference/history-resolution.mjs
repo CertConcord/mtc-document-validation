@@ -2,6 +2,7 @@ import {TextDecoder} from 'node:util';
 import {assessRawAuthorityHistory, parseAuthorityEntry,
   verifyAuthorityEntry} from './raw-authority-history.mjs';
 import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
+import {assessRawTimestamp} from './raw-timestamp.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -10,10 +11,11 @@ const streamKey = r => JSON.stringify([r.profileId, r.role, r.subjectId, r.scope
 
 export function capturePremises(value) {
   if (!value || typeof value !== 'object') return null;
+  if (value.logClock !== undefined && value.headObservedAt !== undefined) fail('HISTORY_INPUT');
   const roster = value.sourceRoster;
   const premises = {rosterComplete: value.rosterComplete, noBypass: value.noBypass,
     publicationDeadlineSeconds: value.publicationDeadlineSeconds,
-    headObservedAt: value.headObservedAt, sourceRoster: []};
+    headObservedAt: value.headObservedAt, logClock: value.logClock, sourceRoster: []};
   if (!Array.isArray(roster)) return null;
   const count = roster.length;
   if (!Number.isSafeInteger(count) || count < 1) return null;
@@ -22,10 +24,31 @@ export function capturePremises(value) {
     if (!printable(id) || premises.sourceRoster.includes(id)) return null;
     premises.sourceRoster.push(id);
   }
+  const clock = premises.logClock === true ||
+    (premises.logClock === undefined && instant(premises.headObservedAt));
   if (premises.rosterComplete !== true || premises.noBypass !== true ||
-      !instant(premises.publicationDeadlineSeconds) || !instant(premises.headObservedAt))
-    return null;
+      !instant(premises.publicationDeadlineSeconds) || !clock) return null;
+  if (premises.logClock === undefined) delete premises.logClock;
+  else delete premises.headObservedAt;
   return premises;
+}
+
+// The observation time of the resolution head: an admitted observation, or
+// the head's own signed issuedAt under an admitted log clock. An RFC 3161
+// timestamp over the head record only checks that issuedAt is not later than
+// its claimed upper bound; it never moves the observation time.
+export function headObservation(premises, logged, evaluatedAt, headTimestamp, headRaw) {
+  const at = premises.logClock ? logged.issuedAt : premises.headObservedAt;
+  if (at < logged.issuedAt || at > evaluatedAt) fail('HISTORY_OBSERVATION_CLOCK');
+  if (headTimestamp === undefined) return at;
+  if (!premises.logClock || !headTimestamp || typeof headTimestamp !== 'object') fail('HISTORY_INPUT');
+  const stamp = assessRawTimestamp({responseDer: headTimestamp.responseDer,
+    requestDer: headTimestamp.requestDer, coveredDer: headRaw, tsaDer: headTimestamp.tsaDer,
+    issuerDer: headTimestamp.issuerDer, policy: headTimestamp.policy});
+  if (stamp.decision !== 'SIGNED_CLAIM') fail(stamp.reasons[0] ?? 'HISTORY_LOG_CLOCK_TIMESTAMP');
+  if (BigInt(logged.issuedAt) * 1000000n > BigInt(stamp.claimedUpperBoundMicros))
+    fail('HISTORY_LOG_CLOCK_CONTRADICTED');
+  return at;
 }
 
 export function captureHead(value) {
@@ -91,10 +114,9 @@ export function resolveAuthorityHistory(input) {
   if (premises.sourceRoster.length !== requiredSources.size)
     return bounded('HISTORY_ROSTER_MISMATCH');
   if (authority.decision !== 'BOUND_CLAIMS') return bounded('HISTORY_CLAIMS_NOT_BOUND');
-  if (premises.headObservedAt < logged.issuedAt || premises.headObservedAt > evaluatedAt)
-    fail('HISTORY_OBSERVATION_CLOCK');
-
-  const observedLimit = premises.headObservedAt - premises.publicationDeadlineSeconds;
+  const observedAt = headObservation(premises, logged, evaluatedAt, input.headTimestamp,
+    resolutionHead.head.raw);
+  const observedLimit = observedAt - premises.publicationDeadlineSeconds;
   const streams = new Map();
   for (const r of requirements) streams.set(streamKey(r), {...r, chain: []});
   for (const item of parsed) {

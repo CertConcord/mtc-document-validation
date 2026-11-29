@@ -10,9 +10,19 @@ const vectors = JSON.parse(readFileSync(new URL('../vectors/raw-history-resoluti
 const b64 = value => Buffer.from(value, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const otherKey = corpus.publicationPolicy.monitorPublicKeySpkiBase64;
+const clock = JSON.parse(readFileSync(new URL('../vectors/raw-log-clock.json', import.meta.url)));
+const tsaCorpus = JSON.parse(readFileSync(new URL(`../vectors/${clock.timestampPolicy.corpus}`, import.meta.url)));
+const tsaDer = id => b64(tsaCorpus.objects[id].base64);
+const tsa = tsaDer(clock.timestampPolicy.tsa), tsaIssuer = tsaDer(clock.timestampPolicy.issuer);
+function headTimestamp(name) {
+  const item = clock.timestamps[name];
+  return {responseDer: b64(item.responseBase64), requestDer: b64(item.requestBase64), tsaDer: tsa,
+    issuerDer: tsaIssuer, policy: {issuerSha256: sha(tsaIssuer), tsaSha256: sha(tsa),
+      policyOid: clock.timestampPolicy.policyOid, maxAccuracyMicros: clock.timestampPolicy.maxAccuracyMicros}};
+}
 
 function head(name, mutateEntry) {
-  const item = corpus.heads[name];
+  const item = name === 'future' ? clock.futureHead : corpus.heads[name];
   const entries = item.entryIds.map(id => b64(corpus.records[id].base64));
   if (mutateEntry !== undefined) entries[mutateEntry][10] ^= 1;
   return {entries, anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'),
@@ -24,12 +34,18 @@ function input(vector) {
   const d = vectors.defaults;
   let premises = vector.premises === null ? undefined : {...d.premises, ...vector.premises};
   if (premises && vector.omitPremise) delete premises[vector.omitPremise];
+  if (premises && vector.logClock) {
+    premises.logClock = true;
+    if (!vector.bothClocks) delete premises.headObservedAt;
+  }
   const authorityPolicy = structuredClone(corpus.authorityPolicy);
   if (vector.wrongKey) authorityPolicy.requirements.find(r => r.sourceId === vector.wrongKey)
     .publicKeySpkiBase64 = otherKey;
   return {document: vector.otherDocument ? Buffer.from('another document\n') : b64(corpus.document.base64),
-    stateAt: d.stateAt, knownAt: d.knownAt, evaluatedAt: d.evaluatedAt, authorityPolicy,
-    publicationPolicy: corpus.publicationPolicy, premises,
+    stateAt: d.stateAt, knownAt: d.knownAt, evaluatedAt: vector.evaluatedAt ?? d.evaluatedAt,
+    authorityPolicy, premises,
+    publicationPolicy: vector.head === 'future' ? clock.futureHead.publicationPolicy : corpus.publicationPolicy,
+    ...(vector.headTimestamp ? {headTimestamp: headTimestamp(vector.headTimestamp)} : {}),
     resolutionHead: head(vector.head ?? d.head, vector.mutateEntry),
     laterHeads: (vector.laterHeads ?? []).map(name => head(name))};
 }
@@ -59,7 +75,9 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.ok(!Object.hasOwn(result, 'facts'));
     return;
   }
-  assert.deepEqual(result.premises, {...vectors.defaults.premises, ...vector.premises});
+  const expectedPremises = {...vectors.defaults.premises, ...vector.premises};
+  if (vector.logClock) { delete expectedPremises.headObservedAt; expectedPremises.logClock = true; }
+  assert.deepEqual(result.premises, expectedPremises);
   for (const stream of result.streams) {
     assert.equal(stream.sealThrough, 205);
     assert.equal(stream.knowledgeThrough, vector.knowledgeThrough);

@@ -329,7 +329,17 @@ for(const [name,item] of Object.entries(resolution.heads))
   for(const id of item.entryIds)assert(Object.hasOwn(resolution.records,id),`${name}: ${id}`);
 for(const vector of resolutionCases.cases)
   for(const name of [vector.head,...(vector.laterHeads??[])])
-    if(name!==undefined)assert(Object.hasOwn(resolution.heads,name),`${vector.id}: ${name}`);
+    if(name!==undefined)assert(name==='future'||Object.hasOwn(resolution.heads,name),`${vector.id}: ${name}`);
+const logClock=json('vectors/raw-log-clock.json');
+assert.equal(logClock.format,'original-log-clock-corpus-v1');
+assert.deepEqual(logClock.futureHead.entryIds,resolution.heads.base.entryIds);
+for(const [id,item] of Object.entries(logClock.timestamps)){
+  for(const field of ['response','request'])
+    assert.equal(createHash('sha256').update(Buffer.from(item[`${field}Base64`],'base64')).digest('hex'),
+      item[`${field}Sha256`],`${id}: ${field}`);
+}
+for(const vector of resolutionCases.cases)
+  if(vector.headTimestamp)assert(Object.hasOwn(logClock.timestamps,vector.headTimestamp),vector.id);
 const statusResolution=json('vectors/raw-status-resolution.json');
 const statusResolutionCases=json('vectors/raw-status-resolution-cases.json');
 assert.equal(statusResolution.format,'original-status-resolution-corpus-v1');

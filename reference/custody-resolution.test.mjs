@@ -59,7 +59,8 @@ function input(vector) {
         admittedNewItems: []}} : {})},
     requiredSetRaw: b64(transfer.requiredSetRawBase64), supplied,
     publicationPolicy: corpus.publicationPolicy,
-    premises: vector.premises === null ? undefined : {...d.premises, ...vector.premises},
+    premises: vector.premises === null ? undefined : {...d.premises, ...vector.premises,
+      ...(vector.logClock ? {headObservedAt: undefined, logClock: true} : {})},
     resolutionHead: head(headName, vector.mutateEntry),
     laterHeads: (vector.laterHeads ?? []).map(name => head(name))};
 }

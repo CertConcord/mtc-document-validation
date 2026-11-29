@@ -33,6 +33,7 @@ function input(vector) {
   const stream = vectors.streams[vector.stream ?? d.stream];
   const source = sources[stream.corpus];
   const premises = vector.premises === null ? undefined : {...d.premises, ...vector.premises};
+  if (premises && vector.logClock) { delete premises.headObservedAt; premises.logClock = true; }
   const statusPolicy = {...stream.policy, ...vector.streamPolicy,
     issuerSha256: vector.issuerSha256 ?? source.objects[stream.issuer].sha256};
   return {targetDer: b64(source.objects[stream.target].derBase64),
