@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, witnessHead} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, witnessHead} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -77,8 +77,8 @@ export function resolveStatusHistory(input) {
   if (!premises) return bounded('HISTORY_PREMISES_NOT_ADMITTED');
   if (!premises.sourceRoster.includes(stream.sourceId)) return bounded('HISTORY_ROSTER_INCOMPLETE');
   if (premises.sourceRoster.length !== 1) return bounded('HISTORY_ROSTER_MISMATCH');
-  if (premises.headObservedAt < logged.issuedAt || premises.headObservedAt > evaluatedAt)
-    fail('HISTORY_OBSERVATION_CLOCK');
+  const observedAt = headObservation(premises, logged, evaluatedAt, input.headTimestamp,
+    resolutionHead.head.raw);
 
   const records = logged.entries.map(entry => observe(entry, context)).filter(Boolean);
   if (!records.length) return bounded('HISTORY_STATUS_NOT_LOGGED');
@@ -88,7 +88,7 @@ export function resolveStatusHistory(input) {
   const selected = latest[0];
   if (selected.nextUpdate === null) return bounded('HISTORY_STATUS_NO_NEXT_UPDATE');
   const knowledgeThrough = Math.min(selected.nextUpdate,
-    premises.headObservedAt - premises.publicationDeadlineSeconds);
+    observedAt - premises.publicationDeadlineSeconds);
   if (knowledgeThrough < selected.issuedAt) return bounded('HISTORY_CUTOFF_BEFORE_RECORD');
 
   const base = {profileId: stream.profileId, role: stream.role, subjectId: stream.subjectId,

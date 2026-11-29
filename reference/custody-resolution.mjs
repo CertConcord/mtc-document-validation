@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, witnessHead} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, witnessHead} from './history-resolution.mjs';
 import {assessRawTransferClaims, parseTransferEntry, verifyTransferEntry} from './raw-transfer-claims.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -71,8 +71,8 @@ export function resolveCustodyHistory(input) {
     return bounded('HISTORY_ROSTER_INCOMPLETE');
   if (premises.sourceRoster.length !== custodians.length) return bounded('HISTORY_ROSTER_MISMATCH');
   if (handoffs.some(x => !keys.has(x.row.toId))) fail('HISTORY_ROSTER_MISMATCH');
-  if (premises.headObservedAt < logged.issuedAt || premises.headObservedAt > evaluatedAt)
-    fail('HISTORY_OBSERVATION_CLOCK');
+  const headObservedAt = headObservation(premises, logged, evaluatedAt, input.headTimestamp,
+    resolutionHead.head.raw);
 
   const transfer = assessRawTransferClaims({policy: transferPolicy(policy),
     requiredSetRaw: input.requiredSetRaw,
@@ -94,7 +94,7 @@ export function resolveCustodyHistory(input) {
 
   const last = handoffs.at(-1).row;
   const knowledgeThrough = Math.min(last.responsibleThrough,
-    premises.headObservedAt - premises.publicationDeadlineSeconds);
+    headObservedAt - premises.publicationDeadlineSeconds);
   if (knowledgeThrough < last.acceptedAt) return bounded('HISTORY_CUTOFF_BEFORE_RECORD');
 
   let lastRaw = handoffs.at(-1).raw;
