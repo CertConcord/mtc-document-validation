@@ -119,64 +119,83 @@ function indirect(bytes, offset, number) {
   return {value, stream, offset};
 }
 
-// Splits the file at each %%EOF and checks every revision's xref table and
-// trailer against the byte offsets.
-function revisions(bytes) {
-  const list = [];
-  let start = 0;
+// Revisions follow the startxref and Prev chain from the end of the file: each
+// revision ends with its own startxref, that offset and %%EOF, the next revision
+// starts right after it, and the last one ends the file. A later revision holds
+// only whitespace before its first object or its xref section.
+function xrefSection(bytes, offset) {
+  const x = new Reader(bytes, offset);
+  const keyword = x.word();
+  if (/^\d+$/.test(keyword)) fail('PADES_XREF_STREAM_UNSUPPORTED');
+  if (keyword !== 'xref') fail('PADES_XREF');
+  const entries = [];
   for (;;) {
-    const eof = bytes.indexOf('%%EOF', start, 'latin1');
-    if (eof < 0) break;
-    let end = eof + 5;
-    if (bytes[end] === 0x0d) end++;
-    if (bytes[end] === 0x0a) end++;
-    list.push({start, end, eof});
-    start = end;
-  }
-  if (!list.length || list[list.length - 1].end !== bytes.length) fail('PADES_SYNTAX');
-  if (!bytes.subarray(0, 9).toString('latin1').startsWith('%PDF-1.7')) fail('PADES_VERSION_UNSUPPORTED');
-  let previous = null;
-  for (const rev of list) {
-    const marker = bytes.lastIndexOf('startxref', rev.eof, 'latin1');
-    if (marker < rev.start) fail('PADES_XREF');
-    const r = new Reader(bytes, marker + 9);
-    const offsetText = r.word();
-    if (!/^\d+$/.test(offsetText)) fail('PADES_XREF');
-    const offset = Number(offsetText);
-    if (offset < rev.start || offset >= marker) fail('PADES_XREF');
-    const x = new Reader(bytes, offset);
-    const keyword = x.word();
-    if (/^\d+$/.test(keyword)) fail('PADES_XREF_STREAM_UNSUPPORTED');
-    if (keyword !== 'xref') fail('PADES_XREF');
-    rev.objects = new Map();
-    for (;;) {
-      const first = x.word();
-      if (first === 'trailer') break;
-      const count = x.word();
-      if (!/^\d+$/.test(first) || !/^\d+$/.test(count)) fail('PADES_XREF');
-      x.skip();
-      for (let i = 0; i < Number(count); i++) {
-        const entry = bytes.subarray(x.at, x.at + 20).toString('latin1');
-        const m = /^(\d{10}) (\d{5}) ([nf])(?: \r| \n|\r\n)$/.exec(entry);
-        if (!m) fail('PADES_XREF');
-        x.at += 20;
-        if (m[3] === 'n') {
-          const at = Number(m[1]);
-          if (m[2] !== '00000' || at < rev.start || at >= offset) fail('PADES_XREF');
-          rev.objects.set(Number(first) + i, indirect(bytes, at, Number(first) + i));
-        }
+    const first = x.word();
+    if (first === 'trailer') break;
+    const count = x.word();
+    if (!/^\d+$/.test(first) || !/^\d+$/.test(count)) fail('PADES_XREF');
+    x.skip();
+    for (let i = 0; i < Number(count); i++) {
+      const entry = bytes.subarray(x.at, x.at + 20).toString('latin1');
+      const m = /^(\d{10}) (\d{5}) ([nf])(?: \r| \n|\r\n)$/.exec(entry);
+      if (!m) fail('PADES_XREF');
+      x.at += 20;
+      if (m[3] === 'n') {
+        if (m[2] !== '00000') fail('PADES_XREF');
+        entries.push([Number(first) + i, Number(m[1])]);
       }
     }
-    const trailer = x.value();
-    if (!trailer.dict) fail('PADES_XREF');
-    if (trailer.dict.has('Encrypt')) fail('PADES_ENCRYPTED_UNSUPPORTED');
-    const prev = trailer.dict.get('Prev');
-    if (previous === null ? prev !== undefined : integer(prev) !== previous) fail('PADES_XREF');
-    if (x.word() !== 'startxref') fail('PADES_XREF');
-    rev.trailer = trailer.dict;
-    rev.startxref = offset;
-    previous = offset;
   }
+  const trailer = x.value();
+  if (!trailer.dict) fail('PADES_XREF');
+  if (trailer.dict.has('Encrypt')) fail('PADES_ENCRYPTED_UNSUPPORTED');
+  if (x.word() !== 'startxref' || x.word() !== String(offset)) fail('PADES_XREF');
+  let end = x.at;
+  while (end < bytes.length && WHITE.has(bytes[end])) end++;
+  // From the xref offset to %%EOF: only the section, trailer and startxref, no comments.
+  if (bytes.toString('latin1', end, end + 5) !== '%%EOF' || bytes.subarray(offset, end).includes(0x25)) fail('PADES_XREF');
+  end += 5;
+  // Exactly one EOL, LF or CRLF, ends the revision.
+  if (bytes[end] === 0x0d && bytes[end + 1] === 0x0a) end += 2;
+  else if (bytes[end] === 0x0a) end += 1;
+  else fail('PADES_XREF');
+  return {entries, trailer: trailer.dict, end};
+}
+
+function revisions(bytes) {
+  if (!bytes.subarray(0, 9).toString('latin1').startsWith('%PDF-1.7')) fail('PADES_VERSION_UNSUPPORTED');
+  const tail = /startxref\s+(\d+)\s+%%EOF(?:\r\n|\n)$/.exec(bytes.subarray(Math.max(0, bytes.length - 64)).toString('latin1'));
+  if (!tail) fail('PADES_XREF');
+  const sections = [];
+  let offset = Number(tail[1]);
+  for (;;) {
+    if (sections.length >= 64 || offset >= bytes.length) fail('PADES_XREF');
+    const section = xrefSection(bytes, offset);
+    sections.unshift({offset, ...section});
+    const prev = section.trailer.get('Prev');
+    if (prev === undefined) break;
+    const previous = integer(prev);
+    // The contiguity check below makes the Prev offsets strictly decreasing.
+    if (previous === null) fail('PADES_XREF');
+    offset = previous;
+  }
+  const list = [];
+  let start = 0;
+  for (const section of sections) {
+    if (section.offset < start || section.end <= section.offset) fail('PADES_XREF');
+    const first = Math.min(section.offset, ...section.entries.map(([, at]) => at));
+    if (list.length && bytes.subarray(start, first).some(b => !WHITE.has(b))) fail('PADES_XREF');
+    const objects = new Map();
+    for (const [number, at] of section.entries) {
+      if (at < start || at >= section.offset) fail('PADES_XREF');
+      objects.set(number, indirect(bytes, at, number));
+    }
+    list.push({start, end: section.end, objects, trailer: section.trailer, startxref: section.offset});
+    start = section.end;
+  }
+  // The tail match only names the last offset; the revision read from it must also
+  // end at the end of the file, or appended bytes would belong to no revision.
+  if (list[list.length - 1].end !== bytes.length) fail('PADES_XREF');
   return list;
 }
 
