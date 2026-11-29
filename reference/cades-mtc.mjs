@@ -141,6 +141,7 @@ function withoutNode(ancestors, target) {
     const inner = Buffer.concat([parent.bytes.subarray(parent.valueStart, child.start), replacement,
       parent.bytes.subarray(child.end, parent.end)]);
     const n = inner.length;
+    if (n >= 0x1000000) fail('CADES_ERS_LENGTH_UNSUPPORTED');
     const length = n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255]
       : [0x83, n >> 16, (n >> 8) & 255, n & 255];
     replacement = Buffer.concat([Buffer.from([parent.tag, ...length]), inner]);
@@ -233,14 +234,22 @@ function longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer, st
   if (!certificatesNode) fail('CADES_LT_CERTIFICATES');
   const carried = derSetMembers(children(certificatesNode), 'CADES_LT_CERTIFICATES',
     'CADES_LT_CERTIFICATE_ORDER');
+  return longTermValues({carried, records: revocationRecords(crlsNode), lt, timestamp, certificateDer, stamp});
+}
+
+// The section 6.2 checks on carried certificates and status records, shared
+// with the section 6.5 DSS. stamp is the admitted signature timestamp result.
+function longTermValues({carried, records: carriedRecords, lt, timestamp, certificateDer, stamp}) {
   const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer];
+  // Equal length and every required certificate present also excludes duplicates.
   if (carried.length !== required.length || !required.every(r => carried.some(c => c.equals(r))))
     fail('CADES_LT_CERTIFICATES');
+  if (!carriedRecords.length) fail('CADES_LT_REVOCATION_VALUES');
   const micros = seconds => BigInt(seconds) * 1000000n;
   const lower = BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros);
   const upper = BigInt(stamp.claimedUpperBoundMicros);
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
-  const records = revocationRecords(crlsNode).map(({kind, bytes}) => {
+  const records = carriedRecords.map(({kind, bytes}) => {
     const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer,
       issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
       mtcPolicy: lt.mtcPolicy, policy: lt.statusPolicy,
@@ -390,6 +399,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision,
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
+        genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,
         claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult,
@@ -401,4 +411,12 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }
+}
+
+// Section 6.5 applies the section 6.2 value checks to DSS certificates and
+// status records. Returns the long-term result or throws a DerError.
+export function assessLongTermValues({carried, records, lt, timestamp, certificateDer, stamp}) {
+  const result = longTermValues({carried, records, lt, timestamp, certificateDer, stamp});
+  delete result.otherRevocationInfo;
+  return result;
 }
