@@ -56,7 +56,7 @@ function input(vector) {
         ({id, publicKeySpkiBase64: transfer.policy[id]})),
       observerPublicKeySpkiBase64: transfer.policy.observer,
       ...(vector.successorSet ? {successorSet: {sha256: '00'.repeat(32), selectedAt: transfer.requiredSet.selectedAt + 1,
-        newItems: []}} : {})},
+        admittedNewItems: []}} : {})},
     requiredSetRaw: b64(transfer.requiredSetRawBase64), supplied,
     publicationPolicy: corpus.publicationPolicy,
     premises: vector.premises === null ? undefined : {...d.premises, ...vector.premises},

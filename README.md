@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 07.** The edition advances with every change to normative text or validation results.
+**Draft 08.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -38,7 +38,7 @@ The [history-resolution reference](reference/history-resolution.mjs), its [origi
 
 The [status-resolution reference](reference/status-resolution.mjs), its [original corpus](vectors/raw-status-resolution.json) and [cases](vectors/raw-status-resolution-cases.json) apply the same premises to original OCSP and CRL records logged under one monitored head. The latest record for the target becomes a `certificate-status` fact with `knowledgeThrough` at the earlier of its `nextUpdate` and the observation time minus the deadline. A later head that adds a record issued or revoked by that cutoff rejects the result; a later revocation with an earlier `invalidityDate` adds a `DENY` fact under `use-invalidity-date`.
 
-The [custody-resolution reference](reference/custody-resolution.mjs), its [original corpus](vectors/raw-custody-resolution.json) and [cases](vectors/raw-custody-resolution-cases.json) apply the same premises to the signed handoff and observation records of section 5.3 logged under one monitored head. Each handoff becomes an `archive-custody` fact for the required set, with `knowledgeThrough` at the earlier of the last `responsibleThrough` and the observation time minus the deadline. A later head that forks the chain, breaks its link, adds a handoff accepted by that cutoff or contradicts an observation rejects the result.
+The [custody-resolution reference](reference/custody-resolution.mjs), its [original corpus](vectors/raw-custody-resolution.json) and [cases](vectors/raw-custody-resolution-cases.json) apply the same premises to the signed handoff and observation records of section 5.3 logged under one monitored head. Each handoff becomes an `archive-custody` fact for the required set, with `knowledgeThrough` at the earlier of the last `responsibleThrough` and the observation time minus the deadline. A later head that forks the chain, breaks its link, adds a handoff accepted by that cutoff or contradicts an observation rejects the result. A chain that continues under an admitted section 5.4 successor set keeps the first set as its subject.
 
 The [original signed retirement corpus](vectors/raw-retirement-closure.json) and [cases](vectors/raw-retirement-closure-cases.json) constrain a [declared-inventory and retrieval-claim reference](reference/raw-retirement-closure.mjs). It binds an independently signed inventory to a verified log prefix and original document, certificate, status, authority and preservation bytes, then checks signed archive claims against supplied bytes at one check second. `BOUND_RETIREMENT_RETRIEVAL_CLAIMS` does not prove that the archive actually served the bytes then, that its list is globally complete, or that the document is valid. A signed four-entry claimed-final inventory remains bounded despite the unsubmitted fifth same-second `DENY`.
 
