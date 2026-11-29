@@ -11,7 +11,7 @@ export function assessHistory({stateAt, knownAt, policy, facts}) {
   const selected = policy.requirements;
   if (!name(profileId) || !Array.isArray(selected)) fail('HISTORY_INPUT');
   const requirementCount = selected.length;
-  if (requirementCount === 0) fail('HISTORY_INPUT');
+  if (!Number.isSafeInteger(requirementCount) || requirementCount <= 0) fail('HISTORY_INPUT');
 
   const required = new Set();
   const requirements = [];
@@ -28,6 +28,7 @@ export function assessHistory({stateAt, knownAt, policy, facts}) {
   }
   const factRows = [];
   const factCount = facts.length;
+  if (!Number.isSafeInteger(factCount) || factCount < 0) fail('HISTORY_FACTS');
   for (let index = 0; index < factCount; index++) {
     const source = facts[index];
     if (!source) fail('HISTORY_FACTS');

@@ -45,3 +45,17 @@ test('malformed facts and incomplete policy fail explicitly', () => {
   assert.throws(() => assessHistory({...base, facts: [{...corpus.facts.statusGoodLate,
     knowledgeThrough: 200}, corpus.facts.issuerAllowed]}), {code: 'HISTORY_FACTS'});
 });
+test('question and fact counts must be non-negative safe integers', () => {
+  const base = {stateAt: 120, knownAt: 250, policy: corpus.policy,
+    facts: [corpus.facts.statusGoodLate, corpus.facts.issuerAllowed]};
+  const withLength = (rows, length) => new Proxy(rows, {get: (target, key, receiver) =>
+    key === 'length' ? length : Reflect.get(target, key, receiver)});
+  assert.equal(assessHistory(base).decision, 'SATISFIED');
+  for (const length of [NaN, -1, 0.5, '0', '2', 2 ** 53]) {
+    assert.throws(() => assessHistory({...base, policy: {...corpus.policy,
+      requirements: withLength([...corpus.policy.requirements], length)}}),
+      {code: 'HISTORY_INPUT'}, String(length));
+    assert.throws(() => assessHistory({...base, facts: withLength([...base.facts], length)}),
+      {code: 'HISTORY_FACTS'}, String(length));
+  }
+});
