@@ -15,6 +15,16 @@
     {"id":"cades-mtc-timestamp-without-policy","signedData":"cades-t","expected":"CADES_UNSIGNED_ATTRIBUTE"},
     {"id":"cades-mtc-algorithm-parameters","signedData":"cades-signature-algorithm-parameters","expected":"CADES_ALGORITHM"},
     {"id":"cades-mtc-attached-content","signedData":"cades-attached-content","expected":"CADES_DETACHED_CONTENT"},
-    {"id":"cades-mtc-certificate-not-issued-under-policy","signedData":"cades-basic","certificate":"raw-mtc-der:standalone-one","expected":"MTC_ISSUER"}
+    {"id":"cades-mtc-certificate-not-issued-under-policy","signedData":"cades-basic","certificate":"raw-mtc-der:standalone-one","expected":"MTC_ISSUER"},
+    {"id":"cades-mtc-attributes-not-der-ordered","signedData":"cades-attributes-unsorted","expected":"CADES_ATTRIBUTE_ORDER"},
+    {"id":"cades-mtc-signed-data-digest-sha256","signedData":"cades-signed-data-sha256","expected":"CADES_ALGORITHM"},
+    {"id":"cades-mtc-signer-digest-sha256","signedData":"cades-signer-sha256","expected":"CADES_ALGORITHM"},
+    {"id":"cades-mtc-two-signer-infos","signedData":"cades-two-signers","expected":"CADES_STRUCTURE"},
+    {"id":"cades-mtc-content-type-not-data","signedData":"cades-content-type-other","expected":"CADES_CONTENT_TYPE"},
+    {"id":"cades-mtc-timestamp-plus-other-unsigned","signedData":"cades-t-extra-unsigned","timestamp":true,"expected":"CADES_TIMESTAMP_ATTRIBUTE"},
+    {"id":"cades-mtc-certificates-field-cannot-substitute","signedData":"cades-certificates-other","expected":"CADES_BOUND_CLAIMS"},
+    {"id":"cades-mtc-ess-explicit-hash-algorithm","signedData":"cades-ess-explicit-sha512","expected":"CADES_ALGORITHM"},
+    {"id":"cades-mtc-ess-issuer-serial-matches","signedData":"cades-ess-issuer-serial","expected":"CADES_BOUND_CLAIMS"},
+    {"id":"cades-mtc-ess-issuer-serial-wrong-issuer","signedData":"cades-ess-issuer-serial-wrong-issuer","expected":"CADES_SIGNING_CERTIFICATE"}
   ]
 }

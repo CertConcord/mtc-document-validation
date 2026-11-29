@@ -89,13 +89,17 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!ess) fail('CADES_SIGNING_CERTIFICATE');
     const essCerts = children(children(expect(ess, 0x30))[0]);
     const first = children(expect(essCerts[0], 0x30));
+    // DER omits the DEFAULT SHA-256 hashAlgorithm, so any explicit value is rejected.
     let field = 0;
-    if (raw(first[field])[0] === 0x30) algorithm(first[field++], OID.sha256);
+    if (raw(first[field])[0] === 0x30) fail('CADES_ALGORITHM');
     if (!Buffer.from(content(expect(first[field++], 0x04))).equals(digest('sha256', certificateDer)))
       fail('CADES_SIGNING_CERTIFICATE');
     if (first[field]) {
       const issuerSerial = children(expect(first[field++], 0x30));
-      if (positiveInteger(issuerSerial[1]) !== cert.serial) fail('CADES_SIGNING_CERTIFICATE');
+      const names = children(expect(issuerSerial[0], 0x30));
+      if (issuerSerial.length !== 2 || names.length !== 1 ||
+          !Buffer.from(content(expect(names[0], 0xa4))).equals(cert.issuer) ||
+          positiveInteger(issuerSerial[1]) !== cert.serial) fail('CADES_SIGNING_CERTIFICATE');
     }
     if (field !== first.length) fail('CADES_SIGNING_CERTIFICATE');
 
