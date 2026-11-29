@@ -193,7 +193,9 @@ function revisions(bytes) {
     list.push({start, end: section.end, objects, trailer: section.trailer, startxref: section.offset});
     start = section.end;
   }
-  // The tail match anchors the last revision's end at the end of the file.
+  // The tail match only names the last offset; the revision read from it must also
+  // end at the end of the file, or appended bytes would belong to no revision.
+  if (list[list.length - 1].end !== bytes.length) fail('PADES_XREF');
   return list;
 }
 
