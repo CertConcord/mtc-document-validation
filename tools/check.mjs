@@ -364,6 +364,19 @@ for(const [name,item] of Object.entries(custodyResolution.heads))
 for(const vector of custodyResolutionCases.cases)
   for(const name of [vector.head,...(vector.laterHeads??[])])
     if(name!==undefined)assert(Object.hasOwn(custodyResolution.heads,name),`${vector.id}: ${name}`);
+const cades=json('vectors/raw-cades-mtc.json');
+const cadesCases=json('vectors/raw-cades-mtc-cases.json');
+assert.equal(cades.format,'original-cades-mtc-signer-corpus-v1');
+assert.equal(cadesCases.format,'original-cades-mtc-signer-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cades-mtc')
+  .map(x=>[x.id,x.expected]),cadesCases.cases.map(x=>[x.id,x.expected]));
+for(const group of [cades.signedData,cades.certificates,{document:cades.document}])
+  for(const [id,item] of Object.entries(group)){
+    const bytes=Buffer.from(item.base64,'base64');
+    assert.equal(bytes.length,item.bytes,id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+  }
+for(const vector of cadesCases.cases)assert(Object.hasOwn(cades.signedData,vector.signedData),vector.id);
 const mtcVectors=json('vectors/raw-mtc-cases.json');
 const mtcDer=json('vectors/raw-mtc-der.json');
 assert.equal(mtcVectors.format,'original-mtc07-issuance-cases-v1');
