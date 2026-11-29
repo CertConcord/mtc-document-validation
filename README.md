@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 09.** The edition advances with every change to normative text or validation results.
+**Draft 10.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -55,6 +55,8 @@ The same reference also accepts each required role's original signature on a lat
 The [active-subtree-set reference](reference/raw-mtc-active-subtrees.mjs) checks both canonical subtrees of every selected active landmark against one authenticated reference checkpoint. Its [original publication, log and proof corpus](vectors/raw-mtc-active-subtree-set.json) and [positive and negative cases](vectors/raw-mtc-active-subtree-cases.json) distinguish a complete set relative to one independently admitted publication from an explicitly declared older contiguous suffix. A same-landmark publication refresh may shorten the file after older rows expire; the reference checks retained row identity against the original admitted prior view. A canonical empty subtree is retained but cannot contain a certificate. Publication source and freshness, per-log watermark and a CA-wide cap allocation must be admitted independently; these results do not prove a current global publication inventory or document validity.
 
 The [CAdES reference](reference/cades-mtc.mjs), its [original corpus](vectors/raw-cades-mtc.json) and [cases](vectors/raw-cades-mtc-cases.json) bind a detached CMS signature over the document to one retained standalone MTC certificate: the signer identifier, the ESS `signing-certificate-v2` hash, the SHA-512 message digest and the Ed25519 signature must all agree with that certificate, and an admitted signature timestamp must cover the signature value.
+
+At CAdES B-LT, the [LT corpus](vectors/raw-cades-lt.json) and [cases](vectors/raw-cades-lt-cases.json) carry the validation data where EN 319 122-1 V1.3.1 places it: `SignedData.certificates` holds exactly the MTC certificate, the admitted CA representation and the admitted TSA certificate and issuer, and `SignedData.crls` holds CRLs and RFC 5940 OCSP responses. Each record passes the MTC status path, is issued no earlier than the timestamp lower bound, and is judged at the timestamp upper bound. The result is `CADES_LT_BOUND_CLAIMS`.
 
 Run with Node.js 24.15 or later:
 
