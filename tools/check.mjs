@@ -346,6 +346,24 @@ for(const [name,item] of Object.entries(statusResolution.heads))
 for(const vector of statusResolutionCases.cases)
   for(const name of [vector.head,...(vector.laterHeads??[])])
     if(name!==undefined)assert(Object.hasOwn(statusResolution.heads,name),`${vector.id}: ${name}`);
+const custodyResolution=json('vectors/raw-custody-resolution.json');
+const custodyResolutionCases=json('vectors/raw-custody-resolution-cases.json');
+assert.equal(custodyResolution.format,'original-custody-resolution-corpus-v1');
+assert.equal(custodyResolutionCases.format,'original-custody-resolution-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-resolution')
+  .map(x=>[x.id,x.expected]),custodyResolutionCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(custodyResolution.records)){
+  const o=json(`vectors/${item.origin}`).originals[id];
+  const bytes=Buffer.concat([o.rawBase64,o.predecessorSignatureBase64??o.signatureBase64,
+    ...(o.successorSignatureBase64?[o.successorSignatureBase64]:[])].map(x=>Buffer.from(x,'base64')));
+  assert.equal(bytes.length,item.bytes,id);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+}
+for(const [name,item] of Object.entries(custodyResolution.heads))
+  for(const id of item.entryIds)assert(Object.hasOwn(custodyResolution.records,id),`${name}: ${id}`);
+for(const vector of custodyResolutionCases.cases)
+  for(const name of [vector.head,...(vector.laterHeads??[])])
+    if(name!==undefined)assert(Object.hasOwn(custodyResolution.heads,name),`${vector.id}: ${name}`);
 const mtcVectors=json('vectors/raw-mtc-cases.json');
 const mtcDer=json('vectors/raw-mtc-der.json');
 assert.equal(mtcVectors.format,'original-mtc07-issuance-cases-v1');
