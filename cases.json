@@ -978,6 +978,14 @@
     {"id":"custody-successor-two-handoffs-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-resolution"},
     {"id":"custody-successor-selected-after-observed-head","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-resolution"},
     {"id":"custody-successor-old-set-after-selection","expected":"BOUNDED","component":"raw-custody-successor-resolution"},
-    {"id":"custody-successor-raw-set-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"raw-custody-successor-resolution"}
+    {"id":"custody-successor-raw-set-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"raw-custody-successor-resolution"},
+    {"id":"custody-successor-later-resolution-only","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-extends","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-fork","expected":"HISTORY_FORK","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-gap","expected":"HISTORY_SEQUENCE_GAP","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-backdated","expected":"HISTORY_BACKDATED_RECORD","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-unadmitted-key","expected":"TRANSFER_SIGNATURE","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-old-set-after-successor","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-later-head-shorter","expected":"PUBLICATION_INPUT","component":"raw-custody-successor-later"}
   ]
 }

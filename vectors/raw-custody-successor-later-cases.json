@@ -1,0 +1,77 @@
+{
+  "format": "original-custody-successor-later-cases-v1",
+  "defaults": {
+    "head": "full",
+    "evaluatedAt": 1795910600,
+    "profileId": "documents:v1",
+    "premises": {
+      "sourceRoster": [
+        "mtc-issuer",
+        "archive-A",
+        "archive-B",
+        "archive-C"
+      ],
+      "rosterComplete": true,
+      "noBypass": true,
+      "publicationDeadlineSeconds": 2,
+      "headObservedAt": 1795910473
+    }
+  },
+  "cases": [
+    {
+      "id": "custody-successor-later-resolution-only",
+      "expected": "HISTORY_FACTS_RESOLVED",
+      "knowledgeThrough": 1795910471
+    },
+    {
+      "id": "custody-successor-later-head-extends",
+      "laterHeads": [
+        "later-valid"
+      ],
+      "expected": "HISTORY_FACTS_RESOLVED",
+      "knowledgeThrough": 1795910471
+    },
+    {
+      "id": "custody-successor-later-head-fork",
+      "laterHeads": [
+        "later-fork"
+      ],
+      "expected": "HISTORY_FORK"
+    },
+    {
+      "id": "custody-successor-later-head-gap",
+      "laterHeads": [
+        "later-gap"
+      ],
+      "expected": "HISTORY_SEQUENCE_GAP"
+    },
+    {
+      "id": "custody-successor-later-head-backdated",
+      "laterHeads": [
+        "later-backdated"
+      ],
+      "expected": "HISTORY_BACKDATED_RECORD"
+    },
+    {
+      "id": "custody-successor-later-head-unadmitted-key",
+      "laterHeads": [
+        "later-unadmitted-key"
+      ],
+      "expected": "TRANSFER_SIGNATURE"
+    },
+    {
+      "id": "custody-successor-later-head-old-set-after-successor",
+      "laterHeads": [
+        "later-old-set"
+      ],
+      "expected": "TRANSFER_SET_GAP"
+    },
+    {
+      "id": "custody-successor-later-head-shorter",
+      "laterHeads": [
+        "later-rollback"
+      ],
+      "expected": "PUBLICATION_INPUT"
+    }
+  ]
+}

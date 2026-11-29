@@ -458,6 +458,24 @@ for(const [id,item] of Object.entries(jades.jws)){
   assert.equal(createHash('sha256').update(item.json,'utf8').digest('hex'),item.sha256,id);
 }
 for(const vector of jadesCases.cases)assert(Object.hasOwn(jades.jws,vector.jws),vector.id);
+const custodyLater=json('vectors/raw-custody-successor-later.json');
+const custodyLaterCases=json('vectors/raw-custody-successor-later-cases.json');
+assert.equal(custodyLater.format,'original-custody-successor-later-corpus-v1');
+assert.equal(custodyLaterCases.format,'original-custody-successor-later-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-successor-later')
+  .map(x=>[x.id,x.expected]),custodyLaterCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(custodyLater.signedRecords))
+  for(const part of Object.values(item)){
+    const bytes=Buffer.from(part.base64,'base64');
+    assert.equal(bytes.length,part.bytes,id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),part.sha256,id);
+  }
+for(const [id,spki] of Object.entries(custodyLater.policyKeys))
+  assert.equal(createHash('sha256').update(Buffer.from(spki,'base64')).digest('hex'),custodyLater.publicKeySha256[id],id);
+for(const [name,head] of Object.entries(custodyLater.heads))
+  for(const id of head.entryIds)assert(Object.hasOwn(custodyLater.signedRecords,id),name+': '+id);
+for(const vector of custodyLaterCases.cases)
+  for(const name of vector.laterHeads??[])assert(Object.hasOwn(custodyLater.heads,name),vector.id);
 const custodySuccessor=json('vectors/raw-custody-successor-resolution.json');
 const custodySuccessorCases=json('vectors/raw-custody-successor-resolution-cases.json');
 assert.equal(custodySuccessor.format,'original-custody-successor-resolution-corpus-v1');
