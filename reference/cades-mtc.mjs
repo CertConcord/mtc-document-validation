@@ -83,7 +83,6 @@ function longTermUnsigned(nodes, admitArchive, admitEvidence) {
     if (admitEvidence && type === OID.erInternal) fail('CADES_ERS_INTERNAL');
     if (admitEvidence && type === OID.erExternal) {
       if (items.length !== 1) fail('CADES_ERS_MULTIPLE_VALUES');
-      if (values.some(v => v.evidence)) fail('CADES_ERS_MULTIPLE_ATTRIBUTES');
       values.push({evidence: true, attribute, token: Buffer.from(raw(items[0]))});
       continue;
     }
@@ -135,26 +134,50 @@ function compareIndex(entries, present) {
 
 // Removes one node and re-encodes only the lengths of its ancestors, as RFC 4998
 // appendix A requires for the evidence-records attribute; all other bytes stay.
-function withoutNode(ancestors, target) {
-  let replacement = Buffer.alloc(0), child = target;
-  for (const parent of [...ancestors].reverse()) {
-    const inner = Buffer.concat([parent.bytes.subarray(parent.valueStart, child.start), replacement,
-      parent.bytes.subarray(child.end, parent.end)]);
+function withoutNodes(ancestors, targets) {
+  const encode = (tag, inner) => {
     const n = inner.length;
     if (n >= 0x1000000) fail('CADES_ERS_LENGTH_UNSUPPORTED');
     const length = n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255]
       : [0x83, n >> 16, (n >> 8) & 255, n & 255];
-    replacement = Buffer.concat([Buffer.from([parent.tag, ...length]), inner]);
+    return Buffer.concat([Buffer.from([tag, ...length]), inner]);
+  };
+  // The innermost ancestor loses every target child; outer ancestors get new lengths.
+  const parents = [...ancestors].reverse();
+  const innermost = parents[0];
+  const kept = [];
+  let at = innermost.valueStart;
+  for (const t of [...targets].sort((a, b) => a.start - b.start)) {
+    kept.push(innermost.bytes.subarray(at, t.start));
+    at = t.end;
+  }
+  kept.push(innermost.bytes.subarray(at, innermost.end));
+  let replacement = encode(innermost.tag, Buffer.concat(kept)), child = innermost;
+  for (const parent of parents.slice(1)) {
+    replacement = encode(parent.tag, Buffer.concat([parent.bytes.subarray(parent.valueStart, child.start), replacement,
+      parent.bytes.subarray(child.end, parent.end)]));
     child = parent;
   }
   return replacement;
 }
 
+// The first data group of an EvidenceRecord's initial ArchiveTimeStamp, or null.
+function firstGroup(token) {
+  try {
+    const record = children(one(token, 0x30));
+    const stamp = children(children(children(record[record.length - 1])[0])[0]);
+    const tree = stamp.find(f => raw(f)[0] === 0xa2);
+    return tree ? children(children(tree)[0]).map(h => Buffer.from(content(h)).toString('hex')) : null;
+  } catch (error) {
+    if (error instanceof DerError) return null;
+    throw error;
+  }
+}
+
 // Section 6.4. One external-evidence-records attribute (ETSI TS 119 122-3 V1.2.1
 // clause 5.3) holds a section 4.2 EvidenceRecord whose first data group holds
 // the SHA-256 of the ContentInfo without that attribute and of the document.
-function evidenceBinding({entry, ancestors, documentDer, evidence}) {
-  const contentInfo = withoutNode(ancestors, entry.attribute);
+function evidenceBinding({entry, contentInfo, documentDer, evidence}) {
   const record = children(one(entry.token, 0x30));
   const chains = children(record[record.length - 1]);
   const timestampEvidence = chains.map(chain => children(chain).map(() => evidence));
@@ -166,6 +189,30 @@ function evidenceBinding({entry, ancestors, documentDer, evidence}) {
   return {lowerMicros: 2n * BigInt(first.genTimeMicros) - BigInt(first.claimedUpperBoundMicros),
     upperMicros: last.claimedUpperBoundMicros, stamps: result.observations.length,
     evidenceSha256: result.evidenceSha256};
+}
+
+// Section 6.4 with several attributes (TS 119 122-3 V1.2.1 clause 5.1, RFC 4998
+// appendix A). Step k: exactly one unordered attribute binds the ContentInfo that
+// keeps the k-1 attributes already ordered and removes the others. No binding
+// attribute rejects as unprotected; more than one rejects as ambiguous order.
+function evidenceChain({entries, ancestors, documentDer, evidence}) {
+  if (entries.length > 8) fail('CADES_ERS_ATTRIBUTES_UNSUPPORTED');
+  const ordered = [], results = [];
+  let remaining = [...entries], previousUpper = null;
+  while (remaining.length) {
+    const contentInfo = withoutNodes(ancestors, remaining.map(e => e.attribute));
+    const hash = digest('sha256', contentInfo).toString('hex');
+    const binding = entries.length === 1 ? remaining : remaining.filter(e => firstGroup(e.token)?.includes(hash));
+    if (!binding.length) fail('CADES_ERS_UNPROTECTED');
+    if (binding.length > 1) fail('CADES_ERS_ORDER');
+    const result = evidenceBinding({entry: binding[0], contentInfo, documentDer, evidence});
+    if (previousUpper !== null && result.lowerMicros < previousUpper) fail('CADES_ERS_TIME_ORDER');
+    previousUpper = BigInt(result.upperMicros);
+    results.push(result);
+    ordered.push(binding[0]);
+    remaining = remaining.filter(e => e !== binding[0]);
+  }
+  return results;
 }
 
 // Section 6.3. Each archive-time-stamp-v3 is a section 4.1 signed claim over the
@@ -367,19 +414,21 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       // RFC 5652 section 5.1: version 5 exactly when crls holds an other entry.
       if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
       delete longTermResult.otherRevocationInfo;
-      const recordEntry = values.find(v => v.evidence);
-      if (evidence !== undefined && !recordEntry) fail('CADES_ERS_MISSING');
-      const evidenceResult = recordEntry && evidenceBinding({entry: recordEntry, documentDer, evidence,
-        ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]]});
+      const recordEntries = values.filter(v => v.evidence);
+      if (evidence !== undefined && !recordEntries.length) fail('CADES_ERS_MISSING');
+      // The evidence records bind before the section 6.3 chain, so an archive timestamp
+      // added after a record rejects as unprotected.
+      const evidenceResults = recordEntries.length ? evidenceChain({entries: recordEntries,
+        ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence}) : null;
       if (archive !== undefined)
         archiveResult = archiveChain({values, certificatesNode, crlsNode, contentTypeDer: Buffer.from(raw(encap[0])),
           documentDer, signerFields: si.slice(0, 6).map(f => Buffer.from(raw(f))), archive,
           signatureStamp: timestampResult});
-      if (evidenceResult) {
+      if (recordEntries.length) {
         const before = archiveResult ? archiveResult[archiveResult.length - 1].claimedUpperBoundMicros
           : timestampResult.claimedUpperBoundMicros;
-        if (evidenceResult.lowerMicros < BigInt(before)) fail('CADES_ERS_TIME_ORDER');
-        recordResult = evidenceResult;
+        if (evidenceResults[0].lowerMicros < BigInt(before)) fail('CADES_ERS_TIME_ORDER');
+        recordResult = evidenceResults;
       }
     } else if (timestamp !== undefined) {
       const tokens = unsigned.filter(a => oid(children(a)[0]) === OID.signatureTimeStamp);
@@ -404,8 +453,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult,
         existenceAtMicros: archiveResult[archiveResult.length - 1].claimedUpperBoundMicros} : {}),
-      ...(recordResult ? {evidenceRecord: {evidenceSha256: recordResult.evidenceSha256,
-        stamps: recordResult.stamps}, existenceAtMicros: recordResult.upperMicros} : {})};
+      ...(recordResult ? {evidenceRecords: recordResult.map(r => ({evidenceSha256: r.evidenceSha256, stamps: r.stamps,
+        firstLowerBoundMicros: r.lowerMicros.toString(), lastUpperBoundMicros: r.upperMicros})),
+        existenceAtMicros: recordResult[recordResult.length - 1].upperMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',

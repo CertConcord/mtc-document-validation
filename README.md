@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 16.** The edition advances with every change to normative text or validation results.
+**Draft 17.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -60,7 +60,7 @@ At CAdES B-LT, the [LT corpus](vectors/raw-cades-lt.json) and [cases](vectors/ra
 
 At CAdES B-LTA, the [LTA corpus](vectors/raw-cades-lta.json) and [cases](vectors/raw-cades-lta-cases.json) add `archive-time-stamp-v3` attributes. Each token carries an `ats-hash-index-v3` that lists every certificate, status record and earlier unsigned value in order, its imprint follows clause 5.5.3, and the chain runs forward in time from the signature timestamp. The result is `CADES_LTA_BOUND_CLAIMS` at the upper bound of the last archive timestamp.
 
-With an evidence record, the [ERS corpus](vectors/raw-cades-ers.json) and [cases](vectors/raw-cades-ers-cases.json) follow ETSI TS 119 122-3: one `external-evidence-records` attribute holds an RFC 4998 record whose first data group hashes the document and the `ContentInfo` without that attribute, and its first timestamp follows the signature and archive timestamps. The result is `CADES_ERS_BOUND_CLAIMS` at the upper bound of the last evidence-record timestamp.
+With an evidence record, the [ERS corpus](vectors/raw-cades-ers.json) and [cases](vectors/raw-cades-ers-cases.json) follow ETSI TS 119 122-3: one `external-evidence-records` attribute holds an RFC 4998 record whose first data group hashes the document and the `ContentInfo` without that attribute, and its first timestamp follows the signature and archive timestamps. Several records are ordered by coverage: each binds the `ContentInfo` that keeps only the records before it, and each starts after the last timestamp of the one before. The result is `CADES_ERS_BOUND_CLAIMS` at the upper bound of the last evidence-record timestamp.
 
 The [PAdES reference](reference/pades-mtc.mjs), its [original corpus](vectors/raw-pades.json) and [cases](vectors/raw-pades-cases.json) apply EN 319 142-1 V1.3.1 to a classic cross-reference PDF 1.7 file: one `ETSI.CAdES.detached` signature whose gapless ByteRange covers the signed revision, `/M` as the signing time, and at B-LT a DSS in a later revision that carries the certificates and status records of the CAdES B-LT rules. At B-LTA, document timestamps in later revisions follow DSS revisions, each covering its whole revision except its own Contents. The results are `PADES_BOUND_CLAIMS`, `PADES_LT_BOUND_CLAIMS` and `PADES_LTA_BOUND_CLAIMS`.
 
