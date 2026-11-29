@@ -39,7 +39,8 @@ test('original PAdES corpus is pinned and its MTC certificate proves issuance', 
 for (const vector of vectors.cases) test(vector.id, () => {
   const item = corpus.pdf[vector.pdf];
   const result = assessPadesMtcSignature({pdfBytes: b64(item.base64), certificateDer: certificate('target'),
-    mtcPolicy: corpus.mtcPolicy, ...(vector.timestamp ? {timestamp} : {}), ...(vector.lt ? {lt} : {})});
+    mtcPolicy: corpus.mtcPolicy, ...(vector.timestamp ? {timestamp} : {}), ...(vector.lt ? {lt} : {}),
+    ...(vector.archive ? {archive: timestamp} : {})});
   assert.equal(result.reason ?? result.decision, vector.expected);
   assert.equal(result.pdfSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));
@@ -48,5 +49,11 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.equal(result.mtcRevision, corpus.mtcPolicy.mtcRevision);
     assert.equal(result.timestamp === null, !vector.timestamp);
     if (vector.lt) assert.equal(result.longTerm.stateAtMicros, String(corpus.timestampBounds.upper * 1000000));
+    if (vector.archive) {
+      const {first, second} = corpus.documentTimestamps;
+      const times = vector.pdf === 'pades-b-lta-two-timestamps' ? [first, second] : [first];
+      assert.deepEqual(result.documentTimestamps.map(s => s.genTime), times);
+      assert.equal(result.existenceAtMicros, String((times[times.length - 1] + 1) * 1000000));
+    }
   }
 });
