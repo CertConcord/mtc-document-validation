@@ -56,6 +56,8 @@ The [active-subtree-set reference](reference/raw-mtc-active-subtrees.mjs) checks
 
 The [CAdES reference](reference/cades-mtc.mjs), its [original corpus](vectors/raw-cades-mtc.json) and [cases](vectors/raw-cades-mtc-cases.json) bind a detached CMS signature over the document to one retained standalone MTC certificate: the signer identifier, the ESS `signing-certificate-v2` hash, the SHA-512 message digest and the Ed25519 signature must all agree with that certificate, and an admitted signature timestamp must cover the signature value.
 
+At CAdES B-LT, the [LT corpus](vectors/raw-cades-lt.json) and [cases](vectors/raw-cades-lt-cases.json) carry the validation data where EN 319 122-1 V1.3.1 places it: `SignedData.certificates` holds exactly the MTC certificate, the admitted CA representation and the admitted TSA certificate and issuer, and `SignedData.crls` holds CRLs and RFC 5940 OCSP responses. Each record passes the MTC status path, is issued no earlier than the timestamp lower bound, and is judged at the timestamp upper bound. The result is `CADES_LT_BOUND_CLAIMS`.
+
 Run with Node.js 24.15 or later:
 
     npm run check
