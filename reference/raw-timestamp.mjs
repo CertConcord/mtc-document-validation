@@ -13,7 +13,8 @@ const OID = {
   messageDigest: '1.2.840.113549.1.9.4',
   signingCertificate: '1.2.840.113549.1.9.16.2.12',
   signingCertificateV2: '1.2.840.113549.1.9.16.2.47',
-  timeStamping: '1.3.6.1.5.5.7.3.8'
+  timeStamping: '1.3.6.1.5.5.7.3.8',
+  atsHashIndexV3: '0.4.0.19122.1.5'
 };
 const bad = code => { throw new DerError(code); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
@@ -146,9 +147,22 @@ function attributes(value) {
   return attrs;
 }
 
-function signerInfo(value, tsa, signedContent) {
+// Only section 6.3 admits one unsigned ats-hash-index-v3 attribute on the TSA
+// SignerInfo; every other caller accepts no unsigned attribute.
+function atsHashIndex(value) {
+  const attributes = children(expect(value, 0xa1));
+  if (attributes.length !== 1) bad('TIMESTAMP_ATS_HASH_INDEX');
+  const fields = children(expect(attributes[0], 0x30));
+  if (fields.length !== 2 || oid(fields[0]) !== OID.atsHashIndexV3) bad('TIMESTAMP_ATS_HASH_INDEX');
+  const values = children(expect(fields[1], 0x31));
+  if (values.length !== 1) bad('TIMESTAMP_ATS_HASH_INDEX');
+  return Buffer.from(raw(expect(values[0], 0x30)));
+}
+
+function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
   const fields = children(expect(value, 0x30));
-  if (fields.length !== 6 || smallInteger(fields[0]) !== 1)
+  if (admitAtsHashIndex && fields.length === 6) bad('TIMESTAMP_ATS_HASH_INDEX_MISSING');
+  if (fields.length !== (admitAtsHashIndex ? 7 : 6) || smallInteger(fields[0]) !== 1)
     bad('TIMESTAMP_SIGNER_UNSUPPORTED');
   const sid = children(expect(fields[1], 0x30));
   if (sid.length !== 2 || !raw(expect(sid[0], 0x30)).equals(tsa.issuer) ||
@@ -189,6 +203,7 @@ function signerInfo(value, tsa, signedContent) {
   const certHash = content(expect(identifier[index], 0x04));
   if (certHash.length !== 32 || !certHash.equals(sha256(tsa.encoded)))
     bad('TIMESTAMP_ESS_CERT_MISMATCH');
+  return admitAtsHashIndex ? atsHashIndex(fields[6]) : null;
 }
 
 function tsaAuthority(tsa, issuer, policy, genTime) {
@@ -209,7 +224,7 @@ function tsaAuthority(tsa, issuer, policy, genTime) {
 }
 
 function signedData(value, tsa, issuer, policy, covered, requestBytes,
-  requireRequestForNonce = true) {
+  requireRequestForNonce = true, admitAtsHashIndex = false) {
   const contentInfo = children(expect(value, 0x30));
   if (contentInfo.length !== 2 || oid(contentInfo[0]) !== OID.signedData)
     bad('TIMESTAMP_CONTENT_TYPE_UNSUPPORTED');
@@ -236,7 +251,7 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   tsaAuthority(tsa, issuer, policy, info.genTime);
   if (info.tsaName && !info.tsaName.equals(tsa.subject))
     bad('TIMESTAMP_TSA_NAME_MISMATCH');
-  signerInfo(signerInfos[0], tsa, signedContent);
+  const atsHashIndexDer = signerInfo(signerInfos[0], tsa, signedContent, admitAtsHashIndex);
   if (info.policyOid !== policy.policyOid) bad('TIMESTAMP_POLICY_MISMATCH');
   if (!info.messageImprint.equals(sha256(covered))) bad('TIMESTAMP_IMPRINT_MISMATCH');
   if (requestBytes) {
@@ -260,7 +275,8 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
     claimedUpperBoundMicros:
       (BigInt(info.genTimeMicros) + BigInt(info.accuracyMicros)).toString(),
     ordering: info.ordering, nonce: info.nonce,
-    coveredSha256: sha256(covered).toString('hex')};
+    coveredSha256: sha256(covered).toString('hex'),
+    ...(admitAtsHashIndex ? {atsHashIndexDer} : {})};
 }
 
 export function assessRawTimestamp({responseDer, requestDer, coveredDer,
@@ -303,7 +319,7 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
 // ERS embeds the original CMS ContentInfo, not a TimeStampResp. The request is
 // checked when retained; no response status is inferred from a bare token.
 export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
-  tsaDer, issuerDer, policy}) {
+  tsaDer, issuerDer, policy, admitAtsHashIndex = false}) {
   if (![tokenDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
@@ -317,7 +333,7 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
     const issuer = certificate(issuerDer);
     return {decision: 'SIGNED_CLAIM', reasons: [], tokenSha256,
       ...signedData(one(Buffer.from(tokenDer), 0x30), tsa, issuer, policy,
-        coveredDer, requestDer, false),
+        coveredDer, requestDer, false, admitAtsHashIndex === true),
       requestBinding: requestDer ? 'CHECKED' : 'NOT_PROVIDED'};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
