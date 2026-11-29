@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 02. No stable release or upstream adoption is claimed.** `upstreamSubmitted` in [draft.json](draft.json) states whether this draft as a whole has been submitted to an upstream body; it has not. `relatedUpstreamSubmissions` lists narrower text that this project submitted elsewhere, with its own state. The edition advances with every change to normative text or validation results.
+**Draft 02.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 

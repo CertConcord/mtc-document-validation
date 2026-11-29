@@ -11,16 +11,14 @@ assert.match(meta.edition,/^draft-\d{2}$/);
 const editionNumber=meta.edition.slice(6);
 assert.equal(json('package.json').version,`0.1.0-draft.${Number(editionNumber)}`);
 assert(readFileSync(join(root,'draft.md'),'utf8').startsWith(`# MTC Document Validation — draft ${editionNumber}\n`));
-assert(readFileSync(join(root,'README.md'),'utf8').includes(`**Draft ${editionNumber}. `));
+assert(readFileSync(join(root,'README.md'),'utf8').includes(`**Draft ${editionNumber}.**`));
 assert.equal(meta.upstreamSubmitted,false);
 assert(Array.isArray(meta.relatedUpstreamSubmissions));
 for(const item of meta.relatedUpstreamSubmissions){
-  assert.deepEqual(Object.keys(item),['url','target','submittedBy','submittedOn','scope','state','stateAsOf']);
+  assert.deepEqual(Object.keys(item),['url','target','submittedBy','submittedOn','scope']);
   assert(item.url.startsWith('https://'));
   for(const field of ['target','submittedBy','scope'])assert(typeof item[field]==='string'&&item[field].length>0,field);
-  for(const field of ['submittedOn','stateAsOf'])assert.match(item[field],/^\d{4}-\d{2}-\d{2}$/);
-  assert(item.submittedOn<=item.stateAsOf);
-  assert(['draft-open-unmerged','open-unmerged','merged','closed-unmerged'].includes(item.state));
+  assert.match(item.submittedOn,/^\d{4}-\d{2}-\d{2}$/);
   assert(readFileSync(join(root,'upstream-amendment.md'),'utf8').includes(item.url));
 }
 assert.equal(json('package.json').private,true);
