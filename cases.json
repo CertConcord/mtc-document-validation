@@ -695,6 +695,7 @@
     {"id":"custody-successor-outside-roster-in-head","expected":"HISTORY_ROSTER_MISMATCH","component":"raw-custody-resolution"},
     {"id":"custody-roster-missing-custodian","expected":"BOUNDED","component":"raw-custody-resolution"},
     {"id":"custody-roster-extra-custodian","expected":"BOUNDED","component":"raw-custody-resolution"},
+    {"id":"custody-successor-set-policy-bounded","expected":"BOUNDED","component":"raw-custody-resolution"},
     {"id":"custody-premises-absent","expected":"BOUNDED","component":"raw-custody-resolution"},
     {"id":"custody-observation-before-head-issue","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-custody-resolution"},
     {"id":"custody-observation-after-evaluation","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-custody-resolution"},

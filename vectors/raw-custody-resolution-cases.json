@@ -22,6 +22,7 @@
     {"id":"custody-successor-outside-roster-in-head","head":"full","custodians":["mtc-issuer","archive-A"],"premises":{"sourceRoster":["mtc-issuer","archive-A"],"headObservedAt":1795910473},"expected":"HISTORY_ROSTER_MISMATCH"},
     {"id":"custody-roster-missing-custodian","premises":{"sourceRoster":["mtc-issuer","archive-A"]},"expected":"BOUNDED","reason":"HISTORY_ROSTER_INCOMPLETE"},
     {"id":"custody-roster-extra-custodian","premises":{"sourceRoster":["mtc-issuer","archive-A","archive-B","archive-X"]},"expected":"BOUNDED","reason":"HISTORY_ROSTER_MISMATCH"},
+    {"id":"custody-successor-set-policy-bounded","successorSet":true,"expected":"BOUNDED","reason":"HISTORY_SUCCESSOR_SET_UNSUPPORTED"},
     {"id":"custody-premises-absent","premises":null,"expected":"BOUNDED","reason":"HISTORY_PREMISES_NOT_ADMITTED"},
     {"id":"custody-observation-before-head-issue","premises":{"headObservedAt":1795910411},"expected":"HISTORY_OBSERVATION_CLOCK"},
     {"id":"custody-observation-after-evaluation","premises":{"headObservedAt":1795910601},"expected":"HISTORY_OBSERVATION_CLOCK"},

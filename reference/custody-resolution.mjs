@@ -17,7 +17,8 @@ function capturePolicy(value) {
   return {initialCustodianId: value.initialCustodianId, observerId: value.observerId,
     selectedAt: value.selectedAt, retiredAt: value.retiredAt, documentThrough: value.documentThrough,
     requiredSetSha256: value.requiredSetSha256, custodianKeys,
-    observerPublicKeySpkiBase64: value.observerPublicKeySpkiBase64};
+    observerPublicKeySpkiBase64: value.observerPublicKeySpkiBase64,
+    admitsSuccessorSet: value.successorSet !== undefined};
 }
 
 // Converts the section 5.3 custody chain logged under one monitored head into
@@ -42,6 +43,9 @@ export function resolveCustodyHistory(input) {
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});
+  // Records of an admitted section 5.4 successor set carry its digest; this
+  // resolver covers one required set and does not drop them as foreign.
+  if (policy.admitsSuccessorSet) return bounded('HISTORY_SUCCESSOR_SET_UNSUPPORTED');
   const ours = item => item.row.requiredSetSha256 === policy.requiredSetSha256;
   const entries = logged.entries.map(parseTransferEntry).filter(ours);
   const handoffs = entries.filter(x => x.kind === 'handoff');
