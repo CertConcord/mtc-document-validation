@@ -99,13 +99,24 @@ function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
 
 // timestampEvidence[chain][stamp] supplies independently admitted TSA/issuer
 // certificates and policy, plus an optional original request for that token.
-export function assessRawErs({evidenceDer, objectDer, timestampEvidence}) {
+// alsoBoundDer (section 6.4) names further objects of the first data group: the
+// initial ArchiveTimeStamp then needs a reduced hash tree whose first level holds
+// each of their hashes, and only timestamp renewal is accepted.
+export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = []}) {
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
-      !Array.isArray(timestampEvidence))
+      !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
+      !alsoBoundDer.every(Buffer.isBuffer))
     throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
   const evidenceSha256 = hex(evidenceDer);
   try {
     const chains = record(evidenceDer);
+    if (alsoBoundDer.length) {
+      if (chains.length !== 1) bad('ERS_GROUP_HASH_RENEWAL_UNSUPPORTED');
+      const first = chains[0].stamps[0].tree;
+      if (!first) bad('ERS_TREE_REQUIRED');
+      if (!alsoBoundDer.every(der => first[0].some(value => value.equals(hash(der)))))
+        bad('ERS_GROUP_BINDING');
+    }
     if (timestampEvidence.length !== chains.length)
       bad('ERS_TIMESTAMP_EVIDENCE_MISSING');
     const observations = [];

@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 11.** The edition advances with every change to normative text or validation results.
+**Draft 12.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
@@ -59,6 +59,8 @@ The [CAdES reference](reference/cades-mtc.mjs), its [original corpus](vectors/ra
 At CAdES B-LT, the [LT corpus](vectors/raw-cades-lt.json) and [cases](vectors/raw-cades-lt-cases.json) carry the validation data where EN 319 122-1 V1.3.1 places it: `SignedData.certificates` holds exactly the MTC certificate, the admitted CA representation and the admitted TSA certificate and issuer, and `SignedData.crls` holds CRLs and RFC 5940 OCSP responses. Each record passes the MTC status path, is issued no earlier than the timestamp lower bound, and is judged at the timestamp upper bound. The result is `CADES_LT_BOUND_CLAIMS`.
 
 At CAdES B-LTA, the [LTA corpus](vectors/raw-cades-lta.json) and [cases](vectors/raw-cades-lta-cases.json) add `archive-time-stamp-v3` attributes. Each token carries an `ats-hash-index-v3` that lists every certificate, status record and earlier unsigned value in order, its imprint follows clause 5.5.3, and the chain runs forward in time from the signature timestamp. The result is `CADES_LTA_BOUND_CLAIMS` at the upper bound of the last archive timestamp.
+
+With an evidence record, the [ERS corpus](vectors/raw-cades-ers.json) and [cases](vectors/raw-cades-ers-cases.json) follow ETSI TS 119 122-3: one `external-evidence-records` attribute holds an RFC 4998 record whose first data group hashes the document and the `ContentInfo` without that attribute, and its first timestamp follows the signature and archive timestamps. The result is `CADES_ERS_BOUND_CLAIMS` at the upper bound of the last evidence-record timestamp.
 
 Run with Node.js 24.15 or later:
 

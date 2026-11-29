@@ -1,0 +1,27 @@
+{
+  "format": "original-cades-ers-cases-v1",
+  "cases": [
+    {"id":"cades-ers-on-lt","signedData":"ers-on-lt","expected":"CADES_ERS_BOUND_CLAIMS"},
+    {"id":"cades-ers-on-lta","signedData":"ers-on-lta","archive":true,"expected":"CADES_ERS_BOUND_CLAIMS"},
+    {"id":"cades-ers-at-signature-timestamp-bound","signedData":"ers-at-signature-timestamp-bound","expected":"CADES_ERS_BOUND_CLAIMS"},
+    {"id":"cades-ers-before-signature-timestamp-bound","signedData":"ers-before-signature-timestamp-bound","expected":"CADES_ERS_TIME_ORDER"},
+    {"id":"cades-ers-before-archive-timestamp-bound","signedData":"ers-before-archive-timestamp-bound","archive":true,"expected":"CADES_ERS_TIME_ORDER"},
+    {"id":"cades-ers-hash-over-placeholder-attribute","signedData":"ers-hash-over-placeholder-attribute","expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-group-without-content-info","signedData":"ers-group-without-content-info","expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-group-without-document","signedData":"ers-group-without-document","expected":"ERS_GROUP_BINDING"},
+    {"id":"cades-ers-group-other-document","signedData":"ers-group-other-document","expected":"ERS_GROUP_BINDING"},
+    {"id":"cades-ers-initial-without-tree","signedData":"ers-initial-without-tree","expected":"ERS_TREE_REQUIRED"},
+    {"id":"cades-ers-internal-attribute","signedData":"ers-internal-attribute","expected":"CADES_ERS_INTERNAL"},
+    {"id":"cades-ers-crls-changed-after-record","signedData":"ers-crls-changed-after-record","expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-signature-timestamp-changed-after-record","signedData":"ers-signature-timestamp-changed-after-record","expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-on-lta-removal-re-encoded","signedData":"ers-on-lta-removal-re-encoded","archive":true,"expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-archive-timestamp-after-record","signedData":"ers-archive-timestamp-after-record","archive":true,"expected":"CADES_ERS_UNPROTECTED"},
+    {"id":"cades-ers-two-attributes","signedData":"ers-two-attributes","expected":"CADES_ERS_MULTIPLE_ATTRIBUTES"},
+    {"id":"cades-ers-two-values","signedData":"ers-two-values","expected":"CADES_ERS_MULTIPLE_VALUES"},
+    {"id":"cades-ers-renewal-broken","signedData":"ers-renewal-broken","expected":"TIMESTAMP_IMPRINT_MISMATCH"},
+    {"id":"cades-ers-digest-sha512","signedData":"ers-digest-sha512","expected":"ERS_ALGORITHM_UNSUPPORTED"},
+    {"id":"cades-ers-hash-tree-renewal","signedData":"ers-hash-tree-renewal","expected":"ERS_GROUP_HASH_RENEWAL_UNSUPPORTED"},
+    {"id":"cades-ers-record-without-admission","signedData":"ers-on-lt","withoutEvidence":true,"expected":"CADES_UNSIGNED_ATTRIBUTE"},
+    {"id":"cades-ers-admitted-without-record","ltSignedData":"lt-ocsp-and-crl-good","expected":"CADES_ERS_MISSING"}
+  ]
+}

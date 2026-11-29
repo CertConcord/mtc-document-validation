@@ -109,6 +109,20 @@
       "bytes": 99031
     },
     {
+      "id": "cadesErs",
+      "url": "https://www.etsi.org/deliver/etsi_ts/119100_119199/11912203/01.02.01_60/ts_11912203v010201p.pdf",
+      "sha256": "2eefb237051e3f6c330da0cb4090ab2ff65023294b2a8f691c957b2494fa4644",
+      "bytes": 315280,
+      "retrievedAt": "2026-11-29T17:12:00.000Z"
+    },
+    {
+      "id": "cadesLegacy",
+      "url": "https://www.etsi.org/deliver/etsi_ts/101700_101799/101733/02.02.01_60/ts_101733v020201p.pdf",
+      "sha256": "df45ae66ab533f61755424a1b5b11ebf58ec4e4ffc3520afc481d2c27eee5fb5",
+      "bytes": 873196,
+      "retrievedAt": "2026-11-29T17:40:00.000Z"
+    },
+    {
       "id": "cades",
       "url": "https://www.etsi.org/deliver/etsi_EN/319100_319199/31912201/01.03.01_60/en_31912201v010301p.pdf",
       "sha256": "e99e76e519d9bd8e1410775bccedb1a588021e5e7c705c9fcc1f91c6a6227c21",
