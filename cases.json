@@ -656,6 +656,7 @@
     {"id":"status-cutoff-capped-by-next-update","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
     {"id":"status-cutoff-equals-record-time","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
     {"id":"status-cutoff-before-record-time","expected":"BOUNDED","component":"raw-status-resolution"},
+    {"id":"status-ocsp-without-next-update","expected":"BOUNDED","component":"raw-status-resolution"},
     {"id":"status-same-time-different-status","expected":"HISTORY_STATUS_CONFLICT","component":"raw-status-resolution"},
     {"id":"status-latest-record-selected","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
     {"id":"status-required-record-fails-raw-status","expected":"CRL_REVOCATION_AFTER_ISSUE","component":"raw-status-resolution"},

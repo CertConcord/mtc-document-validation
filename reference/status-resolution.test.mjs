@@ -39,7 +39,8 @@ function input(vector) {
     issuerDer: b64(source.objects[stream.issuer].derBase64),
     mtcPolicy: stream.mtc ? source.mtcPolicy : undefined,
     evaluatedAt: vector.evaluatedAt ?? d.evaluatedAt, statusPolicy,
-    publicationPolicy: corpus.publicationPolicy, premises,
+    publicationPolicy: corpus.heads[vector.head ?? d.head].publicationPolicy ?? corpus.publicationPolicy,
+    premises,
     resolutionHead: head(vector.head ?? d.head, vector.mutateEntry),
     laterHeads: (vector.laterHeads ?? []).map(name => head(name))};
 }
