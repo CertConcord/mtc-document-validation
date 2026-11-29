@@ -17,6 +17,9 @@
     {"id":"relative-checkpoint-signature-mutant","mutateSignature":"ca","expected":"MTC_CHECKPOINT_SIGNATURE"},
     {"id":"relative-duplicate-cosigner","checkpointKeys":["ca","ca","mirror"],"expected":"MTC_CHECKPOINT_FORMAT"},
     {"id":"relative-subtree-consistency-mutant","subtreeProofHex":"00","expected":"MTC_CONSISTENCY"},
-    {"id":"relative-checkpoint-not-admitted","checkpointKeys":["ca","mirror"],"removeMirrorKey":true,"expected":"MTC_POLICY"}
+    {"id":"relative-checkpoint-not-admitted","checkpointKeys":["ca","mirror"],"removeMirrorKey":true,"expected":"MTC_POLICY"},
+    {"id":"mtc08-relative-one-leaf-two-roles","mtcRevision":"08","expected":"RELATIVE_ISSUANCE_BOUND"},
+    {"id":"mtc08-relative-missing-mirror","mtcRevision":"08","checkpointKeys":["ca"],"expected":"MTC_CHECKPOINT_QUORUM"},
+    {"id":"mtc09-relative-revision-not-selected","mtcRevision":"09","expected":"MTC_UNSUPPORTED"}
   ]
 }

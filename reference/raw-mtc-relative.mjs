@@ -55,7 +55,8 @@ export function assessRawMtcRelativeIssuance({certificateDer, policy,
       rootHash: checkpoint.rootHash, proof: subtreeConsistencyProof
     });
     return {decision: 'RELATIVE_ISSUANCE_BOUND', reason: null,
-      certificateSha256, logNumber: candidate.logNumber,
+      certificateSha256, mtcRevision: candidate.admitted.mtcRevision,
+      logNumber: candidate.logNumber,
       index: candidate.index, landmarkNumber: selection.landmarkNumber,
       landmarkPublicationSha256: publication.publicationSha256,
       subtreeSha256: candidate.root.toString('hex'),

@@ -23,14 +23,21 @@ test('frozen original MTC revision-07 certificate bytes and test-only public key
 test('original standalone MTC proof positive and negative controls', async t => {
   for (const vector of vectors.cases) {
     await t.test(vector.id, () => {
-      const result = assessRawMtcIssuance({certificateDer: bytes(vector.certificate),
-        policy: corpus.policies[vector.policy]});
+      const policy = {...corpus.policies[vector.policy],
+        ...(vector.mtcRevision ? {mtcRevision: vector.mtcRevision} : {})};
+      const input = {certificateDer: bytes(vector.certificate), policy};
+      if (vector.expected === 'MTC_UNSUPPORTED') {
+        assert.throws(() => assessRawMtcIssuance(input), {code: 'MTC_UNSUPPORTED'});
+        return;
+      }
+      const result = assessRawMtcIssuance(input);
       assert.equal(result.certificateSha256,
         corpus.objects[vector.certificate].sha256, vector.id);
       if (vector.expected === 'ISSUANCE_PROVEN') {
         assert.equal(result.decision, 'ISSUANCE_PROVEN', vector.id);
         assert.equal(result.reason, null, vector.id);
         assert.ok(result.admittedRoles.includes('ca'), vector.id);
+        assert.equal(result.mtcRevision, policy.mtcRevision, vector.id);
       } else {
         assert.notEqual(result.decision, 'ISSUANCE_PROVEN', vector.id);
         assert.equal(result.reason, vector.expected, vector.id);
@@ -53,7 +60,9 @@ test('an archive cannot appoint an MTC CA or cosigner policy', () => {
   assert.throws(() => assessRawMtcIssuance({...input,
     policy: {...original, representation: 'relative'}}), {code: 'MTC_POLICY'});
   assert.throws(() => assessRawMtcIssuance({...input,
-    policy: {...original, mtcRevision: '08'}}), {code: 'MTC_UNSUPPORTED'});
+    policy: {...original, mtcRevision: '09'}}), {code: 'MTC_UNSUPPORTED'});
+  assert.throws(() => assessRawMtcIssuance({...input,
+    policy: {...original, mtcRevision: '8'}}), {code: 'MTC_UNSUPPORTED'});
   assert.throws(() => assessRawMtcIssuance({...input,
     policy: {...original, logHash: 'sha512'}}), {code: 'MTC_UNSUPPORTED'});
   assert.throws(() => assessRawMtcIssuance({...input,

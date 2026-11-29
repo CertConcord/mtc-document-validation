@@ -104,6 +104,7 @@ for(const vector of vectors.cases)test(vector.id,()=>{
   const sourceCorpus=corpus(publication.sourceCorpus);
   const evidenceCorpus=corpus(evidence.sourceCorpus);
   const policy=structuredClone(sourceCorpus.policy);
+  if(vector.mtcRevision)policy.mtcRevision=vector.mtcRevision;
   const sourceAdmission={sourceId:'original-mtc07-publication',
     caIdHex:policy.caIdHex,logNumber:1,logOrigin:'1.2.0.1',
     publicationSha256:publication.sha256,
@@ -179,6 +180,7 @@ for(const vector of vectors.cases)test(vector.id,()=>{
     assert.equal(result.referenceTreeSize,evidence.referenceTreeSize);
     assert.equal(result.referenceRootSha256,evidence.referenceRootHex);
     assert.deepEqual(result.admittedRoles,['ca','mirror']);
+    assert.equal(result.mtcRevision,policy.mtcRevision);
     assert.equal(result.subtrees.length,evidence.subtrees.length);
     for(let i=0;i<result.subtrees.length;i++){
       const actual=result.subtrees[i],original=evidence.subtrees[i];

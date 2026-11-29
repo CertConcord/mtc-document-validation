@@ -210,6 +210,62 @@
       "certificate": "extension-field-empty",
       "policy": "extensionCardinality",
       "expected": "DER_MALFORMED"
+    },
+    {
+      "id": "mtc08-standalone-single-leaf",
+      "certificate": "standalone-one",
+      "policy": "caOnly",
+      "mtcRevision": "08",
+      "expected": "ISSUANCE_PROVEN"
+    },
+    {
+      "id": "mtc08-standalone-two-role-and-grease",
+      "certificate": "standalone-two-role",
+      "policy": "caAndMirror",
+      "mtcRevision": "08",
+      "expected": "ISSUANCE_PROVEN"
+    },
+    {
+      "id": "mtc08-required-mirror-missing",
+      "certificate": "standalone-one",
+      "policy": "caAndMirror",
+      "mtcRevision": "08",
+      "expected": "MTC_COSIGNER_QUORUM"
+    },
+    {
+      "id": "mtc08-wrong-ca-name",
+      "certificate": "wrong-issuer",
+      "policy": "caOnly",
+      "mtcRevision": "08",
+      "expected": "MTC_ISSUER"
+    },
+    {
+      "id": "mtc08-long-id-legal-boundary",
+      "certificate": "long-id-legal-boundary",
+      "policy": "long-id-legal-boundary",
+      "mtcRevision": "08",
+      "expected": "ISSUANCE_PROVEN"
+    },
+    {
+      "id": "mtc08-long-id-over-boundary",
+      "certificate": "long-id-over-boundary",
+      "policy": "long-id-over-boundary",
+      "mtcRevision": "08",
+      "expected": "MTC_POLICY"
+    },
+    {
+      "id": "mtc09-revision-not-selected",
+      "certificate": "standalone-one",
+      "policy": "caOnly",
+      "mtcRevision": "09",
+      "expected": "MTC_UNSUPPORTED"
+    },
+    {
+      "id": "mtc-revision-not-two-digits",
+      "certificate": "standalone-one",
+      "policy": "caOnly",
+      "mtcRevision": "8",
+      "expected": "MTC_UNSUPPORTED"
     }
   ],
   "logIdCases": [

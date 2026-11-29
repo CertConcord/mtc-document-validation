@@ -2,8 +2,10 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, bitString, children, expect, one, positiveInteger, raw} from './der.mjs';
 import {certificate} from './cert-der.mjs';
 
-// A bounded revision-07 certificate-signature check. It does not perform PKIX
-// path, status, document-signature, time, or archive validation.
+// A bounded certificate-signature check for MTC revisions 07 and 08, which
+// share one wire format. It does not perform PKIX path, status,
+// document-signature, time, or archive validation.
+const MTC_REVISIONS = new Set(['07', '08']);
 const MTC_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
 const CA_NAME_OID = Buffer.from('06082b06010505071903', 'hex');
 const LABEL = Buffer.from('subtree/v1\n\0', 'ascii');
@@ -63,7 +65,7 @@ export function admittedPolicy(policy, representation = 'standalone') {
       !Array.isArray(policy.requiredRoles) || !Array.isArray(policy.revokedRanges) ||
       !decimal(policy.minSerial) || !decimal(policy.maxSerial))
     fail('MTC_POLICY');
-  if (policy.mtcRevision !== '07' || policy.logHash !== 'sha256')
+  if (!MTC_REVISIONS.has(policy.mtcRevision) || policy.logHash !== 'sha256')
     fail('MTC_UNSUPPORTED');
   const minSerial = BigInt(policy.minSerial);
   const maxSerial = BigInt(policy.maxSerial);
@@ -102,8 +104,8 @@ export function admittedPolicy(policy, representation = 'standalone') {
     if (start < 0n || end > (1n << 64n) || start >= end) fail('MTC_POLICY');
     return {start, end};
   });
-  return {caId, cosigners, requiredRoles: policy.requiredRoles,
-    minSerial, maxSerial, revokedRanges};
+  return {mtcRevision: policy.mtcRevision, caId, cosigners,
+    requiredRoles: policy.requiredRoles, minSerial, maxSerial, revokedRanges};
 }
 
 function certificateParts(der, caId) {
@@ -285,7 +287,7 @@ export function assessRawMtcIssuance({certificateDer, policy}) {
     if (!admitted.requiredRoles.every(role => roles.has(role)))
       fail('MTC_COSIGNER_QUORUM');
     return {decision: 'ISSUANCE_PROVEN', reason: null, certificateSha256,
-      logNumber, index, start: parsed.start, end: parsed.end,
+      mtcRevision: admitted.mtcRevision, logNumber, index, start: parsed.start, end: parsed.end,
       subtreeSha256: root.toString('hex'), admittedRoles: [...roles].sort()};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
