@@ -82,8 +82,11 @@ function longTermUnsigned(nodes, admitArchive, admitEvidence) {
       fail('CADES_LTA_LEGACY_ATTRIBUTE');
     if (admitEvidence && type === OID.erInternal) fail('CADES_ERS_INTERNAL');
     if (admitEvidence && type === OID.erExternal) {
-      if (items.length !== 1) fail('CADES_ERS_MULTIPLE_VALUES');
-      values.push({evidence: true, attribute, token: Buffer.from(raw(items[0]))});
+      // TS 119 122-3 V1.2.1 clause 5.1 NOTE 3: up to four parallel values.
+      if (items.length > 4) fail('CADES_ERS_VALUES_UNSUPPORTED');
+      const tokens = items.map(item => Buffer.from(raw(item)));
+      if (tokens.some((t, i) => tokens.findIndex(u => u.equals(t)) !== i)) fail('CADES_ERS_DUPLICATE_VALUE');
+      values.push({evidence: true, attribute, tokens});
       continue;
     }
     if (admitArchive && type === OID.archiveTimestampV3) {
@@ -197,19 +200,27 @@ function evidenceBinding({entry, contentInfo, documentDer, evidence}) {
 // attribute rejects as unprotected; more than one rejects as ambiguous order.
 function evidenceChain({entries, ancestors, documentDer, evidence}) {
   if (entries.length > 8) fail('CADES_ERS_ATTRIBUTES_UNSUPPORTED');
-  const ordered = [], results = [];
+  const results = [];
   let remaining = [...entries], previousUpper = null;
   while (remaining.length) {
     const contentInfo = withoutNodes(ancestors, remaining.map(e => e.attribute));
     const hash = digest('sha256', contentInfo).toString('hex');
-    const binding = entries.length === 1 ? remaining : remaining.filter(e => firstGroup(e.token)?.includes(hash));
+    // An attribute binds only if every one of its parallel values binds; a partly
+    // binding attribute never binds, so its step finds no attribute (unprotected).
+    const bound = e => e.tokens.filter(t => firstGroup(t)?.includes(hash)).length;
+    const binding = entries.length === 1 ? remaining : remaining.filter(e => bound(e) === e.tokens.length);
     if (!binding.length) fail('CADES_ERS_UNPROTECTED');
     if (binding.length > 1) fail('CADES_ERS_ORDER');
-    const result = evidenceBinding({entry: binding[0], contentInfo, documentDer, evidence});
-    if (previousUpper !== null && result.lowerMicros < previousUpper) fail('CADES_ERS_TIME_ORDER');
-    previousUpper = BigInt(result.upperMicros);
-    results.push(result);
-    ordered.push(binding[0]);
+    // Every parallel value is verified; each starts no earlier than the latest
+    // upper bound of the attribute before it.
+    const values = binding[0].tokens.map(token =>
+      evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence}));
+    if (previousUpper !== null && values.some(v => v.lowerMicros < previousUpper)) fail('CADES_ERS_TIME_ORDER');
+    const uppers = values.map(v => BigInt(v.upperMicros));
+    const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
+    previousUpper = maxUpper;
+    results.push({...values[0], lowerMicros: values.map(v => v.lowerMicros).reduce((a, b) => (b < a ? b : a)),
+      upperMicros: minUpper.toString(), maxUpperMicros: maxUpper.toString(), values});
     remaining = remaining.filter(e => e !== binding[0]);
   }
   return results;
@@ -454,7 +465,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       ...(archiveResult ? {archiveTimestamps: archiveResult,
         existenceAtMicros: archiveResult[archiveResult.length - 1].claimedUpperBoundMicros} : {}),
       ...(recordResult ? {evidenceRecords: recordResult.map(r => ({evidenceSha256: r.evidenceSha256, stamps: r.stamps,
-        firstLowerBoundMicros: r.lowerMicros.toString(), lastUpperBoundMicros: r.upperMicros})),
+        firstLowerBoundMicros: r.lowerMicros.toString(), lastUpperBoundMicros: r.upperMicros,
+        maxLastUpperBoundMicros: r.maxUpperMicros, values: r.values.map(v => ({evidenceSha256: v.evidenceSha256,
+          stamps: v.stamps, lastUpperBoundMicros: v.upperMicros}))})),
         existenceAtMicros: recordResult[recordResult.length - 1].upperMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;

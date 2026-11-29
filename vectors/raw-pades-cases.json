@@ -79,6 +79,11 @@
     {"id":"pades-two-eols-after-eof","pdf":"pades-two-eols-after-eof","timestamp":true,"expected":"PADES_XREF"},
     {"id":"pades-no-eol-between-revisions","pdf":"pades-no-eol-between-revisions","timestamp":true,"lt":true,"expected":"PADES_XREF"},
     {"id":"pades-appended-repeated-tail","pdf":"pades-appended-repeated-tail","expected":"PADES_XREF"},
-    {"id":"pades-comment-in-xref-section","pdf":"pades-comment-in-xref-section","timestamp":true,"expected":"PADES_XREF"}
+    {"id":"pades-comment-in-xref-section","pdf":"pades-comment-in-xref-section","timestamp":true,"expected":"PADES_XREF"},
+    {"id":"pades-later-revision-plain-dss","pdf":"pades-later-revision-plain-dss","timestamp":true,"lt":true,"expected":"PADES_LT_BOUND_CLAIMS"},
+    {"id":"pades-comment-between-objects","pdf":"pades-comment-between-objects","timestamp":true,"lt":true,"expected":"PADES_XREF"},
+    {"id":"pades-unlisted-object-body","pdf":"pades-unlisted-object-body","timestamp":true,"lt":true,"expected":"PADES_XREF"},
+    {"id":"pades-text-before-xref","pdf":"pades-text-before-xref","timestamp":true,"lt":true,"expected":"PADES_XREF"},
+    {"id":"pades-signed-xref-into-later-revision","pdf":"pades-signed-xref-into-later-revision","timestamp":true,"lt":true,"expected":"PADES_XREF"}
   ]
 }
