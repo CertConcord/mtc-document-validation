@@ -447,6 +447,17 @@ for(const group of [pades.pdf,pades.certificates])
     assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
   }
 for(const vector of padesCases.cases)assert(Object.hasOwn(pades.pdf,vector.pdf),vector.id);
+const jades=json('vectors/raw-jades.json');
+const jadesCases=json('vectors/raw-jades-cases.json');
+assert.equal(jades.format,'original-jades-corpus-v1');
+assert.equal(jadesCases.format,'original-jades-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-jades')
+  .map(x=>[x.id,x.expected]),jadesCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(jades.jws)){
+  assert.equal(Buffer.byteLength(item.json),item.bytes,id);
+  assert.equal(createHash('sha256').update(item.json,'utf8').digest('hex'),item.sha256,id);
+}
+for(const vector of jadesCases.cases)assert(Object.hasOwn(jades.jws,vector.jws),vector.id);
 const custodySuccessor=json('vectors/raw-custody-successor-resolution.json');
 const custodySuccessorCases=json('vectors/raw-custody-successor-resolution-cases.json');
 assert.equal(custodySuccessor.format,'original-custody-successor-resolution-corpus-v1');

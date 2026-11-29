@@ -175,6 +175,30 @@
       "bytes": 10216
     },
     {
+      "id": "rfc7515",
+      "url": "https://www.rfc-editor.org/rfc/rfc7515.txt",
+      "sha256": "ecbf84674118e62526511c1237e1deaa86aada86d25b247623a2a7e04ae62e40",
+      "bytes": 131110
+    },
+    {
+      "id": "rfc7519",
+      "url": "https://www.rfc-editor.org/rfc/rfc7519.txt",
+      "sha256": "fecd930e9ccf2276b95c0017c6c4ff5d09352e4bc3c7629946447894e0f97248",
+      "bytes": 63039
+    },
+    {
+      "id": "rfc8037",
+      "url": "https://www.rfc-editor.org/rfc/rfc8037.txt",
+      "sha256": "f14347f9d8eead78ef6e7a1ea3d795d35d664033095a76a80fcd567904aaedaa",
+      "bytes": 24333
+    },
+    {
+      "id": "rfc9864",
+      "url": "https://www.rfc-editor.org/rfc/rfc9864.txt",
+      "sha256": "0f9b6dd26b3285fd9fe7f7e0a82e684d06512dee642703d51c6f88a7b0edaa2b",
+      "bytes": 34530
+    },
+    {
       "id": "rfc8032",
       "url": "https://www.rfc-editor.org/rfc/rfc8032.txt",
       "sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
