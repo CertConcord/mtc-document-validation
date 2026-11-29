@@ -37,6 +37,8 @@
     {"id":"pades-dss-vri","pdf":"pades-dss-vri","timestamp":true,"lt":true,"expected":"PADES_VRI"},
     {"id":"pades-later-revision-page-change","pdf":"pades-later-revision-page-change","timestamp":true,"lt":true,"expected":"PADES_LATER_REVISION"},
     {"id":"pades-later-revision-catalog-change","pdf":"pades-later-revision-catalog-change","timestamp":true,"lt":true,"expected":"PADES_LATER_REVISION"},
+    {"id":"pades-dss-stream-reuses-page-object","pdf":"pades-dss-stream-reuses-page-object","timestamp":true,"lt":true,"expected":"PADES_LATER_REVISION"},
+    {"id":"pades-later-revision-new-object","pdf":"pades-later-revision-new-object","timestamp":true,"lt":true,"expected":"PADES_LATER_REVISION"},
     {"id":"pades-dss-without-lt-admission","pdf":"pades-b-lt","timestamp":true,"expected":"PADES_DSS_UNADMITTED"},
     {"id":"pades-lt-admission-without-dss","pdf":"pades-b-t","timestamp":true,"lt":true,"expected":"PADES_DSS_MISSING"},
     {"id":"pades-b-t-without-timestamp-admission","pdf":"pades-b-t","expected":"CADES_UNSIGNED_ATTRIBUTE"}

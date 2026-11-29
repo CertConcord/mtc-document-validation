@@ -248,8 +248,13 @@ function documentSecurityStore(revs, signed) {
       fail('PADES_DSS');
     });
   }
-  for (const rev of revs.slice(1))
-    for (const number of rev.objects.keys()) if (!allowed.has(String(number))) fail('PADES_LATER_REVISION');
+  for (let i = 1; i < revs.length; i++)
+    for (const number of revs[i].objects.keys()) {
+      if (!allowed.has(String(number))) fail('PADES_LATER_REVISION');
+      // Only the catalog may be redefined; the DSS and its streams are new objects.
+      if (number !== signed.root.ref && revs.slice(0, i).some(rev => rev.objects.has(number)))
+        fail('PADES_LATER_REVISION');
+    }
   return {certificates: lists.Certs ?? [], crls: lists.CRLs ?? [], ocsps: lists.OCSPs ?? []};
 }
 

@@ -850,6 +850,8 @@
     {"id":"pades-dss-vri","expected":"PADES_VRI","component":"raw-pades"},
     {"id":"pades-later-revision-page-change","expected":"PADES_LATER_REVISION","component":"raw-pades"},
     {"id":"pades-later-revision-catalog-change","expected":"PADES_LATER_REVISION","component":"raw-pades"},
+    {"id":"pades-dss-stream-reuses-page-object","expected":"PADES_LATER_REVISION","component":"raw-pades"},
+    {"id":"pades-later-revision-new-object","expected":"PADES_LATER_REVISION","component":"raw-pades"},
     {"id":"pades-dss-without-lt-admission","expected":"PADES_DSS_UNADMITTED","component":"raw-pades"},
     {"id":"pades-lt-admission-without-dss","expected":"PADES_DSS_MISSING","component":"raw-pades"},
     {"id":"pades-b-t-without-timestamp-admission","expected":"CADES_UNSIGNED_ATTRIBUTE","component":"raw-pades"},
