@@ -695,7 +695,7 @@
     {"id":"custody-successor-outside-roster-in-head","expected":"HISTORY_ROSTER_MISMATCH","component":"raw-custody-resolution"},
     {"id":"custody-roster-missing-custodian","expected":"BOUNDED","component":"raw-custody-resolution"},
     {"id":"custody-roster-extra-custodian","expected":"BOUNDED","component":"raw-custody-resolution"},
-    {"id":"custody-successor-set-policy-bounded","expected":"BOUNDED","component":"raw-custody-resolution"},
+    {"id":"custody-successor-set-without-raw-set","expected":"TRANSFER_POLICY","component":"raw-custody-resolution"},
     {"id":"custody-premises-absent","expected":"BOUNDED","component":"raw-custody-resolution"},
     {"id":"custody-observation-before-head-issue","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-custody-resolution"},
     {"id":"custody-observation-after-evaluation","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-custody-resolution"},
@@ -725,6 +725,10 @@
     {"id":"cades-mtc-certificates-field-cannot-substitute","expected":"CADES_BOUND_CLAIMS","component":"raw-cades-mtc"},
     {"id":"cades-mtc-ess-explicit-hash-algorithm","expected":"CADES_ALGORITHM","component":"raw-cades-mtc"},
     {"id":"cades-mtc-ess-issuer-serial-matches","expected":"CADES_BOUND_CLAIMS","component":"raw-cades-mtc"},
-    {"id":"cades-mtc-ess-issuer-serial-wrong-issuer","expected":"CADES_SIGNING_CERTIFICATE","component":"raw-cades-mtc"}
+    {"id":"cades-mtc-ess-issuer-serial-wrong-issuer","expected":"CADES_SIGNING_CERTIFICATE","component":"raw-cades-mtc"},
+    {"id":"custody-successor-two-handoffs-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-resolution"},
+    {"id":"custody-successor-selected-after-observed-head","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-resolution"},
+    {"id":"custody-successor-old-set-after-selection","expected":"BOUNDED","component":"raw-custody-successor-resolution"},
+    {"id":"custody-successor-raw-set-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"raw-custody-successor-resolution"}
   ]
 }

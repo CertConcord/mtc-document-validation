@@ -377,6 +377,22 @@ for(const group of [cades.signedData,cades.certificates,{document:cades.document
     assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
   }
 for(const vector of cadesCases.cases)assert(Object.hasOwn(cades.signedData,vector.signedData),vector.id);
+const custodySuccessor=json('vectors/raw-custody-successor-resolution.json');
+const custodySuccessorCases=json('vectors/raw-custody-successor-resolution-cases.json');
+assert.equal(custodySuccessor.format,'original-custody-successor-resolution-corpus-v1');
+assert.equal(custodySuccessorCases.format,'original-custody-successor-resolution-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-successor-resolution')
+  .map(x=>[x.id,x.expected]),custodySuccessorCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(custodySuccessor.records)){
+  const o=json(`vectors/${item.origin}`).signedRecords[id];
+  const bytes=Buffer.concat([o.raw,o.predecessorSignature??o.signature,
+    ...(o.successorSignature?[o.successorSignature]:[])].map(x=>Buffer.from(x.base64,'base64')));
+  assert.equal(bytes.length,item.bytes,id);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+}
+for(const vector of custodySuccessorCases.cases)
+  for(const name of [vector.head,...(vector.laterHeads??[])])
+    if(name!==undefined)assert(Object.hasOwn(custodySuccessor.heads,name),`${vector.id}: ${name}`);
 const mtcVectors=json('vectors/raw-mtc-cases.json');
 const mtcDer=json('vectors/raw-mtc-der.json');
 assert.equal(mtcVectors.format,'original-mtc07-issuance-cases-v1');

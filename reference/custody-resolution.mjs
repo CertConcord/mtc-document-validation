@@ -7,6 +7,16 @@ const instant = value => Number.isSafeInteger(value) && value >= 0;
 const printable = value => typeof value === 'string' && /^[\x21-\x7e]+$/.test(value);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
+function captureSuccessor(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.admittedNewItems)) fail('HISTORY_INPUT');
+  const admittedNewItems = [];
+  for (let i = 0, n = value.admittedNewItems.length; i < n; i++) {
+    const row = value.admittedNewItems[i];
+    admittedNewItems.push(row && {id: row.id, sha256: row.sha256, admittedAt: row.admittedAt});
+  }
+  return {selectedAt: value.selectedAt, requiredSetSha256: value.requiredSetSha256, admittedNewItems};
+}
+
 function capturePolicy(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.custodianKeys)) fail('HISTORY_INPUT');
   const custodianKeys = [];
@@ -18,8 +28,13 @@ function capturePolicy(value) {
     selectedAt: value.selectedAt, retiredAt: value.retiredAt, documentThrough: value.documentThrough,
     requiredSetSha256: value.requiredSetSha256, custodianKeys,
     observerPublicKeySpkiBase64: value.observerPublicKeySpkiBase64,
-    admitsSuccessorSet: value.successorSet !== undefined};
+    successorSet: value.successorSet === undefined ? undefined : captureSuccessor(value.successorSet)};
 }
+
+const transferPolicy = policy => {
+  const {successorSet, ...rest} = policy;
+  return successorSet === undefined ? rest : {...rest, successorSet};
+};
 
 // Converts the section 5.3 custody chain logged under one monitored head into
 // history.mjs archive-custody facts only under the admitted premises of
@@ -43,10 +58,10 @@ export function resolveCustodyHistory(input) {
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});
-  // Records of an admitted section 5.4 successor set carry its digest; this
-  // resolver covers one required set and does not drop them as foreign.
-  if (policy.admitsSuccessorSet) return bounded('HISTORY_SUCCESSOR_SET_UNSUPPORTED');
-  const ours = item => item.row.requiredSetSha256 === policy.requiredSetSha256;
+  // Records of an admitted section 5.4 successor set belong to the same chain.
+  const setDigests = new Set([policy.requiredSetSha256,
+    ...(policy.successorSet ? [policy.successorSet.requiredSetSha256] : [])]);
+  const ours = item => setDigests.has(item.row.requiredSetSha256);
   const entries = logged.entries.map(parseTransferEntry).filter(ours);
   const handoffs = entries.filter(x => x.kind === 'handoff');
   const observations = entries.filter(x => x.kind === 'observation');
@@ -59,7 +74,9 @@ export function resolveCustodyHistory(input) {
   if (premises.headObservedAt < logged.issuedAt || premises.headObservedAt > evaluatedAt)
     fail('HISTORY_OBSERVATION_CLOCK');
 
-  const transfer = assessRawTransferClaims({policy, requiredSetRaw: input.requiredSetRaw,
+  const transfer = assessRawTransferClaims({policy: transferPolicy(policy),
+    requiredSetRaw: input.requiredSetRaw,
+    ...(policy.successorSet ? {successorSetRaw: input.successorSetRaw} : {}),
     handoffs: handoffs.map(x => ({raw: x.raw, predecessorSignature: x.predecessorSignature,
       successorSignature: x.successorSignature})),
     observations: observations.map(x => ({raw: x.raw, signature: x.signature})),
