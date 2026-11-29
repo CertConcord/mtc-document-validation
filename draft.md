@@ -2,7 +2,7 @@
 
 Status: independent application draft. Normative keywords describe this proposed profile, not additional requirements of the IETF MTC specification.
 
-Revision note: the draft 01 label was first applied to the text at commit `ee99321a2cb266a678533d117d04987a4e6eaab0` and then stayed unchanged while normative text was added, so two different texts carried it. Draft 02 identifies the later text. Relative to that commit it adds sections 3.1, 3.2, 3.3, 3.3.1, 3.4, 3.5, 3.6, 3.7, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3 and 5.4, and extends sections 1, 2, 4, 5 and 7. The introductory text of section 3 and all of section 6 are unchanged. From draft 02 onward the edition advances with every change to normative text or validation results.
+Revision note: the draft 01 label was first applied to the text at commit `ee99321a2cb266a678533d117d04987a4e6eaab0` and then stayed unchanged while normative text was added, so two different texts carried it. Draft 02 identifies the later text. Relative to that commit it adds sections 3.1, 3.2, 3.3, 3.3.1, 3.4, 3.5, 3.6, 3.7, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3 and 5.4, and extends sections 1, 2, 4, 5 and 7. From draft 02 onward the edition advances with every change to normative text or validation results.
 
 ## 1. Problem and scope
 
