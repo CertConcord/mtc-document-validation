@@ -629,6 +629,26 @@
     {"id":"v1-entry-extension-forbidden","expected":"REJECTED","component":"raw-tsa-retirement"},
     {"id":"v1-crl-extension-forbidden","expected":"REJECTED","component":"raw-tsa-retirement"},
     {"id":"v1-without-extensions-no-reason","expected":"REJECTED","component":"raw-tsa-retirement"},
-    {"id":"request-omitted","expected":"INDETERMINATE","component":"raw-tsa-retirement"}
+    {"id":"request-omitted","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
+    {"id":"resolution-deadline-equality-boundary","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-resolution"},
+    {"id":"resolution-strict-no-bypass","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-resolution"},
+    {"id":"resolution-deadline-one-second-short","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-resolution"},
+    {"id":"resolution-later-backdated-record-fails","expected":"HISTORY_BACKDATED_RECORD","component":"raw-history-resolution"},
+    {"id":"resolution-later-record-after-shorter-cutoff","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-resolution"},
+    {"id":"resolution-later-record-after-cutoff","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-resolution"},
+    {"id":"resolution-later-fork-fails","expected":"HISTORY_FORK","component":"raw-history-resolution"},
+    {"id":"resolution-later-sequence-gap-fails","expected":"HISTORY_SEQUENCE_GAP","component":"raw-history-resolution"},
+    {"id":"resolution-later-head-not-extending","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-history-resolution"},
+    {"id":"resolution-action-stream-not-logged","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-premises-absent","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-no-bypass-not-admitted","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-roster-not-declared-complete","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-roster-missing-source","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-monitor-time-not-admitted-clock","expected":"BOUNDED","component":"raw-history-resolution"},
+    {"id":"resolution-observation-before-head-issue","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-history-resolution"},
+    {"id":"resolution-observation-after-evaluation","expected":"HISTORY_OBSERVATION_CLOCK","component":"raw-history-resolution"},
+    {"id":"resolution-wrong-source-key","expected":"AUTHORITY_SIGNATURE","component":"raw-history-resolution"},
+    {"id":"resolution-wrong-document-scope","expected":"AUTHORITY_DOCUMENT","component":"raw-history-resolution"},
+    {"id":"resolution-mutated-logged-record","expected":"PUBLICATION_HEAD","component":"raw-history-resolution"}
   ]
 }

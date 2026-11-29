@@ -76,6 +76,19 @@ function link(raw, signature) {
   return createHash('sha256').update(LINK).update(raw).update(signature).digest('hex');
 }
 
+// One logged entry is an original record followed by its 64-byte signature.
+export function parseAuthorityEntry(entry) {
+  if (!Buffer.isBuffer(entry) || entry.length <= 64) error('AUTHORITY_ENCODING');
+  const raw = Buffer.from(entry.subarray(0, -64));
+  const signature = Buffer.from(entry.subarray(-64));
+  return {raw, signature, record: parseRecord(raw), digest: link(raw, signature)};
+}
+
+export function verifyAuthorityEntry({raw, signature}, publicKeySpkiBase64) {
+  if (!verify(null, Buffer.concat([DOMAIN, raw]), admittedKey(publicKeySpkiBase64), signature))
+    error('AUTHORITY_SIGNATURE');
+}
+
 // Authenticity and internal continuity of source claims only. External source
 // admission, clock evidence, actual completeness and document coverage remain separate.
 export function assessRawAuthorityHistory(input) {
