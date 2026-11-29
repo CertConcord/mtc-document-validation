@@ -45,6 +45,20 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.signedDataSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));
   if (vector.expected === 'CADES_ERS_BOUND_CLAIMS') {
+    const parallel = corpus.times.parallel[vector.signedData];
+    if (parallel) {
+      const upper = ts => BigInt(ts[ts.length - 1] + 1) * 1000000n;
+      assert.equal(result.evidenceRecords.length, parallel.length);
+      parallel.forEach((values, i) => {
+        const uppers = values.map(upper);
+        const record = result.evidenceRecords[i];
+        assert.equal(record.values.length, values.length);
+        assert.equal(record.lastUpperBoundMicros, String(uppers.reduce((a, b) => (b < a ? b : a))));
+        assert.equal(record.maxLastUpperBoundMicros, String(uppers.reduce((a, b) => (b > a ? b : a))));
+      });
+      assert.equal(result.existenceAtMicros, result.evidenceRecords[result.evidenceRecords.length - 1].lastUpperBoundMicros);
+      return;
+    }
     const chain = corpus.times.multi[vector.signedData];
     const times = chain ? chain[chain.length - 1] : vector.signedData === 'ers-on-lt' ? corpus.times.onLt
       : vector.signedData === 'ers-on-lta' ? corpus.times.onLta : [corpus.times.signatureTimestampUpper + 1];

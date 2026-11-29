@@ -116,7 +116,7 @@ function indirect(bytes, offset, number) {
   const type = value.dict?.get('Type')?.name;
   if (type === 'ObjStm') fail('PADES_OBJECT_STREAM_UNSUPPORTED');
   if (type === 'XRef') fail('PADES_XREF_STREAM_UNSUPPORTED');
-  return {value, stream, offset};
+  return {value, stream, offset, end: r.at};
 }
 
 // Revisions follow the startxref and Prev chain from the end of the file: each
@@ -183,12 +183,20 @@ function revisions(bytes) {
   let start = 0;
   for (const section of sections) {
     if (section.offset < start || section.end <= section.offset) fail('PADES_XREF');
-    const first = Math.min(section.offset, ...section.entries.map(([, at]) => at));
-    if (list.length && bytes.subarray(start, first).some(b => !WHITE.has(b))) fail('PADES_XREF');
     const objects = new Map();
     for (const [number, at] of section.entries) {
       if (at < start || at >= section.offset) fail('PADES_XREF');
       objects.set(number, indirect(bytes, at, number));
+    }
+    // A later revision is exactly its listed objects in offset order, separated
+    // by whitespace only, up to its cross-reference section.
+    if (list.length) {
+      let at = start;
+      for (const object of [...objects.values()].sort((a, b) => a.offset - b.offset)) {
+        if (object.offset < at || bytes.subarray(at, object.offset).some(b => !WHITE.has(b))) fail('PADES_XREF');
+        at = object.end;
+      }
+      if (bytes.subarray(at, section.offset).some(b => !WHITE.has(b))) fail('PADES_XREF');
     }
     list.push({start, end: section.end, objects, trailer: section.trailer, startxref: section.offset});
     start = section.end;

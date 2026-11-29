@@ -16,6 +16,10 @@ const tsa = der(corpus.timestampPolicy.tsa), tsaIssuer = der(corpus.timestampPol
 const timestamp = {tsaDer: tsa, issuerDer: tsaIssuer, policy: {issuerSha256: sha(tsaIssuer), tsaSha256: sha(tsa),
   policyOid: corpus.timestampPolicy.policyOid, maxAccuracyMicros: corpus.timestampPolicy.maxAccuracyMicros}};
 const certificate = id => b64(corpus.certificates[id].base64);
+const secondTsa = b64(corpus.secondTsa.tsa.base64), secondIssuer = b64(corpus.secondTsa.issuer.base64);
+const second = {tsaDer: secondTsa, issuerDer: secondIssuer, policy: {issuerSha256: sha(secondIssuer),
+  tsaSha256: sha(secondTsa), policyOid: corpus.timestampPolicy.policyOid,
+  maxAccuracyMicros: corpus.timestampPolicy.maxAccuracyMicros}};
 const ca = certificate('ca');
 const d = vectors.defaults;
 const lt = {issuerDer: ca, evaluatedAt: d.evaluatedAt, mtcPolicy: corpus.mtcPolicy,
@@ -40,9 +44,13 @@ test('original JAdES corpus is pinned and its positive signing input verifies in
 
 for (const vector of vectors.cases) test(vector.id, () => {
   const item = corpus.jws[vector.jws];
-  const result = assessJadesMtcSignature({jwsJson: item.json, certificateDer: certificate('target'),
+  const archive = vector.archiveTsas === 'both' ? [timestamp, second]
+    : vector.archiveTsas === 'duplicate' ? [timestamp, timestamp] : timestamp;
+  const run = () => assessJadesMtcSignature({jwsJson: item.json, certificateDer: certificate('target'),
     mtcPolicy: corpus.mtcPolicy, ...(vector.timestamp ? {timestamp} : {}), ...(vector.lt ? {lt} : {}),
-    ...(vector.archive ? {archive: timestamp} : {})});
+    ...(vector.archive ? {archive} : {})});
+  if (vector.expected === 'JADES_INPUT') { assert.throws(run, {code: 'JADES_INPUT'}); return; }
+  const result = run();
   assert.equal(result.reason ?? result.decision, vector.expected);
   assert.equal(result.jwsSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));

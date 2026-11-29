@@ -65,11 +65,13 @@ const exactKeys = (object, keys) => Object.keys(object).length === keys.length &
 // One tstContainer (TS 119 182-1 V1.2.1 clause 5.4.3) with one token and no canonAlg.
 // Requirement l) lets an arcTst hold several tokens; this subset returns UNSUPPORTED.
 function container(value, archive = false) {
-  if (archive && Array.isArray(value?.tstTokens) && value.tstTokens.length > 1) fail('JADES_ARCHIVE_TOKENS_UNSUPPORTED');
+  // Requirement l): an arcTst may hold tokens from several TSAs; up to four here.
+  if (archive && Array.isArray(value?.tstTokens) && value.tstTokens.length > 4) fail('JADES_ARCHIVE_TOKENS_UNSUPPORTED');
   if (!value || typeof value !== 'object' || !exactKeys(value, ['tstTokens']) ||
-      !Array.isArray(value.tstTokens) || value.tstTokens.length !== 1 ||
-      !value.tstTokens[0] || !exactKeys(value.tstTokens[0], ['val'])) fail('JADES_TIMESTAMP_CONTAINER');
-  return base64(value.tstTokens[0].val, 'JADES_TIMESTAMP_CONTAINER');
+      !Array.isArray(value.tstTokens) || value.tstTokens.length < 1 || (!archive && value.tstTokens.length !== 1) ||
+      value.tstTokens.some(token => !token || !exactKeys(token, ['val']))) fail('JADES_TIMESTAMP_CONTAINER');
+  const tokens = value.tstTokens.map(token => base64(token.val, 'JADES_TIMESTAMP_CONTAINER'));
+  return archive ? tokens : tokens[0];
 }
 
 // The etsiU array (clause 5.3.1): base64url-encoded JSON objects, each with
@@ -115,8 +117,11 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
-  if (archive !== undefined && (lt === undefined || !archive || !Buffer.isBuffer(archive.tsaDer) ||
-      !Buffer.isBuffer(archive.issuerDer) || !archive.policy)) fail('JADES_INPUT');
+  // The archive admission is one TSA or an array of one to four distinct TSAs.
+  const admitted = archive === undefined ? [] : Array.isArray(archive) ? archive : [archive];
+  if (archive !== undefined && (lt === undefined || !admitted.length || admitted.length > 4 ||
+      admitted.some(a => !a || !Buffer.isBuffer(a.tsaDer) || !Buffer.isBuffer(a.issuerDer) || !a.policy) ||
+      new Set(admitted.map(a => digest(a.tsaDer).toString('hex'))).size !== admitted.length)) fail('JADES_INPUT');
   const jwsSha256 = digest(Buffer.from(jwsJson, 'utf8')).toString('hex');
   const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
   try {
@@ -189,15 +194,31 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       // Clause 5.3.6.2.3 steps 1 b), 3 to 6 and 7a): payload, protected header and
       // signature value, each base64url and separated by '.', then a '.' and the
       // characters of every preceding etsiU element (without JSON quotes), in order.
+      // Every token of an arcTst verifies under one admitted TSA, no TSA twice, and
+      // starts no earlier than the latest upper bound of the element before it.
       let previousUpper = BigInt(stamp.claimedUpperBoundMicros);
       archiveTimestamps = archives.map(({index, value}) => {
         const covered = Buffer.from(`${jws.payload}.${jws.protected}.${jws.signature}.` + items.slice(0, index).join(''), 'ascii');
-        const claim = assessRawTimestampToken({tokenDer: container(value, true), coveredDer: covered,
-          tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy});
-        if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
-        if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('JADES_LTA_TIME_ORDER');
-        previousUpper = BigInt(claim.claimedUpperBoundMicros);
-        return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros};
+        const used = new Set();
+        const claims = container(value, true).map(tokenDer => {
+          const attempts = admitted.map(a => assessRawTimestampToken({tokenDer, coveredDer: covered,
+            tsaDer: a.tsaDer, issuerDer: a.issuerDer, policy: a.policy}));
+          const at = attempts.findIndex(c => c.decision === 'SIGNED_CLAIM');
+          // Report the attempt under the TSA that signed the token, if any did.
+          const signer = attempts.find(c => c.reasons[0] !== 'TIMESTAMP_SIGNER_MISMATCH') ?? attempts[0];
+          if (at < 0) fail(signer.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
+          if (used.has(at)) fail('JADES_ARCHIVE_TSA_REPEATED');
+          used.add(at);
+          const claim = attempts[at];
+          if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('JADES_LTA_TIME_ORDER');
+          return claim;
+        });
+        const uppers = claims.map(c => BigInt(c.claimedUpperBoundMicros));
+        const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
+        previousUpper = maxUpper;
+        return {genTime: claims[0].genTime, claimedUpperBoundMicros: minUpper.toString(),
+          maxUpperBoundMicros: maxUpper.toString(),
+          tokens: claims.map(c => ({tsaSha256: c.tsaSha256, genTime: c.genTime, claimedUpperBoundMicros: c.claimedUpperBoundMicros}))};
       });
     }
     return {decision: archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS' : longTerm ? 'JADES_LT_BOUND_CLAIMS'
