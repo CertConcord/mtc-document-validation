@@ -222,6 +222,37 @@
       "expected": "REJECTED",
       "reason": "RECEIPT_RECORD_MISMATCH",
       "receiptRecord": "ocsp-revoked"
+    },
+    {
+      "id": "mtc08-direct-ocsp-good",
+      "kind": "OCSP",
+      "record": "ocsp-good",
+      "mtcRevision": "08",
+      "expected": "GOOD"
+    },
+    {
+      "id": "mtc08-direct-crl-good",
+      "kind": "CRL",
+      "record": "crl-good",
+      "mtcRevision": "08",
+      "expected": "GOOD"
+    },
+    {
+      "id": "mtc08-proof-invalid",
+      "kind": "OCSP",
+      "record": "ocsp-good",
+      "mtcRevision": "08",
+      "expected": "REJECTED",
+      "reason": "MTC_COSIGNER_QUORUM",
+      "target": "mtc-target-invalid-proof"
+    },
+    {
+      "id": "mtc09-status-revision-not-selected",
+      "kind": "OCSP",
+      "record": "ocsp-good",
+      "mtcRevision": "09",
+      "expected": "UNSUPPORTED",
+      "reason": "MTC_UNSUPPORTED"
     }
   ]
 }

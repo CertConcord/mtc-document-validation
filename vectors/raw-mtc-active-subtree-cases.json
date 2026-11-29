@@ -42,6 +42,9 @@
     {"id":"active-native-proof-good-converted-bad","publication":"fiveTwoActive","acceptedHeadNumber":2,"nativeInput":{"target":"proof","index":1,"mode":"native-good-converted-bad"},"expected":"ACTIVE_SUBTREE_SET_BOUND"},
     {"id":"active-native-proof-bad-converted-good","publication":"fiveTwoActive","acceptedHeadNumber":2,"nativeInput":{"target":"proof","index":1,"mode":"native-bad-converted-good"},"expected":"MTC_CONSISTENCY"},
     {"id":"active-fake-buffer-proof","publication":"fiveTwoActive","acceptedHeadNumber":2,"fakeBuffer":"proof","fakeIndex":1,"expected":"MTC_ACTIVE_SUBTREES"},
-    {"id":"active-source-getter-cannot-drop-required-role","publication":"fiveTwoActive","acceptedHeadNumber":2,"mutateRequiredRolesAtSourceRead":true,"omitMirror":true,"expected":"MTC_CHECKPOINT_QUORUM"}
+    {"id":"active-source-getter-cannot-drop-required-role","publication":"fiveTwoActive","acceptedHeadNumber":2,"mutateRequiredRolesAtSourceRead":true,"omitMirror":true,"expected":"MTC_CHECKPOINT_QUORUM"},
+    {"id":"mtc08-active-five-two-complete","publication":"fiveTwoActive","acceptedHeadNumber":2,"mtcRevision":"08","expected":"ACTIVE_SUBTREE_SET_BOUND"},
+    {"id":"mtc08-active-six-older-contiguous-suffix","publication":"sixThreeActive","evidenceSet":"fiveTwoActive","acceptedHeadNumber":2,"maxActiveLandmarksForLog":2,"mtcRevision":"08","expected":"ACTIVE_SUBTREE_SUFFIX_BOUND"},
+    {"id":"mtc09-active-revision-not-selected","publication":"fiveTwoActive","acceptedHeadNumber":2,"mtcRevision":"09","expected":"MTC_UNSUPPORTED"}
   ]
 }

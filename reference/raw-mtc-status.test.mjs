@@ -23,8 +23,9 @@ function input(item) {
       sourceId: defaults.sourceId,
       crlDistributionPoint: item.crlDistributionPoint ?? defaults.crlDistributionPoint,
       compromiseMode: defaults.compromiseMode},
-    mtcPolicy: item.fixture === 'chronological'
-      ? corpus.supplementalMtcPolicy : corpus.mtcPolicy,
+    mtcPolicy: {...(item.fixture === 'chronological'
+      ? corpus.supplementalMtcPolicy : corpus.mtcPolicy),
+    ...(item.mtcRevision ? {mtcRevision: item.mtcRevision} : {})},
     admittedReceipt: item.receipt === false ? undefined :
       {recordSha256: corpus.objects[item.receiptRecord ?? item.record].sha256,
         observedAt: item.receiptAt ?? defaults.receiptAt,
