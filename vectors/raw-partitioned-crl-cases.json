@@ -68,7 +68,7 @@
    "format": "classic",
    "crl": "crl-idp-user-match",
    "target": "ca-target",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "CRL_TARGET_SCOPE_UNPROVEN"
   },
   {
    "id": "partitioned-crl-tsa-idp-names-other-uri",

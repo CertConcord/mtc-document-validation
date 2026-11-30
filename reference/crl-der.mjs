@@ -112,8 +112,13 @@ function partitionScope(value) {
 // fullName distribution point, whose http(s) URIs are returned for the caller to match against
 // the admitted URI; onlySomeReasons, an indirect CRL, or a partition of CA or attribute
 // certificates is out of scope, and onlyContainsUserCerts excludes a CA target.
+// A target is a CA certificate when its basicConstraints asserts cA (RFC 5280 section 4.2.1.9).
+const isCaCertificate = target => {
+  const basic = target.extensions.get(certificateOid.basicConstraints);
+  return !!basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff);
+};
 function positivePartition(value, target, indirect = false) {
-  let uris = null, userOnly = false, indirectCrl = false;
+  let uris = null, userOnly = false, caOnly = false, indirectCrl = false;
   for (const field of children(one(value, 0x30))) {
     if (field.tag === 0xa0) {
       const names = children(field);
@@ -128,17 +133,20 @@ function positivePartition(value, target, indirect = false) {
         ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
     if (content(field)[0] !== 0xff) continue;
     if (field.tag === 0x84 && indirect) { indirectCrl = true; continue; }
+    // onlyContainsCACerts (draft-98): an authority revocation list for CA certificates; an indirect one stays unsupported.
+    if (field.tag === 0x82 && !indirect) { caOnly = true; continue; }
     if (field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
     userOnly = true;
-    const basic = target.extensions.get(certificateOid.basicConstraints);
-    if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff))
-      bad('CRL_PARTITION_UNSUPPORTED');
   }
+  // At most one certificate kind may be asserted (RFC 5280 section 5.2.5), so two are malformed scope, as an empty
+  // issuing distribution point is below; a partition of the other kind does not cover the target.
+  if (userOnly && caOnly) bad('DER_MALFORMED');
+  if ((userOnly && isCaCertificate(target)) || (caOnly && !isCaCertificate(target))) bad('CRL_TARGET_SCOPE_UNPROVEN');
   // An indirect CRL must say so in its IDP (RFC 5280 section 5.2.5).
   if (indirect && !indirectCrl) bad('CRL_INDIRECT_FLAG_MISSING');
   // Without a distributionPoint, a partition of all end-entity certificates (onlyContainsUserCerts)
   // covers an end-entity target as a complete CRL does (draft-65, RFC 5280 section 6.3.3(b)(2)).
-  if (uris === null && userOnly) return null;
+  if (uris === null && (userOnly || caOnly)) return null;
   // An IDP with no distribution point and no TRUE flag is empty, which RFC 5280 section 5.2.5
   // forbids issuers to produce.
   if (uris === null) bad('DER_MALFORMED');

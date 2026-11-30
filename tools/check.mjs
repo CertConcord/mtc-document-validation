@@ -1101,6 +1101,12 @@ assert.equal(reasonCrl.format,'original-reason-crl-der-v1');
 assert.equal(reasonCrlCases.format,'original-reason-crl-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-reason-crl')
   .map(x=>[x.id,x.expected]),reasonCrlCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const caPartition=json('vectors/raw-ca-partition.json');
+const caPartitionCases=json('vectors/raw-ca-partition-cases.json');
+assert.equal(caPartition.format,'original-ca-partition-der-v1');
+assert.equal(caPartitionCases.format,'original-ca-partition-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ca-partition')
+  .map(x=>[x.id,x.expected]),caPartitionCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

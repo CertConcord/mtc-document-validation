@@ -13,7 +13,7 @@
    "format": "classic",
    "crl": "partitioned:crl-idp-user-no-dp",
    "target": "partitioned:ca-target",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "CRL_TARGET_SCOPE_UNPROVEN"
   },
   {
    "id": "flags-only-idp-user-certificates-only-some-reasons",
@@ -25,7 +25,7 @@
    "id": "flags-only-idp-ca-certificates-only",
    "format": "classic",
    "crl": "crl-idp-ca-only",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "CRL_TARGET_SCOPE_UNPROVEN"
   },
   {
    "id": "flags-only-idp-tsa-without-cdp",
