@@ -1,5 +1,5 @@
 import {verify} from 'node:crypto';
-import {digest, OID as certificateOid} from './cert-der.mjs';
+import {MTC_ALGORITHMS, digest, OID as certificateOid} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -69,7 +69,10 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
   const signedAlgorithm = algorithm(outer[1]);
-  if (signedAlgorithm !== (directMtcCa ? OID.ed25519 : OID.rsaSha256) ||
+  // A direct MTC CA signs with the algorithm of its admitted key.
+  const direct = directMtcCa ? MTC_ALGORITHMS[issuer.x509.publicKey.asymmetricKeyType] : null;
+  if (directMtcCa && !direct) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (signedAlgorithm !== (directMtcCa ? direct.oid : OID.rsaSha256) ||
       (directMtcCa && children(outer[1]).length !== 1))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signature = bitString(outer[2]);
@@ -87,11 +90,9 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   const usage = issuer.extensions.get(certificateOid.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x02))
     bad('CRL_SIGNING_KEY_USAGE');
-  if (issuer.x509.publicKey.asymmetricKeyType !== (directMtcCa ? 'ed25519' : 'rsa'))
+  if (!directMtcCa && issuer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   try {
-    if (directMtcCa && signature.bytes.length !== 64)
-      bad('CRL_SIGNATURE_INVALID');
     if (!verify(directMtcCa ? null : 'RSA-SHA256', raw(outer[0]),
       issuer.x509.publicKey, signature.bytes))
       bad('CRL_SIGNATURE_INVALID');

@@ -15,6 +15,15 @@ const OID = {
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
+// MTC CA and cosigner algorithms: the key type, its signature AlgorithmIdentifier
+// without parameters (RFC 8410, RFC 9881) and the exact signature length
+// (RFC 8032, FIPS 204 pure with the empty context).
+export const MTC_ALGORITHMS = Object.freeze({
+  'ed25519': Object.freeze({oid: '1.3.101.112', identifierHex: '300506032b6570', signatureLength: 64}),
+  'ml-dsa-44': Object.freeze({oid: '2.16.840.1.101.3.4.3.17', identifierHex: '300b0609608648016503040311', signatureLength: 2420}),
+  'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', signatureLength: 4627})
+});
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));
@@ -103,8 +112,9 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
   const extension = issuer.extensions.get(OID.mtcCaSha256);
   if (!extension || !extension.critical) bad('MTC_CA_EXTENSION');
   const fields = children(one(extension.value, 0x30));
-  const ed25519 = Buffer.from('300506032b6570', 'hex');
-  if (fields.length !== 3 || !raw(fields[0]).equals(ed25519))
+  // sigAlg is the CA cosigner's algorithm (MTC -08 sections 5.3.3 and 5.5).
+  const algorithm = MTC_ALGORITHMS[issuer.x509.publicKey.asymmetricKeyType];
+  if (fields.length !== 3 || !algorithm || !raw(fields[0]).equals(Buffer.from(algorithm.identifierHex, 'hex')))
     bad('MTC_CA_EXTENSION');
   const lower = BigInt(`0x${positiveInteger(fields[1])}`);
   const upper = BigInt(`0x${positiveInteger(fields[2])}`);
