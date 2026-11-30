@@ -370,9 +370,12 @@ function issuedByCa({kind, bytes}, caDer) {
 
 // The section 6.2 checks on carried certificates and status records, shared
 // with the section 6.5 DSS. stamp is the admitted signature timestamp result.
-function longTermValues({carried, records: initialRecords, laterRecords = [], lt, timestamp, certificateDer, stamp}) {
+// The proof rests on records (the protected set when archive timestamps exist).
+// A record the MTC CA issued among laterRecords is checked only for conflict: a
+// valid one that shows revocation by the upper bound, or contradicts the proof,
+// rejects; one that fails its own checks adds nothing either way.
+function longTermValues({carried, records: carriedRecords, laterRecords = [], lt, timestamp, certificateDer, stamp}) {
   const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer];
-  const carriedRecords = [...initialRecords, ...laterRecords.filter(r => issuedByCa(r, lt.issuerDer))];
   // Equal length and every required certificate present also excludes duplicates.
   if (carried.length !== required.length || !required.every(r => carried.some(c => c.equals(r))))
     fail('CADES_LT_CERTIFICATES');
@@ -381,7 +384,7 @@ function longTermValues({carried, records: initialRecords, laterRecords = [], lt
   const lower = BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros);
   const upper = BigInt(stamp.claimedUpperBoundMicros);
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
-  const records = carriedRecords.map(({kind, bytes}) => {
+  const assess = ({kind, bytes}) => {
     const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer,
       issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
       mtcPolicy: lt.mtcPolicy, policy: lt.statusPolicy,
@@ -396,13 +399,24 @@ function longTermValues({carried, records: initialRecords, laterRecords = [], lt
         ? Math.min(result.revocationTime, result.invalidityDate) : result.revocationTime;
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
       effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex')};
+  };
+  const records = carriedRecords.map(assess);
+  const conflicting = laterRecords.filter(r => issuedByCa(r, lt.issuerDer)).flatMap(r => {
+    try {
+      return [assess(r)];
+    } catch (error) {
+      if (error instanceof DerError) return [];
+      throw error;
+    }
   });
-  const revoked = records.filter(r => r.status === 'REVOKED');
+  const all = [...records, ...conflicting];
+  const revoked = all.filter(r => r.status === 'REVOKED');
   // A GOOD record for a time at or after a carried revocation contradicts it.
-  if (records.some(g => g.status === 'GOOD' &&
+  if (all.some(g => g.status === 'GOOD' &&
       revoked.some(r => g.thisUpdate >= r.effectiveRevocationAt))) fail('CADES_LT_STATUS_CONFLICT');
   if (revoked.some(r => micros(r.effectiveRevocationAt) <= upper)) fail('CADES_LT_REVOKED');
   return {stateAtMicros: upper.toString(), statusRecords: records,
+    ...(laterRecords.length ? {conflictCheckedRecords: conflicting.length} : {}),
     otherRevocationInfo: records.some(r => r.kind === 'OCSP')};
 }
 
