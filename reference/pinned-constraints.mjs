@@ -194,14 +194,9 @@ function nameConstraints(issuer, cert, role) {
   }
 }
 
-// The link issuer -> cert, with role the code prefix of the issued certificate.
-export function pinnedLink(issuer, cert, role) {
-  if (issuer.extensions.has(OID.policyMappings) || cert.extensions.has(OID.policyMappings))
-    bad(`${role}_POLICY_MAPPINGS_UNSUPPORTED`);
-  // The anchor's policy constraints: structure only.
-  policyConstraints(issuer);
-  inhibitAnyPolicy(issuer);
-  nameConstraints(issuer, cert, role);
+// The issued certificate's own policy extensions, which do not depend on the anchor.
+function subjectPolicies(cert, role) {
+  if (cert.extensions.has(OID.policyMappings)) bad(`${role}_POLICY_MAPPINGS_UNSUPPORTED`);
   // Section 6.1.3 for the one certificate with valid_policy_tree {anyPolicy}: the tree is empty
   // only without certificatePolicies (anyPolicy is not inhibited, so it is acceptable). Wrap-up
   // (section 6.1.5): explicit_policy 2 - 1 = 1, set to 0 by the certificate's own
@@ -209,4 +204,14 @@ export function pinnedLink(issuer, cert, role) {
   const policies = certificatePolicies(cert);
   const own = policyConstraints(cert);
   if (own?.requireExplicitPolicy === 0 && policies === null) bad(`${role}_POLICY_REQUIRED`);
+}
+
+// The link issuer -> cert, with role the code prefix of the issued certificate.
+export function pinnedLink(issuer, cert, role) {
+  if (issuer.extensions.has(OID.policyMappings)) bad(`${role}_POLICY_MAPPINGS_UNSUPPORTED`);
+  // The anchor's policy constraints: structure only.
+  policyConstraints(issuer);
+  inhibitAnyPolicy(issuer);
+  nameConstraints(issuer, cert, role);
+  subjectPolicies(cert, role);
 }

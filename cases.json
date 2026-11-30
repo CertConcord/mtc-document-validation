@@ -1694,6 +1694,25 @@
     {"id":"custody-mldsa65-head-signature-other-key","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa65"},
     {"id":"custody-mldsa65-head-signature-with-context","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa65"},
     {"id":"custody-mldsa65-monitor-signature-other-key","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa65"},
-    {"id":"custody-mldsa65-monitor-signature-with-context","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa65"}
+    {"id":"custody-mldsa65-monitor-signature-with-context","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa65"},
+    {"id":"mtc-link-lt-ca-permitted-signer-dn","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-ca-excluded-signer-dn","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-dns-inside","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-dns-outside","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-ca-policy-mappings","expected":"MTC_TARGET_POLICY_MAPPINGS_UNSUPPORTED","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-signer-critical-policies","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-bt-dns-outside-not-constrained","expected":"CADES_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-bt-signer-critical-policies","expected":"CADES_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-ca-excluded-signer-dn-lower-case","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-signer-own-require-explicit","expected":"MTC_TARGET_POLICY_REQUIRED","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-ca-require-explicit-not-applied","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-standalone-permitted","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-mtc-link"},
+    {"id":"mtc-link-lt-standalone-excluded","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-status-standalone-permitted","expected":"GOOD","component":"raw-mtc-link"},
+    {"id":"mtc-link-status-standalone-excluded","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-history-ca-excluded-signer-dn","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-history-ca-permitted-signer-dn","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-link"},
+    {"id":"mtc-link-status-ca-excluded-signer-dn","expected":"MTC_TARGET_NAME_CONSTRAINTS","component":"raw-mtc-link"},
+    {"id":"mtc-link-status-ca-permitted-signer-dn","expected":"GOOD","component":"raw-mtc-link"}
   ]
 }
