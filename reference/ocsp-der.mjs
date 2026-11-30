@@ -4,7 +4,7 @@ import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, di
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
-import {assertCrlSignerAki, parseCrl} from './crl-der.mjs';
+import {assertCrlSignerAki, crlCoversExpired, parseCrl} from './crl-der.mjs';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
@@ -118,6 +118,12 @@ function singleResponse(value) {
   return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate, archiveCutoff};
 }
 
+// Whether an OCSP response speaks for a certificate with this notAfter (draft-100, shared by every path since draft-101):
+// produced at or before it, or with an archiveCutoff in its SingleResponse at or before it (RFC 6960 section 4.4.4).
+export function ocspCoversExpired(observed, notAfter) {
+  return observed.producedAt <= notAfter || (observed.archiveCutoff !== null && observed.archiveCutoff <= notAfter);
+}
+
 function responderMatches(value, signer) {
   if (value.tag === 0xa1) return raw(explicit(value, 0xa1)).equals(signer.subject);
   if (value.tag === 0xa2) {
@@ -219,8 +225,7 @@ function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa})
   if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
   // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
   // before that notAfter (expiredCertsOnCRL, draft-99).
-  if (observed.thisUpdate > responder.validUntil &&
-      (observed.expiredCertsOnCrl === null || observed.expiredCertsOnCrl > responder.validUntil)) bad('RESPONDER_CRL_TIME');
+  if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
   if (observed.status !== 'REVOKED') return;
   const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
     ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;

@@ -424,6 +424,13 @@ export function freshestUris(target, crlIssuerName = null) {
 // and has the byte-identical scope (no IDP on either, or the same IDP). Otherwise the delta is
 // unsupported and nothing is combined. An entry the delta lists for the target decides; otherwise
 // the base does. Freshness comes from the delta.
+// Whether a CRL speaks for a certificate with this notAfter (draft-99, shared by every path since draft-101): issued at or
+// before it, or keeping expired certificates from a time at or before it (expiredCertsOnCRL, ITU-T X.509 (10/2019)
+// section 9.5.2.8), since RFC 5280 section 3.3 lets a CA drop an expired certificate.
+export function crlCoversExpired(observed, notAfter) {
+  return observed.thisUpdate <= notAfter || (observed.expiredCertsOnCrl !== null && observed.expiredCertsOnCrl <= notAfter);
+}
+
 // rolloverSigners (draft-91): the certificate hashes of the target's issuer and of the admitted new-key signer; a base
 // and a delta signed by these two keys of one CA are combined, the caller having checked their order and names.
 export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
