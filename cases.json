@@ -1241,6 +1241,23 @@
     {"id":"growth-jades-anyvaldata-duplicate-member","expected":"JADES_DUPLICATE_MEMBER","component":"raw-jades-validation-data-growth"},
     {"id":"growth-jades-arctst-omits-added-element","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"raw-jades-validation-data-growth"},
     {"id":"growth-jades-anyvaldata-certificates-not-a-list","expected":"JADES_VALIDATION_DATA","component":"raw-jades-validation-data-growth"},
-    {"id":"growth-jades-anyvaldata-malformed","expected":"JADES_VALIDATION_DATA","component":"raw-jades-validation-data-growth"}
+    {"id":"growth-jades-anyvaldata-malformed","expected":"JADES_VALIDATION_DATA","component":"raw-jades-validation-data-growth"},
+    {"id":"tsa-status-lta-rsa-compromise-covered-by-mldsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-revoked-after-every-timestamp","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-compromise-cover-from-same-tsa","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-compromise-before-cover","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-invalidity-before-cover","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-timestamp-after-revocation","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-timestamp-spans-revocation","expected":"ARCHIVE_TSA_REVOCATION_OVERLAP","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-last-rsa-compromised-without-cover","expected":"ARCHIVE_TSA_COMPROMISED","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-twice-compromise-covered-by-mldsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-cover-itself-compromised","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-revocation-after-crl-issue","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-revocation-reason-unsupported","expected":"ARCHIVE_TSA_REASON_UNSUPPORTED","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-lta-rsa-revocation-crl-not-verifying","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-pades-rsa-compromise-covered-by-mldsa","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-pades-rsa-timestamp-after-revocation","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-jades-rsa-compromise-covered-by-mldsa","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-status"},
+    {"id":"tsa-status-jades-rsa-timestamp-after-revocation","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-status"}
   ]
 }

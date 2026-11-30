@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
+import {archiveTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -402,6 +403,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
     // Each imprints with SHA-256 or SHA-512, not weaker than the one before it.
     let previousUpper = cades.timestamp && BigInt(cades.timestamp.claimedUpperBoundMicros);
     let previousAlgorithm = 'sha256';
+    const timing = [];
     const documentTimestamps = stamps.map(({token, covered}) => {
       const algorithm = tokenImprintAlgorithm(token) ?? 'sha256';
       if (algorithm === 'sha256' && previousAlgorithm === 'sha512') fail('PADES_DOC_TIMESTAMP_ALGORITHM_DOWNGRADE');
@@ -413,20 +415,27 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
       const claim = assessRawTimestampToken({tokenDer: token, coveredDer: covered, tsaDer: tsa.tsaDer,
         issuerDer: tsa.issuerDer, policy: tsa.policy, imprintAlgorithm: algorithm});
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'PADES_DOC_TIMESTAMP');
-      if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('PADES_LTA_TIME_ORDER');
+      const lowerMicros = BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros);
+      if (lowerMicros < previousUpper) fail('PADES_LTA_TIME_ORDER');
       previousUpper = BigInt(claim.claimedUpperBoundMicros);
+      timing.push({tsa: at, lowerMicros, upperMicros: previousUpper});
       return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256};
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
-    return {decision: documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS' : longTerm ? 'PADES_LT_BOUND_CLAIMS'
-      : 'PADES_BOUND_CLAIMS', reason: null, pdfSha256,
+    // Archive TSA revocation evidence among the DSS CRLs, used only negatively.
+    const tsaCheck = documentTimestamps.length ? archiveTsaStatus({stamps: timing, admitted, crls: dss.crls}) : null;
+    if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
+    documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
+    const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
+    return {decision: unsupported ? 'INDETERMINATE' : documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS'
+      : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
       mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256, timestamp: cades.timestamp,
       ...(longTerm ? {longTerm} : {}),
       ...(documentTimestamps.length ? {documentTimestamps,
         unprotectedValidationData: {certificates: dss.certificates.length - atLast.certificates.length,
           statusRecords: dss.crls.length + dss.ocsps.length - atLast.crls.length - atLast.ocsps.length},
-        existenceAtMicros: documentTimestamps[documentTimestamps.length - 1].claimedUpperBoundMicros} : {})};
+        ...(newest >= 0 ? {existenceAtMicros: documentTimestamps[newest].claimedUpperBoundMicros} : {})} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', reason: error.code, pdfSha256};

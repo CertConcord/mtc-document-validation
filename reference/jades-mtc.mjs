@@ -4,6 +4,7 @@ import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
+import {archiveTsaStatus} from './archive-tsa-status.mjs';
 
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest();
@@ -184,7 +185,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     if (!verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
 
     const {found: etsiU, items, archives, later} = unsigned(jws.header);
-    let stamp = null, longTerm = null, archiveTimestamps = [];
+    let stamp = null, longTerm = null, archiveTimestamps = [], crlEvidence = [], tsaCheck = null;
     if (archives.length && archive === undefined) fail('JADES_ETSIU_UNADMITTED');
     if (timestamp === undefined) {
       if (Object.keys(etsiU).length) fail('JADES_ETSIU_UNADMITTED');
@@ -217,8 +218,10 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
           fail('JADES_VALIDATION_DATA');
         // Revocation values added after the first arcTst go through these checks
         // when the MTC CA issued them; other added data is outside section 6.2.
+        const laterRecords = later.flatMap(e => addedValues(e.value));
         longTerm = assessLongTermValues({carried, records: [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')],
-          laterRecords: later.flatMap(e => addedValues(e.value)), lt, timestamp, certificateDer, stamp});
+          laterRecords, lt, timestamp, certificateDer, stamp});
+        crlEvidence = [...list('crlVals', 'CRL'), ...laterRecords].filter(x => x.kind === 'CRL').map(x => x.bytes);
       }
     }
     if (archive !== undefined) {
@@ -232,7 +235,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       // weaker than that of the arcTst before it.
       let previousUpper = BigInt(stamp.claimedUpperBoundMicros);
       let previousAlgorithm = 'sha256';
-      archiveTimestamps = archives.map(({index, value}) => {
+      const timing = [];
+      archiveTimestamps = archives.map(({index, value}, position) => {
         const covered = Buffer.from(`${jws.payload}.${jws.protected}.${jws.signature}.` + items.slice(0, index).join(''), 'ascii');
         const used = new Set();
         const tokens = container(value, true);
@@ -251,7 +255,9 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
           if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
           if (used.has(at)) fail('JADES_ARCHIVE_TSA_REPEATED');
           used.add(at);
-          if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('JADES_LTA_TIME_ORDER');
+          const lowerMicros = BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros);
+          if (lowerMicros < previousUpper) fail('JADES_LTA_TIME_ORDER');
+          timing.push({tsa: at, lowerMicros, upperMicros: BigInt(claim.claimedUpperBoundMicros), position});
           return claim;
         });
         const uppers = claims.map(c => BigInt(c.claimedUpperBoundMicros));
@@ -261,9 +267,15 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
           maxUpperBoundMicros: maxUpper.toString(),
           tokens: claims.map(c => ({tsaSha256: c.tsaSha256, genTime: c.genTime, claimedUpperBoundMicros: c.claimedUpperBoundMicros}))};
       });
+      // Archive TSA revocation evidence among the carried CRLs, used only negatively;
+      // the parallel tokens of one arcTst share a position.
+      tsaCheck = archiveTsaStatus({stamps: timing, admitted, crls: crlEvidence});
+      if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
+      archiveTimestamps.flatMap(a => a.tokens).forEach((token, k) => Object.assign(token, tsaCheck.statuses[k]));
     }
-    return {decision: archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS' : longTerm ? 'JADES_LT_BOUND_CLAIMS'
-      : 'JADES_BOUND_CLAIMS', reason: null, jwsSha256,
+    const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
+    return {decision: unsupported ? 'INDETERMINATE' : archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS'
+      : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros},
@@ -271,7 +283,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       ...(archiveTimestamps.length ? {archiveTimestamps,
         // Elements after the last arcTst are allowed and unprotected.
         unprotectedValidationData: {elements: later.filter(e => e.index > archives[archives.length - 1].index).length},
-        existenceAtMicros: archiveTimestamps[archiveTimestamps.length - 1].claimedUpperBoundMicros} : {})};
+        ...(newest >= 0 ? {existenceAtMicros: archiveTimestamps[newest].claimedUpperBoundMicros} : {})} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', reason: error.code, jwsSha256};
