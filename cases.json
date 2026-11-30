@@ -2084,6 +2084,23 @@
     {"id":"mtc-delegated-history-ca-signed-with-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
     {"id":"mtc-delegated-history-ca-signed-with-unrelated-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
     {"id":"mtc-delegated-history-delegate-and-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
-    {"id":"mtc-delegated-history-two-delegates","expected":"OCSP_RESPONDER_AMBIGUOUS","component":"raw-mtc-delegated-responder"}
+    {"id":"mtc-delegated-history-two-delegates","expected":"OCSP_RESPONDER_AMBIGUOUS","component":"raw-mtc-delegated-responder"},
+    {"id":"relative-responder-relative-target-standalone-responder","expected":"GOOD","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-target-relative-responder","expected":"GOOD","component":"raw-relative-responder"},
+    {"id":"relative-responder-standalone-target-relative-responder","expected":"GOOD","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-target-ca-signed","expected":"GOOD","component":"raw-relative-responder"},
+    {"id":"relative-responder-standalone-policy-other-cosigner-key","expected":"MTC_POLICY","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-responder-other-publication","expected":"MTC_POLICY","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-responder-checkpoint-other-mirror","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-responder-outside-landmark-subtree","expected":"MTC_RELATIVE_SUBTREE","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-responder-key-is-cosigner-key","expected":"MTC_STATUS_RESPONDER_COSIGNER_KEY","component":"raw-relative-responder"},
+    {"id":"relative-responder-relative-responder-without-relative-input","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-standalone-responder-without-policy","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-relative-delegate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-renewal","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-renewed-certificate-not-listed","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-standalone-target-listed","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-standalone-target-not-listed","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-ca-signed-with-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"}
   ]
 }

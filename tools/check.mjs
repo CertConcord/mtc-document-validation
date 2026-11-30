@@ -993,6 +993,13 @@ assert.equal(delegatedResponderCases.format,'original-mtc08-delegated-responder-
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-delegated-responder')
   .map(x=>[x.id,x.expected]),[...delegatedResponderCases.cases,...delegatedResponderCases.historyCases]
   .map(x=>[x.id,x.reason??x.expected]));
+const relativeResponder=json('vectors/raw-relative-responder.json');
+const relativeResponderCases=json('vectors/raw-relative-responder-cases.json');
+assert.equal(relativeResponder.format,'original-mtc08-relative-responder-der-v1');
+assert.equal(relativeResponderCases.format,'original-mtc08-relative-responder-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-relative-responder')
+  .map(x=>[x.id,x.expected]),[...relativeResponderCases.cases,...relativeResponderCases.historyCases]
+  .map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

@@ -263,6 +263,21 @@ function rawMtcCertificateCandidate(certificateDer, admitted) {
     certificateNotAfter: x509.validUntil};
 }
 
+// The form an MTC certificate's own MTCProof takes: 'standalone' when it carries cosignatures, 'relative'
+// when it carries none (section 3.5), or null for a certificate that is not in MTC form or whose proof does not
+// parse. The form only routes the certificate to the input that may prove it; it proves nothing.
+export function mtcProofForm(certificateDer) {
+  try {
+    const certificate = children(one(Buffer.from(certificateDer), 0x30));
+    if (certificate.length !== 3 || !raw(expect(certificate[1], 0x30)).equals(MTC_ALGORITHM)) return null;
+    const signature = bitString(certificate[2]);
+    if (signature.unused !== 0) return null;
+    return proof(signature.bytes).signatures.length ? 'standalone' : 'relative';
+  } catch {
+    return null;
+  }
+}
+
 // This helper returns untrusted inputs to the relative-provenance verifier.
 // A candidate root never establishes CA certification by itself.
 export function parseRawMtcCertificateCandidate({certificateDer, policy}) {

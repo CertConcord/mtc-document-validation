@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
-import {carriedDelegates} from './ocsp-der.mjs';
+import {carriedDelegates, ocspSignedBy} from './ocsp-der.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -25,18 +25,30 @@ function captureStream(value) {
   return stream;
 }
 
-// Reasons that say only that this signer did not sign the record, or may not sign it. For a delegate they
-// also cover the proof of its own certificate: an issuance reason of the target would already have
-// stopped the CA attempt, which runs first.
+// Reasons of a CA attempt that say only that the CA did not sign the record, or may not sign OCSP.
 const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNATURE_INVALID',
   'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED', 'OCSP_SIGNING_KEY_USAGE']);
 const signerFailure = reason => SIGNER_REASONS.has(reason);
-const delegateFailure = reason => reason !== undefined && (SIGNER_REASONS.has(reason) || reason.startsWith('RESPONDER_') ||
-  reason.startsWith('MTC_') || reason.startsWith('OCSP_RESPONDER_'));
+
+// A stream's section 3.2 responder proofs: each a certificate SHA-256 with a standalone mtcPolicy or the
+// relative checkpoint inputs, so that a renewed responder certificate has its own proof.
+function captureResponderProofs(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail('HISTORY_INPUT');
+  const proofs = new Map();
+  for (let i = 0, n = value.length; i < n; i++) {
+    const row = value[i];
+    if (!row || typeof row !== 'object' || typeof row.certificateSha256 !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(row.certificateSha256) || proofs.has(row.certificateSha256) ||
+        (row.mtcPolicy === undefined) === (row.relative === undefined)) fail('HISTORY_INPUT');
+    proofs.set(row.certificateSha256, row.mtcPolicy === undefined ? {relative: row.relative} : {mtcPolicy: row.mtcPolicy});
+  }
+  return proofs;
+}
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, mtcPolicy, relative, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     stateAt: evaluatedAt, knownAt: evaluatedAt,
@@ -46,19 +58,30 @@ function observe(entry, context) {
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
-  const assess = responderDer => {
-    const one = responderDer === undefined ? input : {...input, responderDer};
+  const assess = (responderDer, proof = {}) => {
+    const one = responderDer === undefined ? input : {...input, responderDer,
+      ...(proof.mtcPolicy === undefined ? {} : {responderMtcPolicy: proof.mtcPolicy}),
+      ...(proof.relative === undefined ? {} : {responderRelative: proof.relative})};
     return relative !== undefined ? assessRawMtcStatus({...one, relative})
       : mtcPolicy === undefined ? assessRawStatus(one) : assessRawMtcStatus({...one, mtcPolicy});
   };
   let result = assess(undefined);
-  // An MTC OCSP record is tried as signed by the CA first. Only when the CA did not sign it is each
-  // certificate the record carries tried as its section 3.2 delegated responder, and exactly one whose
-  // signature verifies is selected (as on the section 4.3 TSA paths); two are ambiguous.
+  // An MTC OCSP record is tried as signed by the CA first. Only when the CA did not sign it, or may not sign
+  // OCSP, is each certificate the record carries tried as its section 3.2 delegated responder: exactly one
+  // whose key verifies the record's signature is selected (as on the section 4.3 TSA paths), two are
+  // ambiguous, and the selected one is then checked under every section 3.2 rule. When the stream lists
+  // responder proofs, keyed by certificate SHA-256, the selected certificate must be listed.
   if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined) && signerFailure(result.reasons[0])) {
-    const {signers, selected} = carriedDelegates(entry, der => assess(der), r => !delegateFailure(r.reasons[0]));
+    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der)}), x => x.signs);
     if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
-    if (selected) result = selected;
+    if (selected) {
+      let proof = {};
+      if (responderProofs !== undefined) {
+        proof = responderProofs.get(createHash('sha256').update(selected.der).digest('hex'));
+        if (proof === undefined) fail('OCSP_RESPONDER_CERT_UNSUPPORTED');
+      }
+      result = assess(selected.der, proof);
+    }
   }
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
   // A held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
@@ -94,7 +117,8 @@ export function resolveStatusHistory(input) {
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
   const context = {stream, targetDer: Buffer.from(input.targetDer),
-    issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative, evaluatedAt};
+    issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative,
+    responderProofs: captureResponderProofs(input.responderProofs), evaluatedAt};
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});
