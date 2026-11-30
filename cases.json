@@ -1438,6 +1438,20 @@
     {"id":"relative-status-pades-b-lt","expected":"PADES_LT_BOUND_CLAIMS","component":"raw-relative-status"},
     {"id":"relative-status-pades-b-lt-revoked","expected":"CADES_LT_REVOKED","component":"raw-relative-status"},
     {"id":"relative-status-jades-b-lt","expected":"JADES_LT_BOUND_CLAIMS","component":"raw-relative-status"},
-    {"id":"relative-status-jades-b-lt-crl-only","expected":"JADES_LT_BOUND_CLAIMS","component":"raw-relative-status"}
+    {"id":"relative-status-jades-b-lt-crl-only","expected":"JADES_LT_BOUND_CLAIMS","component":"raw-relative-status"},
+    {"id":"retirement-relative-proof-items-retrieved","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-with-reference-checkpoint","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-policy-without-landmark-publication","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-policy-without-subtree-proof","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-policy-missing-listed-signer","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-policy-unlisted-signer-item","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-policy-duplicate-signer-id","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-reference-checkpoint-not-required","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-reference-checkpoint-unrequired","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-inventory-without-proof-items","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-inventory-without-reference-checkpoint","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-unknown-certificate-form","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-standalone-explicit-form","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-relative"},
+    {"id":"retirement-standalone-inventory-with-extra-proof-items","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"}
   ]
 }
