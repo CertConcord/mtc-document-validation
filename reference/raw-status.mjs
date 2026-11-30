@@ -1,8 +1,8 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
 import {DerError} from './der.mjs';
-import {parseOcsp, admitOcspSigner, assertOcspSigningUsage} from './ocsp-der.mjs';
+import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired} from './ocsp-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer,
-  ALL_REASON_FLAGS, distributionReasons} from './crl-der.mjs';
+  ALL_REASON_FLAGS, distributionReasons, crlCoversExpired} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -239,16 +239,12 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);
   }
-  // A CRL issued after the target's notAfter may have dropped it (RFC 5280 section 3.3): its absence shows nothing unless
-  // the CRL keeps expired certificates from a time at or before that notAfter (expiredCertsOnCRL, draft-99), which the
-  // MTC path does not read.
-  if (kind === 'CRL' && !negativeEvidence && observation.thisUpdate > targetNotAfter &&
-      (directMtcCa || observation.expiredCertsOnCrl === null || observation.expiredCertsOnCrl > targetNotAfter))
+  // A record issued after the target's notAfter speaks for it only when it keeps expired certificates from a time at or
+  // before that notAfter: expiredCertsOnCRL for a CRL (draft-99), archiveCutoff for OCSP (draft-100), on the ordinary
+  // and MTC paths alike (draft-101).
+  if (kind === 'CRL' && !negativeEvidence && !crlCoversExpired(observation, targetNotAfter))
     return decision('INDETERMINATE', 'CRL_TARGET_EXPIRED_BEFORE_CRL', observed);
-  // Likewise an OCSP response produced after the target's notAfter speaks for it only when the responder keeps the status
-  // of certificates that expired at or after an archiveCutoff at or before that notAfter (draft-100).
-  if (kind === 'OCSP' && !negativeEvidence && observation.producedAt > targetNotAfter &&
-      (directMtcCa || observation.archiveCutoff === null || observation.archiveCutoff > targetNotAfter))
+  if (kind === 'OCSP' && !negativeEvidence && !ocspCoversExpired(observation, targetNotAfter))
     return decision('INDETERMINATE', 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE', observed);
   // A listed entry decides whatever its reason (RFC 5280 section 6.3.3); the absence of one shows no revocation only
   // when the reasons covered reach every reason (interim_reasons_mask), draft-97.

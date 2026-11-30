@@ -1119,6 +1119,12 @@ assert.equal(archiveCutoff.format,'original-archive-cutoff-der-v1');
 assert.equal(archiveCutoffCases.format,'original-archive-cutoff-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-cutoff')
   .map(x=>[x.id,x.expected]),[...archiveCutoffCases.cases,...archiveCutoffCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+const mtcExpiry=json('vectors/raw-mtc-expiry.json');
+const mtcExpiryCases=json('vectors/raw-mtc-expiry-cases.json');
+assert.equal(mtcExpiry.format,'original-mtc-expiry-der-v1');
+assert.equal(mtcExpiryCases.format,'original-mtc-expiry-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-expiry')
+  .map(x=>[x.id,x.expected]),[...mtcExpiryCases.cases,...mtcExpiryCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
