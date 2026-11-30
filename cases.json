@@ -1833,6 +1833,23 @@
     {"id":"archive-tsa-hold-ers-rsa-hold-before-initial-timestamp","expected":"INDETERMINATE","component":"raw-archive-tsa-hold"},
     {"id":"archive-tsa-hold-ers-rsa-hold-before-renewal","expected":"BOUND_CLAIMS","component":"raw-archive-tsa-hold"},
     {"id":"archive-tsa-hold-retirement-crl","expected":"TSA_CRL_CERTIFICATE_ON_HOLD","component":"raw-archive-tsa-hold"},
-    {"id":"archive-tsa-hold-retirement-ocsp","expected":"TSA_CRL_CERTIFICATE_ON_HOLD","component":"raw-archive-tsa-hold"}
+    {"id":"archive-tsa-hold-retirement-ocsp","expected":"TSA_CRL_CERTIFICATE_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"retirement-chain-v1-closure-mldsa65","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-one-link","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-two-links","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-three-links","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-two-links-renewal-not-required","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-v1-manifest-as-chain","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-previous-digest-wrong","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-first-link-names-previous","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-sequence-gap","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-declared-not-later","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-item-dropped","expected":"RETIREMENT_CHAIN_ITEM_DROPPED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-item-digest-changed","expected":"RETIREMENT_CHAIN_ITEM_DROPPED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-retention-shortened","expected":"RETIREMENT_CHAIN_RETENTION_SHORTENED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-original-document-added","expected":"RETIREMENT_CHAIN_SCOPE_CHANGED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-historical-status-added","expected":"RETIREMENT_CHAIN_SCOPE_CHANGED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-item-role-changed","expected":"RETIREMENT_CHAIN_ITEM_DROPPED","component":"raw-retirement-chain"},
+    {"id":"retirement-chain-final-head-changed","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-chain"}
   ]
 }
