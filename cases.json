@@ -1904,6 +1904,25 @@
     {"id":"archive-transfer-not-later","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
     {"id":"archive-transfer-previous-digest-wrong","expected":"TRANSFER_HANDOFF","component":"raw-archive-transfer"},
     {"id":"archive-transfer-before-any-inventory","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
-    {"id":"archive-transfer-archive-key-repeated","expected":"RETIREMENT_KEY","component":"raw-archive-transfer"}
+    {"id":"archive-transfer-archive-key-repeated","expected":"RETIREMENT_KEY","component":"raw-archive-transfer"},
+    {"id":"transfer-observer-one-observer","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-two-observers","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-two-observers-one-required","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-without-observer-policy","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-second-unobserved","expected":"RETIREMENT_TRANSFER_UNOBSERVED","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-one-of-two-required","expected":"RETIREMENT_TRANSFER_UNOBSERVED","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-observer-repeated","expected":"RETIREMENT_TRANSFER_UNOBSERVED","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-shared-key-two-ids","expected":"RETIREMENT_TRANSFER_UNOBSERVED","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-unlisted-beside-listed","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-other-handoff","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-other-set","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-other-time","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-item-missing","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-unadmitted-observer","expected":"RETIREMENT_TRANSFER_UNOBSERVED","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-signed-by-other-key","expected":"TRANSFER_OBSERVATION_SIGNATURE","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-observer-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-required-above-list","expected":"RETIREMENT_INPUT","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-archive-key-is-rotation-key","expected":"RETIREMENT_KEY","component":"raw-transfer-observer"},
+    {"id":"transfer-observer-rotation-back-to-retired-key","expected":"RETIREMENT_ROTATION_KEY_UNKNOWN","component":"raw-transfer-observer"}
   ]
 }

@@ -8,6 +8,8 @@ const MANIFEST_DOMAIN_V2=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0','ascii');
 const MANIFEST_DOMAIN_V3=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v3\0','ascii');
 const RECEIPT_DOMAIN=Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0','ascii');
 const HANDOFF_DOMAIN=Buffer.from('MTC-DV-TRANSFER-HANDOFF-v1\0','ascii');
+const OBSERVATION_DOMAIN=Buffer.from('MTC-DV-TRANSFER-OBSERVATION-v1\0','ascii');
+const observationKeys=['version','observerId','handoffId','requiredSetSha256','observedAt','items'];
 const handoffKeys=['version','id','fromId','toId','acceptedAt','responsibleThrough',
   'requiredSetSha256','previousSha256','itemIds'];
 const manifestKeys=['version','profileId','issuerId','logId','retiredAt',
@@ -129,9 +131,25 @@ function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
   if(archives[0].archiveId!==policy.archiveId||!archives[0].der.equals(archiveKey.der))fail('RETIREMENT_INPUT');
   if(new Set(archives.map(x=>x.archiveId)).size!==archives.length)fail('RETIREMENT_INPUT');
   // Every archive key differs from every other key of the closure.
-  const others=[keys[0],keys[2],keys[3]];
+  const rotationDer=(Array.isArray(policy.inventoryRotationKeys)?policy.inventoryRotationKeys:[]).map(v=>key(v).der);
+  const others=[keys[0],keys[2],keys[3],...rotationDer];
   for(let i=1;i<archives.length;i++)
     if([...others,...archives.slice(0,i).map(x=>x.der)].some(k=>k.equals(archives[i].der)))fail('RETIREMENT_KEY');
+  // draft-74 candidate: independently admitted observers of each handoff (section 5.3 records).
+  const observers=new Map();
+  const required=policy.requiredObservers;
+  if(policy.transferObservers!==undefined){
+    if(!Array.isArray(policy.transferObservers)||!Number.isSafeInteger(required)||required<1||
+       required>policy.transferObservers.length)fail('RETIREMENT_INPUT');
+    const taken=[...others,...archives.map(x=>x.der)];
+    for(const x of policy.transferObservers){
+      if(!x||!label(x.observerId)||observers.has(x.observerId))fail('RETIREMENT_INPUT');
+      const k=key(x.observerPublicKeySpkiBase64);
+      if(taken.some(t=>t.equals(k.der)))fail('RETIREMENT_KEY');
+      observers.set(x.observerId,k);
+    }
+  }else if(required!==undefined)fail('RETIREMENT_INPUT');
+  let unobserved=0;
   let previous=null,previousAt=-1;
   for(const [index,envelope] of transfers.entries()){
     if(!envelope||typeof envelope!=='object')fail('TRANSFER_HANDOFF');
@@ -154,11 +172,36 @@ function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
     if(!current||row.requiredSetSha256!==sha(current.raw)||
        JSON.stringify(row.itemIds)!==JSON.stringify(current.record.items.map(x=>x.id)))
       fail('RETIREMENT_TRANSFER_SCOPE');
+    if(observers.size){
+      const seen=new Set();
+      const list=envelope.observations??[];
+      if(!Array.isArray(list))fail('TRANSFER_OBSERVATION');
+      for(const item of list){
+        if(!item||typeof item!=='object')fail('TRANSFER_OBSERVATION');
+        const oraw=bytes(item.raw,'TRANSFER_OBSERVATION');
+        const signature=bytes(item.signature,'TRANSFER_OBSERVATION');
+        const o=record(oraw,observationKeys,'TRANSFER_OBSERVATION');
+        const observer=observers.get(o.observerId);
+        // A record of an observer the policy does not list does not count.
+        if(!observer)continue;
+        if(signature.length!==MTC_ALGORITHMS[observer.parsed.asymmetricKeyType].signatureLength||
+           !verify(null,Buffer.concat([OBSERVATION_DOMAIN,oraw]),observer.parsed,signature))
+          fail('TRANSFER_OBSERVATION_SIGNATURE');
+        // The observer saw exactly the referenced inventory's items at the acceptance.
+        const expectedItems=current.record.items.map(x=>({id:x.id,sha256:x.sha256}));
+        if(o.version!==1||o.handoffId!==row.id||o.requiredSetSha256!==row.requiredSetSha256||
+           o.observedAt!==row.acceptedAt||JSON.stringify(o.items)!==JSON.stringify(expectedItems))
+          fail('RETIREMENT_TRANSFER_SCOPE');
+        // Each observer counts once per handoff, by ID and by key.
+        seen.add(observer.der.toString('base64'));
+      }
+      if(seen.size<required)unobserved++;
+    }
     previous=sha(raw);
     previousAt=row.acceptedAt;
   }
   const last=archives.at(-1);
-  return {archiveId:last.archiveId,key:last.parsed,count:transfers.length,
+  return {archiveId:last.archiveId,key:last.parsed,count:transfers.length,unobserved,
     earlier:archives.slice(0,-1).map(x=>x.parsed)};
 }
 function snapshotPublication(value){
@@ -296,7 +339,8 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
     // and is reported as pending.
     if(index===manifests.length-1){pending=next;continue;}
     const nextKey=rotation.keys.get(next);
-    if(!nextKey||(rotation.pin&&!rotation.pin.includes(next)))fail('RETIREMENT_ROTATION_KEY_UNKNOWN');
+    if(!nextKey||(rotation.pin&&!rotation.pin.includes(next))||
+       retired.some(old=>old.export({format:'der',type:'spki'}).equals(nextKey.der)))fail('RETIREMENT_ROTATION_KEY_UNKNOWN');
     if(rotation.algorithms&&!rotation.algorithms.includes(nextKey.parsed.asymmetricKeyType))
       fail('RETIREMENT_ROTATION_ALGORITHM');
     if(nextKey.parsed.export({format:'der',type:'spki'}).equals(current.export({format:'der',type:'spki'})))
@@ -378,6 +422,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       receipt:item.receipt});
   }
   const reasons=[];
+  if(closing&&closing.unobserved)reasons.push({id:'archive-transfer',code:'RETIREMENT_TRANSFER_UNOBSERVED'});
   for(const [id,item] of byId){
     const found=provided.get(id);
     if(!found||found.bytes===null){

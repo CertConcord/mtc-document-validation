@@ -908,6 +908,12 @@ assert.equal(archiveTransfer.format,'original-archive-transfer-corpus-v1');
 assert.equal(archiveTransferCases.format,'original-archive-transfer-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-transfer')
   .map(x=>[x.id,x.expected]),archiveTransferCases.cases.map(x=>[x.id,x.expected]));
+const transferObserver=json('vectors/raw-transfer-observer.json');
+const transferObserverCases=json('vectors/raw-transfer-observer-cases.json');
+assert.equal(transferObserver.format,'original-transfer-observer-corpus-v1');
+assert.equal(transferObserverCases.format,'original-transfer-observer-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-transfer-observer')
+  .map(x=>[x.id,x.expected]),transferObserverCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
