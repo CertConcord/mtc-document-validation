@@ -1054,6 +1054,12 @@ assert.equal(rolloverDelta.format,'original-rollover-delta-der-v1');
 assert.equal(rolloverDeltaCases.format,'original-rollover-delta-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-rollover-delta')
   .map(x=>[x.id,x.expected]),rolloverDeltaCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const rolloverPartition=json('vectors/raw-rollover-partition.json');
+const rolloverPartitionCases=json('vectors/raw-rollover-partition-cases.json');
+assert.equal(rolloverPartition.format,'original-rollover-partition-der-v1');
+assert.equal(rolloverPartitionCases.format,'original-rollover-partition-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-rollover-partition')
+  .map(x=>[x.id,x.expected]),rolloverPartitionCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
