@@ -119,8 +119,21 @@ function responderMatches(value, signer) {
   bad('OCSP_RESPONDER_ID_UNSUPPORTED');
 }
 
-// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signing directly, with its
-// own algorithm and no parameters, verified as pure ML-DSA (as for parseCrl).
+// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 signer (the issuer, or a delegated
+// responder given as responderDer) uses its own algorithm, no parameters, pure ML-DSA.
+// The certificates a BasicOCSPResponse carries in certs, or none if it does not parse.
+export function ocspCertificates(recordDer) {
+  try {
+    const outer = children(one(Buffer.from(recordDer), 0x30));
+    const responseBytes = children(explicit(outer[1], 0xa0));
+    const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+    return basic.length === 4 ? children(explicit(basic[3], 0xa0)).map(c => Buffer.from(raw(expect(c, 0x30)))) : [];
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return [];
+    throw error;
+  }
+}
+
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false}) {
   if (directMtcCa && responderDer) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
@@ -145,7 +158,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     MTC_ALGORITHMS[(responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType] : null;
   if (directMtcCa && !direct) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const keyType = (responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType;
-  const ml = !directMtcCa && mlDsaIssuer && !responderDer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
+  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
   const pure = directMtcCa || ml !== null;
   const expectedAlgorithm = directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256;
   if (signedAlgorithm !== expectedAlgorithm ||

@@ -1,6 +1,6 @@
 import {certificate} from './cert-der.mjs';
 import {parseCrl} from './crl-der.mjs';
-import {parseOcsp} from './ocsp-der.mjs';
+import {ocspCertificates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
@@ -29,13 +29,24 @@ function revocations(admitted, crls, ocsps) {
         throw error;
       }
     });
-    for (const der of ocsps) {
+    // Signed by the issuer itself, or by a delegated responder whose certificate the
+    // response carries and the issuer authorized (RFC 6960 section 4.2.2.2).
+    // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
+    const attempt = (der, responderDer) => {
       try {
-        const r = parseOcsp({recordDer: der, target, issuer, mlDsaIssuer: true});
-        if (r.status === 'REVOKED' && r.revocationTime <= r.producedAt) found.push(r);
+        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true});
       } catch (error) {
         if (!(error instanceof DerError)) throw error;
+        return null;
       }
+    };
+    for (const der of ocsps) {
+      let r = attempt(der, undefined);
+      if (!r) {
+        const delegated = ocspCertificates(der).map(c => attempt(der, c)).filter(Boolean);
+        r = delegated.length === 1 ? delegated[0] : null;
+      }
+      if (r && r.status === 'REVOKED' && r.revocationTime <= r.producedAt) found.push(r);
     }
     if (!found.length) return null;
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))

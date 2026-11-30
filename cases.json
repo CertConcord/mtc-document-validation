@@ -1308,6 +1308,21 @@
     {"id":"tsa-ocsp-pades-rsa-revoked-by-ocsp-only","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-ocsp"},
     {"id":"tsa-ocsp-jades-rsa-revoked-by-ocsp-only","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-ocsp"},
     {"id":"tsa-ocsp-ers-mldsa-revoked-by-ocsp-only","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-ocsp"},
-    {"id":"tsa-ocsp-ers-compromised-tsa-by-ocsp-in-cms-crls","expected":"ARCHIVE_TSA_COMPROMISED","component":"raw-archive-tsa-ocsp"}
+    {"id":"tsa-ocsp-ers-compromised-tsa-by-ocsp-in-cms-crls","expected":"ARCHIVE_TSA_COMPROMISED","component":"raw-archive-tsa-ocsp"},
+    {"id":"tsa-ocsp-lta-rsa-revoked-by-delegated-responder","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-rsa-delegated-compromise-covered-by-mldsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-mldsa-revoked-by-mldsa-delegated-responder","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-valid-beside-decoy","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-two-valid-certificates","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-without-ocsp-signing","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-other-extended-key-usage","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-without-nocheck","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-is-a-ca","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-expired","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-valid-at-timestamp-not-at-produced-at","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-issued-by-another-ca","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-without-certs","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-delegated-responder-id-names-the-ca","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
+    {"id":"tsa-ocsp-lta-rsa-revoked-by-issuer-signed-ocsp","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"}
   ]
 }
