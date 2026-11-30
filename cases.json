@@ -1356,6 +1356,27 @@
     {"id":"retirement-ocsp-receipt-record-mismatch","expected":"TSA_CRL_RECEIPT_RECORD_MISMATCH","component":"raw-retirement-ocsp"},
     {"id":"retirement-ocsp-receipt-before-produced","expected":"TSA_CRL_RECEIPT_BEFORE_RECORD","component":"raw-retirement-ocsp"},
     {"id":"retirement-ocsp-and-crl","expected":"TSA_RETIREMENT_INPUT","component":"raw-retirement-ocsp"},
-    {"id":"retirement-ocsp-crl-scope","expected":"TSA_RETIREMENT_INPUT","component":"raw-retirement-ocsp"}
+    {"id":"retirement-ocsp-crl-scope","expected":"TSA_RETIREMENT_INPUT","component":"raw-retirement-ocsp"},
+    {"id":"tsa-ocsp-time-lta-ocsp-revoked-before-this-update","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-ocsp-time"},
+    {"id":"tsa-ocsp-time-lta-ocsp-revocation-after-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-ocsp-time"},
+    {"id":"tsa-ocsp-time-lta-ocsp-this-update-after-produced","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-ocsp-time"},
+    {"id":"tsa-ocsp-time-lta-ocsp-delegated-revocation-after-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-ocsp-time"},
+    {"id":"tsa-ocsp-time-lta-ocsp-compromise-after-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-ocsp-time"},
+    {"id":"tsa-cdp-cessation","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-key-compromise","expected":"TSA_KEY_COMPROMISE","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-not-listed","expected":"TSA_CRL_NO_TARGET_REVOCATION","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-token-after-revocation","expected":"TSA_TOKEN_NOT_BEFORE_REVOCATION","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-other-distribution-point","expected":"TSA_CRL_DISTRIBUTION_POINT_MISMATCH","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-no-cdp-scope","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-issuing-distribution-point","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-two-distribution-points","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-two-uris","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-uri-and-email","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-ldap-uri","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-reasons","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-crl-issuer","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-scope-without-cdp","expected":"TSA_RETIREMENT_INPUT","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-policy-uri-missing","expected":"TSA_RETIREMENT_INPUT","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-ocsp-ignores-cdp","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"}
   ]
 }

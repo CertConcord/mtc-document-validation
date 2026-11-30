@@ -35,7 +35,7 @@ export function assessRawTsaRetirement(input) {
     issuerSha256: tp.issuerSha256, policyOid: tp.policyOid,
     maxAccuracyMicros: tp.maxAccuracyMicros};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
-    sourceId: sp.sourceId, scope: sp.scope};
+    sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint};
   const admittedReceipt = receipt == null ? null : {
     recordSha256: receipt.recordSha256, sourceId: receipt.sourceId,
     observedAt: receipt.observedAt};
@@ -47,7 +47,10 @@ export function assessRawTsaRetirement(input) {
       timestampPolicy.maxAccuracyMicros < 0 ||
       !sourcePolicy || !hash(sourcePolicy.issuerSha256) ||
       typeof sourcePolicy.sourceId !== 'string' || !sourcePolicy.sourceId ||
-      sourcePolicy.scope !== (ocspDer ? 'DIRECT_ISSUER_OCSP' : 'DIRECT_ISSUER_COMPLETE_NO_CDP') ||
+      !(ocspDer ? ['DIRECT_ISSUER_OCSP'] : ['DIRECT_ISSUER_COMPLETE_NO_CDP', 'DIRECT_ISSUER_COMPLETE_CDP'])
+        .includes(sourcePolicy.scope) ||
+      (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_CDP') !==
+        (typeof sourcePolicy.crlDistributionPoint === 'string') ||
       !time(knownAt) ||
       (admittedReceipt && (!hash(admittedReceipt.recordSha256) ||
         typeof admittedReceipt.sourceId !== 'string' ||
@@ -70,15 +73,23 @@ export function assessRawTsaRetirement(input) {
   try {
     const target = certificate(tsaDer);
     const issuer = certificate(issuerDer);
-    if (target.extensions.has(OID.crlDistributionPoints))
+    // A TSA certificate with one cRLDistributionPoints URI is in scope only when the
+    // source policy admits that URI; a complete CRL without an issuing distribution
+    // point covers every certificate of its issuer (RFC 5280 section 5.2.5).
+    const hasCdp = target.extensions.has(OID.crlDistributionPoints);
+    if (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_CDP' && !hasCdp) fail('TSA_RETIREMENT_INPUT');
+    if (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_NO_CDP' && hasCdp)
       throw new DerError('TSA_CRL_SCOPE_UNSUPPORTED');
     if (!target.issuer.equals(issuer.subject) ||
         !target.x509.verify(issuer.x509.publicKey))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     crl = parseCrl({recordDer: crlDer, target, issuer,
       allowNoDistributionPoint: true, mlDsaIssuer: true});
-  } catch (error) {
-    if (!(error instanceof DerError)) throw error;
+  } catch (caught) {
+    if (!(caught instanceof DerError)) throw caught;
+    // A distribution point in any other form than one http(s) URI is out of scope.
+    const error = caught.code === 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'
+      ? new DerError('TSA_CRL_SCOPE_UNSUPPORTED') : caught;
     const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' :
       error.code === 'CRL_TARGET_SCOPE_UNPROVEN' ? 'INDETERMINATE' : 'REJECTED';
     return result(decision, error.code, {...base, ...token});
@@ -86,7 +97,10 @@ export function assessRawTsaRetirement(input) {
   const observed = {...base, ...token, sourceId: sourcePolicy.sourceId,
     crlThisUpdate: crl.thisUpdate, crlNextUpdate: crl.nextUpdate,
     revocationTime: crl.revocationTime, reasonCode: crl.reason,
-    invalidityDate: crl.invalidityDate, targetSerial: crl.targetSerial};
+    invalidityDate: crl.invalidityDate, targetSerial: crl.targetSerial,
+    ...(crl.distributionPoint === null ? {} : {distributionPoint: crl.distributionPoint})};
+  if (crl.distributionPoint !== null && crl.distributionPoint !== sourcePolicy.crlDistributionPoint)
+    return result('INDETERMINATE', 'TSA_CRL_DISTRIBUTION_POINT_MISMATCH', observed);
   if (crl.hasFutureRevocation)
     return result('REJECTED', 'TSA_CRL_REVOCATION_AFTER_ISSUE', observed);
   if (!admittedReceipt)
