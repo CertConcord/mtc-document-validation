@@ -2,6 +2,8 @@ import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
 import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
 import {MTC_ALGORITHMS} from './cert-der.mjs';
+import {assessRawErs} from './raw-ers.mjs';
+import {children,one} from './der.mjs';
 
 const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
 const MANIFEST_DOMAIN_V2=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0','ascii');
@@ -203,6 +205,11 @@ function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
   const last=archives.at(-1);
   return {archiveId:last.archiveId,key:last.parsed,count:transfers.length,unobserved,
     earlier:archives.slice(0,-1).map(x=>x.parsed)};
+}
+// An RFC 4998 EvidenceRecord is a SEQUENCE whose first field is the INTEGER version.
+function evidenceRecordShape(der){
+  try{return children(one(der,0x30))[0]?.tag===0x02;}
+  catch{return false;}
 }
 function snapshotPublication(value){
   if(!value)fail('RETIREMENT_INPUT');
@@ -451,9 +458,47 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
        r.sha256!==actual||!time(r.observedAt)||r.observedAt!==checkAt)
       reasons.push({id,code:'RETIREMENT_RECEIPT_SCOPE'});
   }
-  return {decision:reasons.some(x=>x.code==='RETIREMENT_BYTES_MISMATCH')?
-    'REJECTED':reasons.length?'INDETERMINATE':'BOUND_RETIREMENT_RETRIEVAL_CLAIMS',
+  // draft-75 candidate: each preservation-evidence item, when its bytes are present and match, must be
+  // an RFC 4998 evidence record that binds the selected original document under section 4.2.
+  let preservation;
+  if(policy.preservationEvidence!==undefined){
+    const pe=policy.preservationEvidence;
+    const objectItem=pe&&byId.get(pe.objectId);
+    if(!objectItem||objectItem.role!=='original-document'||!pe.timestampEvidence||
+       typeof pe.timestampEvidence!=='object')fail('RETIREMENT_INPUT');
+    const usable=id=>{const f=provided.get(id);
+      return f&&f.bytes!==null&&sha(f.bytes)===byId.get(id).sha256?f.bytes:null;};
+    const objectBytes=usable(pe.objectId);
+    preservation=[];
+    for(const [id,item] of byId){
+      if(item.role!=='preservation-evidence')continue;
+      const evidenceBytes=usable(id);
+      // Missing or mismatched bytes already have their own reason.
+      if(!evidenceBytes||!objectBytes)continue;
+      const timestampEvidence=pe.timestampEvidence[id];
+      if(!Array.isArray(timestampEvidence))fail('RETIREMENT_INPUT');
+      // Another preservation format (for example an archive timestamp container) is not evaluated.
+      if(!evidenceRecordShape(evidenceBytes)){
+        preservation.push({id,decision:'UNSUPPORTED',reasons:['NOT_AN_EVIDENCE_RECORD'],existenceAtMicros:null});
+        reasons.push({id,code:'RETIREMENT_PRESERVATION_UNSUPPORTED',ersReason:'NOT_AN_EVIDENCE_RECORD'});
+        continue;
+      }
+      const r=assessRawErs({evidenceDer:evidenceBytes,objectDer:objectBytes,timestampEvidence});
+      const bound=r.decision==='BOUND_CLAIMS';
+      preservation.push({id,decision:r.decision,reasons:r.reasons,evidenceSha256:r.evidenceSha256,
+        existenceAtMicros:bound?r.observations.map(o=>BigInt(o.claimedUpperBoundMicros))
+          .reduce((a,b)=>a>b?a:b).toString():null});
+      if(r.decision==='INDETERMINATE')reasons.push({id,code:'RETIREMENT_PRESERVATION_INDETERMINATE',ersReason:r.reasons[0]});
+      else if(r.decision==='UNSUPPORTED')reasons.push({id,code:'RETIREMENT_PRESERVATION_UNSUPPORTED',ersReason:r.reasons[0]});
+      else if(!bound)reasons.push({id,code:'RETIREMENT_PRESERVATION_INVALID',ersReason:r.reasons[0]});
+    }
+  }
+  // Precedence: a rejection, then an unsupported preservation record, then anything indeterminate.
+  return {decision:reasons.some(x=>['RETIREMENT_BYTES_MISMATCH','RETIREMENT_PRESERVATION_INVALID'].includes(x.code))?
+    'REJECTED':reasons.some(x=>x.code==='RETIREMENT_PRESERVATION_UNSUPPORTED')?'UNSUPPORTED':
+    reasons.length?'INDETERMINATE':'BOUND_RETIREMENT_RETRIEVAL_CLAIMS',
   publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
   manifestSha256:sha(claim.raw),...chained,...(closing?{archiveId:closingId,transferCount:closing.count}:{}),
-  checkAt,itemCount:byId.size,reasons};
+  ...(preservation?{preservation,latestExistenceAtMicros:preservation.map(x=>x.existenceAtMicros).filter(Boolean)
+    .map(BigInt).reduce((a,b)=>a>b?a:b,null)?.toString()??null}:{}),checkAt,itemCount:byId.size,reasons};
 }
