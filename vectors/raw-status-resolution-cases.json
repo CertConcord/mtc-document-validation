@@ -50,5 +50,7 @@
     {"id":"status-mtc-crl-resolves","stream":"mtc-crl","head":"mtc-crl","evaluatedAt":1780444800,"premises":{"headObservedAt":1780272300},"expected":"HISTORY_FACTS_RESOLVED","knowledgeThrough":1780272200,"facts":1,"history":{"stateAt":1780272100,"knownAt":1780272200,"expected":"SATISFIED"}},
     {"id":"status-mtc-ocsp-resolves","stream":"mtc-ocsp","head":"mtc-ocsp","evaluatedAt":1780444800,"premises":{"headObservedAt":1780358700},"expected":"HISTORY_FACTS_RESOLVED","knowledgeThrough":1780358600,"facts":1,"history":{"stateAt":1780358500,"knownAt":1780358600,"expected":"SATISFIED"}},
     {"id":"status-log-clock-resolves","logClock":true,"premises":{"publicationDeadlineSeconds":0},"expected":"HISTORY_FACTS_RESOLVED","knowledgeThrough":1795729200,"facts":1,"history":{"stateAt":1795729200,"knownAt":1795729200,"expected":"SATISFIED"}}
+,
+    {"id":"status-crl-held","stream":"ordinary-crl","head":"crl-held","evaluatedAt":1796049776,"premises":{"headObservedAt":1796046298},"expected":"HISTORY_STATUS_RECORD"}
   ]
 }

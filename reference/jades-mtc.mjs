@@ -300,6 +300,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         ...(newest >= 0 ? {existenceAtMicros: archiveTimestamps[newest].claimedUpperBoundMicros} : {})} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
-    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', reason: error.code, jwsSha256};
+    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
+      : error.code === 'CADES_LT_CERTIFICATE_ON_HOLD' ? 'INDETERMINATE' : 'REJECTED', reason: error.code, jwsSha256};
   }
 }

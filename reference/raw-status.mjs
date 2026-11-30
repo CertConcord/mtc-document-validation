@@ -112,6 +112,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       observation.invalidityDate !== null
       ? Math.min(observation.revocationTime, observation.invalidityDate)
       : observation.revocationTime;
+    // certificateHold (RFC 5280 section 5.3.1) suspends the certificate and may be released.
+    if (observation.reason === 6 && stateAt >= effective)
+      return decision('INDETERMINATE', kind === 'OCSP' ? 'OCSP_CERTIFICATE_ON_HOLD' : 'CRL_CERTIFICATE_ON_HOLD',
+        {...observed, holdTime: effective});
     return stateAt >= effective
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);

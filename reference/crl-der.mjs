@@ -67,7 +67,6 @@ function revokedEntry(value) {
     if (ext.has(OID.invalidityDate))
       invalidityDate = encodedTime(one(ext.get(OID.invalidityDate).value, 0x18));
   }
-  if (reason === 8) bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   return {serial, revocationTime, reason, invalidityDate,
     hasExtensions: fields.length === 3};
 }
@@ -201,6 +200,12 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
   if (at !== fields.length) bad('DER_MALFORMED');
+  // removeFromCRL (RFC 5280 section 5.3.1) appears only in a delta CRL, which this record must be
+  // and read for pairing; section 6.3 negative evidence still leaves such a record unused.
+  const removedSerials = entries.filter(entry => entry.reason === 8).map(entry => entry.serial);
+  if (removedSerials.length && (baseCrlNumber === null || negativeEvidence))
+    bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
+  const holdSerials = entries.filter(entry => entry.reason === 6).map(entry => entry.serial);
   // The issuer-wide, no-CDP path is used only by a caller that explicitly
   // admits this direct complete CRL source. IDP and delta CRLs were rejected
   // above, and the caller must bind the target to this issuer independently.
@@ -217,7 +222,8 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    status: matches.length ? 'REVOKED' : 'GOOD', hasFutureRevocation,
+    removedSerials, holdSerials, released: matches[0]?.reason === 8,
+    status: matches.length && matches[0].reason !== 8 ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
     invalidityDate: matches[0]?.invalidityDate ?? null,
@@ -259,8 +265,13 @@ export function combineBaseAndDelta(base, delta) {
       delta.thisUpdate < base.thisUpdate ||
       !(base.partitionDer === null ? delta.partitionDer === null : delta.partitionDer?.equals(base.partitionDer)))
     bad('CRL_DELTA_UNSUPPORTED');
+  // draft-67 candidate: a delta releases only a certificate its base holds (RFC 5280 section 6.3.3).
+  if (delta.removedSerials.some(serial => !base.holdSerials.includes(serial)))
+    bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   const decided = delta.status === 'REVOKED' ? delta : base;
-  return {...decided, recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
+  const release = delta.released ? {status: 'GOOD', revocationTime: null, reason: null, invalidityDate: null,
+    releasedHold: {holdTime: base.revocationTime, releasedBy: delta.thisUpdate}} : {};
+  return {...decided, ...release, recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
     crlNumber: base.crlNumber, deltaCrlNumber: delta.crlNumber, baseCrlNumber: delta.baseCrlNumber,
     baseThisUpdate: base.thisUpdate, thisUpdate: delta.thisUpdate, nextUpdate: delta.nextUpdate,
     hasFutureRevocation: base.hasFutureRevocation || delta.hasFutureRevocation};

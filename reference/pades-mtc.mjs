@@ -449,6 +449,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
         ...(newest >= 0 ? {existenceAtMicros: documentTimestamps[newest].claimedUpperBoundMicros} : {})} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
-    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', reason: error.code, pdfSha256};
+    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
+      : error.code === 'CADES_LT_CERTIFICATE_ON_HOLD' ? 'INDETERMINATE' : 'REJECTED', reason: error.code, pdfSha256};
   }
 }
