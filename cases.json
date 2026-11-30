@@ -1601,6 +1601,27 @@
     {"id":"tsa-critical-classic-issuer-noncritical-private","expected":"GOOD","component":"raw-tsa-critical"},
     {"id":"tsa-critical-classic-responder-private","expected":"RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-tsa-critical"},
     {"id":"tsa-critical-classic-responder-noncritical-private","expected":"GOOD","component":"raw-tsa-critical"},
-    {"id":"tsa-critical-classic-responder-critical-extended-key-usage","expected":"GOOD","component":"raw-tsa-critical"}
+    {"id":"tsa-critical-classic-responder-critical-extended-key-usage","expected":"GOOD","component":"raw-tsa-critical"},
+    {"id":"signer-extensions-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-noncritical-private","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-key-usage-key-encipherment","expected":"SIGNER_KEY_USAGE","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-key-usage-non-repudiation","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-key-usage-absent","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-ca-true","expected":"SIGNER_CA_CONSTRAINT","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-critical-crl-distribution-points","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-key-usage-key-encipherment","expected":"SIGNER_KEY_USAGE","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-ca-true","expected":"SIGNER_CA_CONSTRAINT","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-noncritical-private","expected":"JADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-b-lt-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-jades-b-lt-noncritical-private","expected":"JADES_LT_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-key-usage-key-encipherment","expected":"SIGNER_KEY_USAGE","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-ca-true","expected":"SIGNER_CA_CONSTRAINT","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-noncritical-private","expected":"PADES_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-b-lt-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-pades-b-lt-noncritical-private","expected":"PADES_LT_BOUND_CLAIMS","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-standalone-critical-private","expected":"SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-extensions"},
+    {"id":"signer-extensions-standalone-noncritical-private","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-extensions"}
   ]
 }
