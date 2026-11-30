@@ -380,7 +380,10 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     const attributes = signedAttributes(attributesNode);
     // The signer's algorithm follows the signing certificate's key: Ed25519
     // (RFC 8419) or ML-DSA-44/87 (RFC 9882), parameters absent.
-    const key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'});
+    // A key the platform cannot parse is outside the algorithm table.
+    let key;
+    try { key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'}); }
+    catch { fail('CADES_ALGORITHM'); }
     const signerAlgorithm = MTC_ALGORITHMS[key.asymmetricKeyType];
     if (!signerAlgorithm) fail('CADES_ALGORITHM');
     algorithm(si[4], signerAlgorithm.oid);
