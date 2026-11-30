@@ -32,7 +32,7 @@ function algorithm(value) {
 // crlIssuerName (indirect CRLs): only points that carry a fullName and a cRLIssuer whose
 // directoryName is that CRL issuer count (RFC 5280 sections 4.2.1.13 and 6.3.3(b)(1)); other points of the
 // certificate are not about this CRL issuer and are skipped.
-function distributionUris(target, extensionOid = certificateOid.crlDistributionPoints, crlIssuerName = null) {
+function distributionUris(target, extensionOid = certificateOid.crlDistributionPoints, crlIssuerName = null, pointReasons = false) {
   const extension = target.extensions.get(extensionOid);
   if (!extension) bad('CRL_TARGET_SCOPE_UNPROVEN');
   const points = children(one(extension.value, 0x30));
@@ -47,6 +47,7 @@ function distributionUris(target, extensionOid = certificateOid.crlDistributionP
           sameDirectoryName(raw(one(content(n), 0x30)), crlIssuerName, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))) continue;
       fields = fields.filter(f => f.tag !== 0xa2);
     }
+    if (pointReasons && !crlIssuerName) fields = fields.filter(f => f.tag !== 0x81);
     if (fields.length !== 1 || fields[0].tag !== 0xa0)
       bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
     const names = children(fields[0]);
@@ -121,7 +122,8 @@ function positivePartition(value, target, indirect = false) {
         .filter(u => /^https?:\/\/[^\s]+$/.test(u));
       continue;
     }
-    if (field.tag === 0x83) bad('CRL_PARTITION_UNSUPPORTED');
+    // onlySomeReasons is read by idpReasons (draft-97); an indirect CRL limited to some reasons stays unsupported.
+    if (field.tag === 0x83) { if (indirect) bad('CRL_PARTITION_UNSUPPORTED'); continue; }
     if (![0x81, 0x82, 0x84, 0x85].includes(field.tag) || content(field).length !== 1 ||
         ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
     if (content(field)[0] !== 0xff) continue;
@@ -142,6 +144,41 @@ function positivePartition(value, target, indirect = false) {
   if (uris === null) bad('DER_MALFORMED');
   if (!uris.length) bad('CRL_PARTITION_UNSUPPORTED');
   return uris;
+}
+
+// ReasonFlags (RFC 5280 section 4.2.1.13) as the set of flag numbers 1 (keyCompromise) to 8 (aACompromise) (draft-97).
+// The BIT STRING must be DER: at least one bit, unused bits zero, no trailing zero bit; flag 0 (unused) is no reason.
+export const ALL_REASON_FLAGS = [1, 2, 3, 4, 5, 6, 7, 8];
+function reasonFlags(bytes) {
+  const unused = bytes[0];
+  if (bytes.length < 2 || unused > 7 || (bytes[bytes.length - 1] & ((1 << unused) - 1)) !== 0 ||
+      !(bytes[bytes.length - 1] & (1 << unused))) bad('DER_MALFORMED');
+  const flags = [];
+  for (let i = 0; i < (bytes.length - 1) * 8 - unused; i++) if (bytes[1 + (i >> 3)] & (0x80 >> (i & 7))) flags.push(i);
+  if (flags.includes(0) || flags.some(f => f > 8)) bad('CRL_PARTITION_UNSUPPORTED');
+  return flags;
+}
+// The onlySomeReasons of an issuing distribution point, or null when the CRL covers every reason.
+function idpReasons(value) {
+  const field = children(one(value, 0x30)).find(f => f.tag === 0x83);
+  return field ? reasonFlags(content(field)) : null;
+}
+// The reasons for which a target's cRLDistributionPoints admit a URI (RFC 5280 section 4.2.1.13): the union over the
+// points that list it, each its `reasons` or every reason; null when one covers every reason (draft-97).
+export function distributionReasons(target, uri) {
+  const extension = target.extensions.get(certificateOid.crlDistributionPoints);
+  if (!extension) return null;
+  const flags = new Set();
+  for (const point of children(one(extension.value, 0x30))) {
+    const fields = children(expect(point, 0x30));
+    const names = fields.find(f => f.tag === 0xa0);
+    if (!names || !children(names).some(n => n.tag === 0xa0 && children(n).some(g => g.tag === 0x86 && content(g).toString('ascii') === uri)))
+      continue;
+    const reasons = fields.find(f => f.tag === 0x81);
+    if (!reasons) return null;
+    for (const f of reasonFlags(content(reasons))) flags.add(f);
+  }
+  return [...flags].sort((a, b) => a - b);
 }
 
 // The CRL signature profile a path admits for a signer key (draft-92, one list for parseCrl and crlSignedBy): a direct
@@ -170,7 +207,7 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
 // issuer itself, is the target's issuer are about the target.
 export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
-  negativeEvidence = false, allowDelta = false, crlIssuer = null}) {
+  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false}) {
   const issuer = crlIssuer ?? targetIssuer;
   if (crlIssuer && (negativeEvidence || allowNoDistributionPoint || ignoreTargetDistributionPoint))
     bad('CRL_INDIRECT_UNSUPPORTED');
@@ -214,7 +251,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
-  let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null;
+  let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null;
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null));
   // Each entry's issuer: the certificateIssuer it or an earlier entry names, else the CRL issuer.
   let entryIssuer = issuer.subject;
@@ -230,6 +267,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     const partition = ext.get(OID.issuingDistributionPoint);
     if (partition) partitionDer = Buffer.from(partition.value);
     if (partition && !negativeEvidence) partitionUris = positivePartition(partition.value, target, crlIssuer !== null);
+    if (partition && !negativeEvidence) reasonsMask = idpReasons(partition.value);
     else if (partition) partitionScope(partition.value);
     const delta = ext.get(OID.deltaCrlIndicator);
     // allowDelta: a caller that pairs this delta with its base reads it.
@@ -257,7 +295,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // certificate of its issuer (RFC 5280 section 5.2.5), whatever the target's CDP form.
   const distributionPoints = ignoreTargetDistributionPoint || (allowNoDistributionPoint &&
     !target.extensions.has(certificateOid.crlDistributionPoints))
-    ? null : distributionUris(target, undefined, crlIssuer ? crlIssuer.subject : null);
+    ? null : distributionUris(target, undefined, crlIssuer ? crlIssuer.subject : null, pointReasons);
   const distributionPoint = distributionPoints?.[0] ?? null;
   // A partition covers only certificates that name one of its points.
   if (partitionUris && distributionPoints === null) bad('CRL_PARTITION_UNSUPPORTED');
@@ -265,9 +303,11 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     (!crlIssuer || sameDirectoryName(entry.issuer, target.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')));
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
+  // The MTC and TSA paths do not read a CRL limited to some reasons.
+  if (reasonsMask && (directMtcCa || mlDsaIssuer)) bad('CRL_PARTITION_UNSUPPORTED');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedEntries, heldEntries, released: matches[0]?.reason === 8,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask,
     status: matches.length && matches[0].reason !== 8 ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
@@ -389,6 +429,8 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
   const signers = delta.signerSha256 === base.signerSha256 ||
     (rolloverSigners.includes(base.signerSha256) && rolloverSigners.includes(delta.signerSha256));
   const big = hex => BigInt(`0x${hex}`);
+  // A base or delta limited to some reasons is not combined (draft-97).
+  if (base.reasonsMask || delta.reasonsMask) bad('CRL_PARTITION_UNSUPPORTED');
   if (base.baseCrlNumber !== null || delta.baseCrlNumber === null || base.crlNumber === null ||
       delta.crlNumber === null || big(delta.crlNumber) <= big(base.crlNumber) ||
       big(base.crlNumber) < big(delta.baseCrlNumber) || !signers ||

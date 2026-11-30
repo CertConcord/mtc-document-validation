@@ -19,7 +19,7 @@
    "id": "flags-only-idp-user-certificates-only-some-reasons",
    "format": "classic",
    "crl": "crl-idp-user-reasons",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "REVOKED"
   },
   {
    "id": "flags-only-idp-ca-certificates-only",

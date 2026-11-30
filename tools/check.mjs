@@ -1095,6 +1095,12 @@ assert.equal(mtcIndirectDelta.format,'original-mtc-indirect-delta-der-v1');
 assert.equal(mtcIndirectDeltaCases.format,'original-mtc-indirect-delta-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-indirect-delta')
   .map(x=>[x.id,x.expected]),mtcIndirectDeltaCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const reasonCrl=json('vectors/raw-reason-crl.json');
+const reasonCrlCases=json('vectors/raw-reason-crl-cases.json');
+assert.equal(reasonCrl.format,'original-reason-crl-der-v1');
+assert.equal(reasonCrlCases.format,'original-reason-crl-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-reason-crl')
+  .map(x=>[x.id,x.expected]),reasonCrlCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
