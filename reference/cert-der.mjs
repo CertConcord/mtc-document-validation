@@ -161,7 +161,9 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
   return usage;
 }
 
-export function admittedResponder(responder, issuer, producedAt) {
+// statusChecked: the responder's own status was shown by the CA's CRL (RFC 6960 section 4.2.2.2.1), so
+// id-pkix-ocsp-nocheck is not required.
+export function admittedResponder(responder, issuer, producedAt, statusChecked = false) {
   if (!responder.issuer.equals(issuer.subject)) bad('RESPONDER_NOT_DELEGATED');
   try { if (!responder.x509.verify(issuer.x509.publicKey)) bad('RESPONDER_NOT_DELEGATED'); }
   catch (error) {
@@ -187,7 +189,7 @@ export function admittedResponder(responder, issuer, producedAt) {
   const ocspSigningDer = Buffer.from('06082b06010505070309', 'hex');
   if (!identifiers.some(id => raw(id).equals(ocspSigningDer))) bad('RESPONDER_EKU');
   const noCheck = responder.extensions.get(OID.ocspNoCheck);
-  if (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex')))
+  if (!statusChecked && (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex'))))
     bad('RESPONDER_REVOCATION_UNRESOLVED');
 }
 
@@ -203,7 +205,7 @@ export function outerSignatureAlgorithm(bytes) {
 // signing a TBSCertificate. It is not a CA, its keyUsage allows digitalSignature, its EKU includes
 // id-kp-OCSPSigning (others may also appear), and it carries id-pkix-ocsp-nocheck: checking the responder's
 // own status would need a recursive status check, so without nocheck the record is unsupported here.
-export function admittedMtcResponder(responder, issuer, producedAt) {
+export function admittedMtcResponder(responder, issuer, producedAt, statusChecked = false) {
   if (!responder.issuer.equals(issuer.subject)) bad('RESPONDER_NOT_DELEGATED');
   if (producedAt < responder.validFrom || producedAt > responder.validUntil)
     bad('RESPONDER_CERT_TIME');
@@ -220,7 +222,7 @@ export function admittedMtcResponder(responder, issuer, producedAt) {
   const ocspSigningDer = Buffer.from('06082b06010505070309', 'hex');
   if (!children(one(eku.value, 0x30)).some(id => raw(id).equals(ocspSigningDer))) bad('RESPONDER_EKU');
   const noCheck = responder.extensions.get(OID.ocspNoCheck);
-  if (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex')))
+  if (!statusChecked && (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex'))))
     bad('OCSP_RESPONDER_NOCHECK_UNSUPPORTED');
 }
 
