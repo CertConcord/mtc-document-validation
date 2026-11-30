@@ -17,7 +17,9 @@ function captureStream(value) {
   const stream = {profileId: value.profileId, role: value.role, subjectId: value.subjectId,
     scope: value.scope, sourceId: value.sourceId, kind: value.kind,
     issuerSha256: value.issuerSha256, crlDistributionPoint: value.crlDistributionPoint,
-    compromiseMode: value.compromiseMode};
+    compromiseMode: value.compromiseMode,
+    // An indirect CRL stream names its admitted CRL issuer certificate.
+    ...(value.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: value.crlIssuerSha256})};
   if (![stream.profileId, stream.subjectId, stream.scope, stream.sourceId].every(printable) ||
       stream.role !== 'certificate-status' || !['OCSP', 'CRL'].includes(stream.kind) ||
       !['use-invalidity-date', 'revocation-time-only'].includes(stream.compromiseMode))
@@ -51,12 +53,14 @@ function captureResponderProofs(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
+    ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
     stateAt: evaluatedAt, knownAt: evaluatedAt,
     policy: {issuerSha256: stream.issuerSha256, sourceId: stream.sourceId,
-      crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode},
+      crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode,
+      ...(stream.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: stream.crlIssuerSha256})},
     admittedReceipt: {recordSha256: createHash('sha256').update(entry).digest('hex'),
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
@@ -118,12 +122,14 @@ export function resolveStatusHistory(input) {
   const publicationPolicy = capturePublicationPolicy(input.publicationPolicy);
   if (!Buffer.isBuffer(input.targetDer) || !Buffer.isBuffer(input.issuerDer) ||
       !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
-      (input.mtcPolicy !== undefined && input.relative !== undefined))
+      (input.mtcPolicy !== undefined && input.relative !== undefined) ||
+      (input.crlIssuerDer !== undefined && (stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer))))
     fail('HISTORY_INPUT');
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
   const context = {stream, targetDer: Buffer.from(input.targetDer),
     issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative,
+    ...(stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer) ? {} : {crlIssuerDer: Buffer.from(input.crlIssuerDer)}),
     responderProofs: captureResponderProofs(input.responderProofs), evaluatedAt};
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
