@@ -20,6 +20,8 @@ function captureStream(value) {
     compromiseMode: value.compromiseMode,
     // An indirect CRL stream names its admitted CRL issuer certificate.
     ...(value.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: value.crlIssuerSha256}),
+    // An indirect CRL stream may name that issuer's new key after its own rollover (draft-95).
+    ...(value.crlIssuerSignerSha256 === undefined ? {} : {crlIssuerSignerSha256: value.crlIssuerSignerSha256}),
     // A stream may name the CA's new-key CRL signer after a key rollover (draft-88).
     ...(value.ocspSignerSha256 === undefined ? {} : {ocspSignerSha256: value.ocspSignerSha256}),
     ...(value.crlSignerSha256 === undefined ? {} : {crlSignerSha256: value.crlSignerSha256}),
@@ -28,7 +30,8 @@ function captureStream(value) {
       responderCrlDistributionPoint: value.responderCrlDistributionPoint})};
   if (![stream.profileId, stream.subjectId, stream.scope, stream.sourceId].every(printable) ||
       stream.role !== 'certificate-status' || !['OCSP', 'CRL'].includes(stream.kind) ||
-      !['use-invalidity-date', 'revocation-time-only'].includes(stream.compromiseMode))
+      !['use-invalidity-date', 'revocation-time-only'].includes(stream.compromiseMode) ||
+      (stream.crlIssuerSignerSha256 !== undefined && (stream.crlIssuerSha256 === undefined || stream.kind !== 'CRL')))
     fail('HISTORY_INPUT');
   return stream;
 }
@@ -59,17 +62,22 @@ function captureResponderProofs(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, responderCrlDer, crlSignerDer, ocspSignerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, crlIssuerSignerDer, crlIssuerSignerProof, responderCrlDer, crlSignerDer, ocspSignerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
+    // Each indirect CRL is read under the issuer's old or new key by raw-status (draft-94).
+    ...(crlIssuerSignerDer === undefined ? {} : {crlIssuerSignerDer}),
     // An MTC stream's CRL issuer is proven as a delegate of the CA (draft-85).
     ...(crlIssuerProof?.mtcPolicy === undefined ? {} : {crlIssuerMtcPolicy: crlIssuerProof.mtcPolicy}),
     ...(crlIssuerProof?.relative === undefined ? {} : {crlIssuerRelative: crlIssuerProof.relative}),
+    ...(crlIssuerSignerProof?.mtcPolicy === undefined ? {} : {crlIssuerSignerMtcPolicy: crlIssuerSignerProof.mtcPolicy}),
+    ...(crlIssuerSignerProof?.relative === undefined ? {} : {crlIssuerSignerRelative: crlIssuerSignerProof.relative}),
     stateAt: evaluatedAt, knownAt: evaluatedAt,
     policy: {issuerSha256: stream.issuerSha256, sourceId: stream.sourceId,
       crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode,
       ...(stream.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: stream.crlIssuerSha256}),
+      ...(stream.crlIssuerSignerSha256 === undefined ? {} : {crlIssuerSignerSha256: stream.crlIssuerSignerSha256}),
       ...(stream.crlSignerSha256 === undefined ? {} : {crlSignerSha256: stream.crlSignerSha256}),
       ...(stream.ocspSignerSha256 === undefined ? {} : {ocspSignerSha256: stream.ocspSignerSha256}),
       ...(stream.responderCrlSha256 === undefined ? {} : {responderCrlSha256: stream.responderCrlSha256,
@@ -156,7 +164,10 @@ export function resolveStatusHistory(input) {
       !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
       (input.mtcPolicy !== undefined && input.relative !== undefined) ||
       (input.crlIssuerDer !== undefined && (stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer))) ||
-      (input.crlIssuerProof !== undefined && (input.crlIssuerDer === undefined || !input.crlIssuerProof || typeof input.crlIssuerProof !== 'object')))
+      (input.crlIssuerProof !== undefined && (input.crlIssuerDer === undefined || !input.crlIssuerProof || typeof input.crlIssuerProof !== 'object')) ||
+      (input.crlIssuerSignerProof !== undefined && (input.crlIssuerSignerDer === undefined || stream.crlIssuerSignerSha256 === undefined ||
+        !input.crlIssuerSignerProof ||
+        typeof input.crlIssuerSignerProof !== 'object')))
     fail('HISTORY_INPUT');
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
@@ -165,8 +176,12 @@ export function resolveStatusHistory(input) {
     ...(stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer) ? {} : {crlIssuerDer: Buffer.from(input.crlIssuerDer)}),
     ...(input.crlIssuerProof === undefined ? {} : {crlIssuerProof: {mtcPolicy: input.crlIssuerProof?.mtcPolicy,
       relative: input.crlIssuerProof?.relative}}),
+    ...(input.crlIssuerSignerProof === undefined ? {} : {crlIssuerSignerProof: {mtcPolicy: input.crlIssuerSignerProof?.mtcPolicy,
+      relative: input.crlIssuerSignerProof?.relative}}),
     responderProofs: captureResponderProofs(input.responderProofs),
     ...(stream.crlSignerSha256 === undefined || !Buffer.isBuffer(input.crlSignerDer) ? {} : {crlSignerDer: Buffer.from(input.crlSignerDer)}),
+    ...(stream.crlIssuerSignerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerSignerDer) || !Buffer.isBuffer(input.crlIssuerDer) ? {}
+      : {crlIssuerSignerDer: Buffer.from(input.crlIssuerSignerDer)}),
     ...(stream.ocspSignerSha256 === undefined || !Buffer.isBuffer(input.ocspSignerDer) ? {} : {ocspSignerDer: Buffer.from(input.ocspSignerDer)}),
     ...(stream.responderCrlSha256 === undefined || !Buffer.isBuffer(input.responderCrlDer) ? {} : {responderCrlDer: Buffer.from(input.responderCrlDer)}),
     evaluatedAt};
