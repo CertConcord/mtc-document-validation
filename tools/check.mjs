@@ -744,6 +744,12 @@ assert.equal(freshness.format,'original-archive-tsa-freshness-corpus-v1');
 assert.equal(freshnessCases.format,'original-archive-tsa-freshness-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-tsa-freshness')
   .map(x=>[x.id,x.expected]),freshnessCases.cases.map(x=>[x.id,x.expected]));
+const laterRecords=json('vectors/raw-later-records.json');
+const laterRecordsCases=json('vectors/raw-later-records-cases.json');
+assert.equal(laterRecords.format,'original-later-records-corpus-v1');
+assert.equal(laterRecordsCases.format,'original-later-records-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-later-records')
+  .map(x=>[x.id,x.expected]),laterRecordsCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

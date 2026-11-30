@@ -1480,6 +1480,26 @@
     {"id":"archive-tsa-freshness-crl-without-next-update","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-freshness"},
     {"id":"archive-tsa-freshness-crl-next-update-before-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-freshness"},
     {"id":"retirement-freshness-crl-without-next-update","expected":"CRL_TIME_UNSUPPORTED","component":"raw-archive-tsa-freshness"},
-    {"id":"retirement-freshness-ocsp-nonce-without-request","expected":"OCSP_NONCE_REQUEST_MISSING","component":"raw-archive-tsa-freshness"}
+    {"id":"retirement-freshness-ocsp-nonce-without-request","expected":"OCSP_NONCE_REQUEST_MISSING","component":"raw-archive-tsa-freshness"},
+    {"id":"later-records-crl-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-ocsp-nonce-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-crl-without-next-update-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-crl-duplicate-entries-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-crl-before-timestamp-good","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-crl-revoked-other-key","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-good-nonce-after-revocation","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-early-crl-no-good-carried","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-revocation-inside-timestamp-interval","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-standalone-crl-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-jades-later-crl-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-jades-b-lta-no-later-record","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-pades-later-ocsp-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
+    {"id":"later-records-pades-b-lta-no-later-record","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-crl-later-entry-invalidity","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-ocsp-later-response-invalidity","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-crl-later-entry-invalidity-revocation-time-only","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-protected-crl-good-then-stale","expected":"CADES_LT_STATUS_BEFORE_TIMESTAMP","component":"raw-later-records"},
+    {"id":"later-records-protected-jades-good-crl-then-stale-ocsp","expected":"CADES_LT_STATUS_BEFORE_TIMESTAMP","component":"raw-later-records"},
+    {"id":"later-records-protected-crl-good-then-no-next-update","expected":"CRL_TIME_UNSUPPORTED","component":"raw-later-records"}
   ]
 }
