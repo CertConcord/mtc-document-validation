@@ -415,6 +415,9 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     const effective = result.status !== 'REVOKED' ? null :
       lt.statusPolicy.compromiseMode === 'use-invalidity-date' && result.invalidityDate !== null
         ? Math.min(result.revocationTime, result.invalidityDate) : result.revocationTime;
+    // An upper-bound revokedGroups time after the upper bound cannot show the signature preceded the revocation (draft-103).
+    if (result.revocationTimeBound && (effective !== null ? micros(effective) > upper : hold !== undefined))
+      fail('CRL_REVOKED_GROUP_TIME_UNKNOWN');
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
       effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex'),
       ...(record.delta ? {deltaSha256: result.deltaSha256, crlNumber: result.crlNumber,
@@ -434,7 +437,7 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
         return statement.status === 'REVOKED' ? [statement] : [];
       } catch (again) {
         // A hold at or before the upper bound counts on the re-read too (draft-67).
-        if (again instanceof DerError && again.code !== 'CADES_LT_CERTIFICATE_ON_HOLD') return [];
+        if (again instanceof DerError && !['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN'].includes(again.code)) return [];
         throw again;
       }
     }
@@ -650,7 +653,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!(error instanceof DerError)) throw error;
     // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
     const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
-      'CADES_LT_CERTIFICATE_ON_HOLD'].includes(error.code);
+      'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN'].includes(error.code);
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }

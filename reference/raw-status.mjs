@@ -157,6 +157,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
           return part;
         });
         if ([observation, ...reasonParts].some(o => o.toBeRevoked?.length)) throw new DerError('CRL_TO_BE_REVOKED_UNSUPPORTED');
+        if ([observation, ...reasonParts].some(o => o.revokedGroups?.length)) throw new DerError('CRL_REVOKED_GROUPS_UNSUPPORTED');
         const all = [observation, ...reasonParts];
         const union = new Set(all.flatMap(o => o.reasonsMask ?? ALL_REASON_FLAGS));
         const listed = all.find(o => o.status === 'REVOKED');
@@ -232,8 +233,8 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
 
   // toBeRevoked (draft-102): a group in force at the state time (R <= stateAt <= nextUpdate) that names the target
   // revokes it at R; one this reference cannot evaluate (a name subtree, or an issuer that is not a directoryName) blocks
-  // any conclusion other than a listing; before R a group is a notice only.
-  if (kind === 'CRL' && observation.status !== 'REVOKED' && observation.toBeRevoked?.length) {
+  // any conclusion other than a listing; before R a group is a notice only. Negative evidence reads it in parseCrl (draft-103).
+  if (kind === 'CRL' && !negativeEvidence && observation.status !== 'REVOKED' && observation.toBeRevoked?.length) {
     const inForce = observation.toBeRevoked.filter(g => g.time <= stateAt && (observation.nextUpdate === null || stateAt <= observation.nextUpdate));
     if (inForce.some(g => g.subtree || g.issuer === 'other')) return decision('UNSUPPORTED', 'CRL_TO_BE_REVOKED_UNSUPPORTED', observed);
     const hit = inForce.find(g => (g.issuer === null || sameDirectoryName(g.issuer, targetIssuerName, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) &&
@@ -252,6 +253,9 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (observation.reason === 6 && stateAt >= effective)
       return decision('INDETERMINATE', kind === 'OCSP' ? 'OCSP_CERTIFICATE_ON_HOLD' : 'CRL_CERTIFICATE_ON_HOLD',
         {...observed, holdTime: effective});
+    // A revokedGroups time without invalidityDate is an upper bound (draft-103): it cannot show the state time before it.
+    if (observation.revocationTimeBound && stateAt < effective)
+      return decision('INDETERMINATE', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', observed);
     return stateAt >= effective
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);
@@ -285,7 +289,8 @@ function earliestRevocation(observation, mode) {
     .filter(x => (x.status ?? 'REVOKED') === 'REVOKED' && (x.thisUpdate === undefined || x.revocationTime <= x.thisUpdate))
     .sort((a, b) => effective(a) - effective(b));
   return revoked.length ? {...observation, status: 'REVOKED', revocationTime: revoked[0].revocationTime,
-    reason: revoked[0].reason, invalidityDate: revoked[0].invalidityDate} : observation;
+    reason: revoked[0].reason, invalidityDate: revoked[0].invalidityDate,
+    revocationTimeBound: revoked.some(x => x.timeBound === true)} : observation;
 }
 
 export function assessRawStatus(input) {

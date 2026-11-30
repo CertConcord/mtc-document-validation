@@ -222,6 +222,7 @@ function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa})
   }
   if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
   if (observed.toBeRevoked.length) bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
+  if (observed.revokedGroups.length) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
   if (!observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
   if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
   // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or

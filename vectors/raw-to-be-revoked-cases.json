@@ -83,7 +83,7 @@
       "id": "to-be-revoked-revoked-groups-critical",
       "record": "crl-revoked-groups",
       "expected": "UNSUPPORTED",
-      "reason": "CRL_CRITICAL_EXTENSION_UNSUPPORTED"
+      "reason": "CRL_REVOKED_GROUPS_UNSUPPORTED"
     },
     {
       "id": "to-be-revoked-reason-partitions",
@@ -105,8 +105,7 @@
       "record": "mtc-crl-in-force",
       "form": "mtc",
       "negativeEvidence": true,
-      "expected": "UNSUPPORTED",
-      "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      "expected": "REVOKED"
     },
     {
       "id": "to-be-revoked-responder-crl",
@@ -119,8 +118,8 @@
       "id": "to-be-revoked-tsa-retirement",
       "record": "tsa-crl",
       "form": "tsa",
-      "expected": "UNSUPPORTED",
-      "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      "expected": "REJECTED",
+      "reason": "TSA_CRL_REASON_MISSING"
     }
   ],
   "historyCases": [
