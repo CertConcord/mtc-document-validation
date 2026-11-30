@@ -1323,6 +1323,18 @@
     {"id":"tsa-ocsp-lta-delegated-issued-by-another-ca","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
     {"id":"tsa-ocsp-lta-delegated-without-certs","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
     {"id":"tsa-ocsp-lta-delegated-responder-id-names-the-ca","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-tsa-ocsp-delegated"},
-    {"id":"tsa-ocsp-lta-rsa-revoked-by-issuer-signed-ocsp","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"}
+    {"id":"tsa-ocsp-lta-rsa-revoked-by-issuer-signed-ocsp","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-ocsp-delegated"},
+    {"id":"signature-tsa-lta-signature-tsa-compromise-covered-by-mldsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-tsa-revoked-after-every-timestamp","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-tsa-compromise-before-cover","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-timestamp-after-tsa-revocation","expected":"SIGNATURE_TSA_REVOKED","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-timestamp-spans-tsa-revocation","expected":"SIGNATURE_TSA_REVOCATION_OVERLAP","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-tsa-equal-to-archive-tsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-lta-signature-tsa-revoked-by-delegated-responder","expected":"SIGNATURE_TSA_REVOKED","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-pades-signature-tsa-compromise-covered-by-mldsa","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-pades-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-jades-signature-tsa-compromise-covered-by-mldsa","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
+    {"id":"signature-tsa-jades-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"}
   ]
 }

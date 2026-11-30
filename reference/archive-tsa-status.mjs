@@ -64,7 +64,9 @@ function revocations(admitted, crls, ocsps) {
   });
 }
 
-// stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position}.
+// stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position, signature}.
+// signature marks the signature timestamp at the head of the chain (section 6.2): its
+// failures use the SIGNATURE_TSA_ codes instead of ARCHIVE_TSA_.
 // position (default: the index) is shared by the parallel tokens of one JAdES arcTst;
 // a cover must come from a later position.
 // Returns per-stamp tsaStatus, the failure (code and decision) if any, and the
@@ -95,7 +97,8 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
       : {tsaStatus: 'COMPROMISED', supported: false, fail: 'ARCHIVE_TSA_KEY_COMPROMISE'};
   }
   // A definite failure rejects; otherwise the first indeterminate one decides.
-  const failed = result.filter(x => x.fail);
+  // An archive timestamp's failure is reported before the signature timestamp's.
+  const failed = result.filter((x, k) => x.fail && !stamps[k].signature).concat(result.filter((x, k) => x.fail && stamps[k].signature));
   const failure = failed.find(x => !x.indeterminate) ?? failed[0] ?? null;
   // The newest position whose stamps are all supported.
   let newest = -1;
@@ -103,7 +106,24 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
     const at = stamps.map((_, k) => k).filter(k => pos(k) === p);
     if (at.length && at.every(k => result[k].supported)) newest = p;
   }
+  if (failure && stamps[result.indexOf(failure)].signature) failure.fail = failure.fail.replace(/^ARCHIVE_TSA_/, 'SIGNATURE_TSA_');
   return {statuses: result.map(({tsaStatus, coveredBy}) => ({tsaStatus, ...(coveredBy === undefined ? {} : {coveredBy})})),
     failure: failure && {code: failure.fail, decision: failure.indeterminate ? 'INDETERMINATE' : 'REJECTED'},
     newestSupported: newest};
+}
+
+// Section 6.2 with 6.3, 6.5 and 6.6: the signature timestamp heads the chain at position 0
+// and the archive timestamps follow; its TSA joins the admitted list once. Statuses, coveredBy
+// and newestSupported are reported for the archive timestamps alone, with the signature
+// timestamp's own status apart.
+export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = []}) {
+  const authorities = [...admitted];
+  let tsa = authorities.findIndex(a => a.tsaDer.equals(signature.tsaDer));
+  if (tsa < 0) tsa = authorities.push(signature) - 1;
+  const result = archiveTsaStatus({admitted: authorities, crls, ocsps,
+    stamps: [{tsa, signature: true, lowerMicros: signature.lowerMicros, upperMicros: signature.upperMicros, position: 0},
+      ...stamps.map((s, k) => ({...s, position: (s.position ?? k) + 1}))]});
+  const shifted = ({tsaStatus, coveredBy}) => ({tsaStatus, ...(coveredBy === undefined ? {} : {coveredBy: coveredBy - 1})});
+  return {signatureStatus: shifted(result.statuses[0]), statuses: result.statuses.slice(1).map(shifted),
+    failure: result.failure, newestSupported: result.newestSupported - 1};
 }
