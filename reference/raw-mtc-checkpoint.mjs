@@ -2,6 +2,7 @@ import {verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {verifyMtcLogConsistencyProof} from './raw-mtc-log-consistency.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
+import {MTC_SIGNATURE_LENGTHS} from './raw-mtc-issuance.mjs';
 
 const label = Buffer.from('subtree/v1\n\0', 'ascii');
 const fail = code => { throw new DerError(code); };
@@ -72,9 +73,8 @@ export function verifyMtcReferenceCheckpoint({reference, signatures, admitted,
     if (seen.has(idHex)) fail('MTC_CHECKPOINT_FORMAT');
     const message = snapshotMtcBuffer(item.message, 'MTC_CHECKPOINT_FORMAT');
     const signature = snapshotMtcBuffer(item.signature, 'MTC_CHECKPOINT_FORMAT');
-    // The admitted key fixes the algorithm: an Ed25519 signature is 64 bytes,
-    // an ML-DSA-44 signature 2420 bytes (pure, empty context; tlog-cosignature).
-    if (signature.length !== (cosigner.algorithm === 'ml-dsa-44' ? 2420 : 64))
+    // The admitted key fixes the algorithm and the signature length.
+    if (signature.length !== MTC_SIGNATURE_LENGTHS[cosigner.algorithm])
       fail('MTC_CHECKPOINT_FORMAT');
     const rawProof = item.consistencyProof;
     const consistencyProof = rawProof === undefined ? undefined :

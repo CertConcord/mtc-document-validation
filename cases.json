@@ -1051,6 +1051,20 @@
     {"id":"mtc-relative-ed25519-checkpoint-mldsa44-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-relative-mldsa"},
     {"id":"mtc-relative-mldsa44-checkpoint-with-context","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-relative-mldsa"},
     {"id":"mtc-relative-mldsa44-checkpoint-over-text-format","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-relative-mldsa"},
-    {"id":"mtc-relative-mldsa44-ca-checkpoint-replayed-as-mirror","expected":"MTC_CHECKPOINT_ORIGIN","component":"raw-mtc-relative-mldsa"}
+    {"id":"mtc-relative-mldsa44-ca-checkpoint-replayed-as-mirror","expected":"MTC_CHECKPOINT_ORIGIN","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-mldsa87-ca-and-mirror","expected":"ISSUANCE_PROVEN","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-signature-one-byte-short","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-signature-one-byte-long","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-signature-by-other-key","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-shared-key-signature-replayed-under-other-id","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-signature-with-context","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa44-signature-for-mldsa87-key","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-signature-for-mldsa44-key","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-key-with-parameters","expected":"MTC_POLICY","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-mldsa87-key-trailing-byte","expected":"MTC_POLICY","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-relative-mldsa87-ca-and-mirror","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-relative-mldsa87-checkpoint-one-byte-short","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-relative-mldsa87-checkpoint-mldsa44-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-mldsa87"},
+    {"id":"mtc-relative-mldsa87-checkpoint-by-other-key","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-mldsa87"}
   ]
 }

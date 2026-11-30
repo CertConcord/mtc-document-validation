@@ -9,6 +9,9 @@ const MTC_REVISIONS = new Set(['07', '08']);
 const MTC_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
 const CA_NAME_OID = Buffer.from('06082b06010505071903', 'hex');
 const LABEL = Buffer.from('subtree/v1\n\0', 'ascii');
+// Admitted cosigner algorithms and their exact signature lengths: Ed25519
+// (RFC 8032), ML-DSA-44 and ML-DSA-87 (FIPS 204, pure, empty context).
+export const MTC_SIGNATURE_LENGTHS = Object.freeze({'ed25519': 64, 'ml-dsa-44': 2420, 'ml-dsa-87': 4627});
 const fail = code => { throw new DerError(code); };
 const hash = (...parts) => createHash('sha256').update(Buffer.concat(parts)).digest();
 const hex = value => typeof value === 'string' && /^(?:[a-f0-9]{2})+$/.test(value);
@@ -87,9 +90,8 @@ export function admittedPolicy(policy, representation = 'standalone') {
     let key;
     try { key = createPublicKey({key: spki, format: 'der', type: 'spki'}); }
     catch { fail('MTC_POLICY'); }
-    // Ed25519 or ML-DSA-44 (FIPS 204, pure, empty context; c2sp tlog-cosignature
-    // v1.1.0). The SPKI must be the canonical encoding without parameters.
-    if (!['ed25519', 'ml-dsa-44'].includes(key.asymmetricKeyType) ||
+    // The SPKI must be the canonical encoding without parameters.
+    if (!Object.hasOwn(MTC_SIGNATURE_LENGTHS, key.asymmetricKeyType) ||
         !key.export({format: 'der', type: 'spki'}).equals(spki)) fail('MTC_POLICY');
     cosigners.set(entry.idHex, {role: entry.role, key, name, algorithm: key.asymmetricKeyType});
   }
@@ -282,9 +284,8 @@ export function assessRawMtcIssuance({certificateDer, policy}) {
       const idHex = signature.id.toString('hex');
       const cosigner = admitted.cosigners.get(idHex);
       if (!cosigner) continue;
-      // The admitted key fixes the signature length: 2420 bytes for ML-DSA-44
-      // (FIPS 204), 64 bytes for Ed25519 (RFC 8032).
-      if (signature.value.length !== (cosigner.algorithm === 'ml-dsa-44' ? 2420 : 64)) fail('MTC_SIGNATURE');
+      // The admitted key fixes the signature length.
+      if (signature.value.length !== MTC_SIGNATURE_LENGTHS[cosigner.algorithm]) fail('MTC_SIGNATURE');
       const message = cosignedSubtree(cosigner.name,
         logId.origin, parsed.start, parsed.end, root);
       // No context argument: pure ML-DSA verifies with the empty context.
