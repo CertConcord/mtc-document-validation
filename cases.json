@@ -974,7 +974,7 @@
     {"id":"jades-arctst-second-before-first","expected":"JADES_LTA_TIME_ORDER","component":"raw-jades"},
     {"id":"jades-arctst-before-rvals","expected":"JADES_ETSIU_ORDER","component":"raw-jades"},
     {"id":"jades-arctst-then-xvals","expected":"JADES_ETSIU_ORDER","component":"raw-jades"},
-    {"id":"jades-arctst-then-tstvd","expected":"JADES_ETSIU_ORDER","component":"raw-jades"},
+    {"id":"jades-arctst-then-tstvd","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-jades"},
     {"id":"jades-arctst-clear-json","expected":"JADES_ETSIU","component":"raw-jades"},
     {"id":"jades-arctst-other-tsa","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-jades"},
     {"id":"jades-arctst-at-b-t","expected":"JADES_TIMESTAMP_VALIDATION_DATA_MISSING","component":"raw-jades"},
@@ -1228,6 +1228,19 @@
     {"id":"growth-pades-trailing-data-after-last","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
     {"id":"growth-pades-other-subject-certificate-appended","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
     {"id":"growth-pades-dss-certificate-replaced","expected":"PADES_DSS","component":"raw-validation-data-growth"},
-    {"id":"growth-pades-dss-certificate-appended-twice","expected":"PADES_DSS","component":"raw-validation-data-growth"}
+    {"id":"growth-pades-dss-certificate-appended-twice","expected":"PADES_DSS","component":"raw-validation-data-growth"},
+    {"id":"growth-jades-validation-data-between-arctst","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-trailing-anyvaldata","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-tstvd-not-after-arctst","expected":"JADES_ETSIU_ORDER","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-two-tstvd-after-arctst","expected":"JADES_ETSIU_ORDER","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-revoked-signer","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-ca-good-record","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-axvals-after-arctst","expected":"JADES_ETSIU","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-arvals-after-arctst","expected":"JADES_ETSIU","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-clear-json","expected":"JADES_ETSIU","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-duplicate-member","expected":"JADES_DUPLICATE_MEMBER","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-arctst-omits-added-element","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-certificates-not-a-list","expected":"JADES_VALIDATION_DATA","component":"raw-jades-validation-data-growth"},
+    {"id":"growth-jades-anyvaldata-malformed","expected":"JADES_VALIDATION_DATA","component":"raw-jades-validation-data-growth"}
   ]
 }

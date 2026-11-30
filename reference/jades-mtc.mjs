@@ -8,7 +8,7 @@ import {assessLongTermValues} from './cades-mtc.mjs';
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest();
 const PROTECTED = new Set(['alg', 'cty', 'x5t#S256', 'x5c', 'iat']);
-const ETSIU = new Set(['sigTst', 'tstVD', 'xVals', 'rVals', 'arcTst']);
+const ETSIU = new Set(['sigTst', 'tstVD', 'xVals', 'rVals', 'arcTst', 'anyValData']);
 
 // JSON.parse keeps the last of duplicate member names (RFC 7515 section 4 allows
 // that); this subset rejects them instead, so first-wins parsers read the same.
@@ -77,18 +77,29 @@ function container(value, archive = false) {
 // The etsiU array (clause 5.3.1): base64url-encoded JSON objects, each with
 // exactly one component. Before the first arcTst: sigTst, tstVD immediately
 // after it (clause 5.3.6.1), xVals and rVals, each at most once and in that
-// order. From the first arcTst on: only further arcTst elements.
+// order. From the first arcTst on: further arcTst elements, a tstVD immediately
+// after an arcTst (clause 5.3.6.1) and anyValData elements (clause 5.3.5.6),
+// which hold validation data added for later archive timestamps.
 function unsigned(header) {
-  if (header === undefined) return {found: {}, items: [], archives: []};
+  if (header === undefined) return {found: {}, items: [], archives: [], later: []};
   if (!header || typeof header !== 'object' || !exactKeys(header, ['etsiU']) || !Array.isArray(header.etsiU))
     fail('JADES_UNPROTECTED_HEADER');
-  const found = {}, order = [], archives = [];
+  const found = {}, order = [], archives = [], later = [];
+  let previous = null;
   header.etsiU.forEach((item, index) => {
     const object = json(base64url(item, 'JADES_ETSIU'), 'JADES_ETSIU');
     const keys = Object.keys(object);
     if (keys.length !== 1 || !ETSIU.has(keys[0])) fail('JADES_ETSIU');
-    if (keys[0] === 'arcTst') { archives.push({index, value: object.arcTst}); return; }
-    if (archives.length) fail('JADES_ETSIU_ORDER');
+    const key = keys[0], before = previous;
+    previous = key;
+    if (key === 'arcTst') { archives.push({index, value: object.arcTst}); return; }
+    if (archives.length) {
+      if (key !== 'anyValData' && !(key === 'tstVD' && before === 'arcTst')) fail('JADES_ETSIU_ORDER');
+      later.push({index, value: object[key]});
+      return;
+    }
+    // Before the first arcTst this profile keeps its own containers only.
+    if (key === 'anyValData') fail('JADES_ETSIU');
     if (Object.hasOwn(found, keys[0])) fail('JADES_ETSIU');
     found[keys[0]] = object[keys[0]];
     order.push(keys[0]);
@@ -96,7 +107,21 @@ function unsigned(header) {
   const rank = {sigTst: 0, tstVD: 1, xVals: 2, rVals: 3};
   if (order.some((k, i) => i && rank[order[i - 1]] >= rank[k]) ||
       (found.tstVD && order[order.indexOf('tstVD') - 1] !== 'sigTst')) fail('JADES_ETSIU_ORDER');
-  return {found, items: header.etsiU, archives};
+  return {found, items: header.etsiU, archives, later};
+}
+
+// A tstVD or anyValData added after the first arcTst: a validationVals object
+// with xVals certificates and/or rVals revocation values. Returns its records.
+function addedValues(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length ||
+      !Object.keys(value).every(k => k === 'xVals' || k === 'rVals')) fail('JADES_VALIDATION_DATA');
+  if (value.xVals !== undefined) certificateValues(value.xVals);
+  const r = value.rVals ?? {};
+  if (typeof r !== 'object' || Array.isArray(r) || !Object.keys(r).every(k => k === 'crlVals' || k === 'ocspVals') ||
+      (r.crlVals !== undefined && !Array.isArray(r.crlVals)) || (r.ocspVals !== undefined && !Array.isArray(r.ocspVals)))
+    fail('JADES_VALIDATION_DATA');
+  const list = (name, kind) => (r[name] ?? []).map(text => ({kind, bytes: base64(text, 'JADES_VALIDATION_DATA')}));
+  return [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')];
 }
 
 // A list of {x509Cert} objects with base64 DER values.
@@ -158,7 +183,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     // Pure signature over the JWS Signing Input; the empty context for ML-DSA (RFC 9964).
     if (!verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
 
-    const {found: etsiU, items, archives} = unsigned(jws.header);
+    const {found: etsiU, items, archives, later} = unsigned(jws.header);
     let stamp = null, longTerm = null, archiveTimestamps = [];
     if (archives.length && archive === undefined) fail('JADES_ETSIU_UNADMITTED');
     if (timestamp === undefined) {
@@ -190,8 +215,10 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
         const list = (name, kind) => (r[name] ?? []).map(text => ({kind, bytes: base64(text, 'JADES_VALIDATION_DATA')}));
         if ((r.crlVals !== undefined && !Array.isArray(r.crlVals)) || (r.ocspVals !== undefined && !Array.isArray(r.ocspVals)))
           fail('JADES_VALIDATION_DATA');
+        // Revocation values added after the first arcTst go through these checks
+        // when the MTC CA issued them; other added data is outside section 6.2.
         longTerm = assessLongTermValues({carried, records: [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')],
-          lt, timestamp, certificateDer, stamp});
+          laterRecords: later.flatMap(e => addedValues(e.value)), lt, timestamp, certificateDer, stamp});
       }
     }
     if (archive !== undefined) {
@@ -242,6 +269,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros},
       ...(longTerm ? {longTerm} : {}),
       ...(archiveTimestamps.length ? {archiveTimestamps,
+        // Elements after the last arcTst are allowed and unprotected.
+        unprotectedValidationData: {elements: later.filter(e => e.index > archives[archives.length - 1].index).length},
         existenceAtMicros: archiveTimestamps[archiveTimestamps.length - 1].claimedUpperBoundMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
