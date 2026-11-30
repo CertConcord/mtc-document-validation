@@ -3,6 +3,7 @@ import {DerError} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
 import {parseCrl} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName} from './raw-mtc-issuance.mjs';
+import {assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const time = value => Number.isSafeInteger(value) && value >= 0;
@@ -116,11 +117,27 @@ function captureMtcPolicy(value) {
 // The direct MTC status path checks the original certificate's MTCProof before
 // consulting OCSP/CRL. Trust in the CA representation and receipt is supplied
 // independently; no certificate path or complete history is inferred here.
+// A landmark-relative target (relative: the section 3.5 inputs) has its issuance proven under
+// section 3.5; the CA name, representation key and serial space then come from that
+// relative policy, and the status record is still signed by the CA's X.509 representation.
 export function assessRawMtcStatus(input) {
   if (!input || typeof input !== 'object') fail('RAW_STATUS_INPUT');
-  const mtcPolicy = captureMtcPolicy(input.mtcPolicy);
+  if ((input.mtcPolicy === undefined) === (input.relative === undefined)) fail('RAW_STATUS_INPUT');
   const copy = (value, code = 'RAW_STATUS_INPUT') =>
     value === undefined ? undefined : snapshotMtcBuffer(value, code);
+  const rel = input.relative;
+  if (rel !== undefined && (!rel || typeof rel !== 'object' || !Array.isArray(rel.checkpointSignatures)))
+    fail('RAW_STATUS_INPUT');
+  const mtcPolicy = captureMtcPolicy(rel === undefined ? input.mtcPolicy : rel.policy);
+  const relative = rel && {policy: {...mtcPolicy,
+      landmarkPublicationSha256: rel.policy.landmarkPublicationSha256,
+      landmarkAdmittedAt: rel.policy.landmarkAdmittedAt,
+      minimumTrustedTreeSize: rel.policy.minimumTrustedTreeSize,
+      landmarkLogOrigin: rel.policy.landmarkLogOrigin},
+    landmarkPublication: copy(rel.landmarkPublication), referenceCheckpoint: rel.referenceCheckpoint,
+    checkpointSignatures: rel.checkpointSignatures.map(x => x && {idHex: x.idHex,
+      message: copy(x.message), signature: copy(x.signature)}),
+    subtreeConsistencyProof: copy(rel.subtreeConsistencyProof)};
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
@@ -138,12 +155,15 @@ export function assessRawMtcStatus(input) {
   };
   let mtcRevision;
   const result = assessStatus(captured, (target, issuer, policy, stateAt, kind) => {
-    const issuance = assessRawMtcIssuance({certificateDer: target.encoded,
-      policy: mtcPolicy});
-    if (issuance.decision !== 'ISSUANCE_PROVEN')
+    const issuance = relative
+      ? assessRawMtcRelativeIssuance({certificateDer: target.encoded, ...relative})
+      : assessRawMtcIssuance({certificateDer: target.encoded, policy: mtcPolicy});
+    if (issuance.decision !== (relative ? 'RELATIVE_ISSUANCE_BOUND' : 'ISSUANCE_PROVEN'))
       throw new DerError(issuance.reason);
     mtcRevision = issuance.mtcRevision;
-    const admitted = admittedPolicy(mtcPolicy);
+    const admitted = admittedPolicy(mtcPolicy, relative ? 'relative' : 'standalone');
+    // The policy admits exactly one ca-role key, the cosigner named by caIdHex (a policy with
+    // another ca-role cosigner is MTC_POLICY), for a relative policy as for a standalone one.
     const caKey = admitted.cosigners.get(mtcPolicy.caIdHex).key;
     const usage = admittedMtcIssuer(target, issuer, policy.issuerSha256,
       stateAt, {caName: mtcCaName(admitted.caId),

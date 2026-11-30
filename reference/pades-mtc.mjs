@@ -375,9 +375,11 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   // The archive admission is one TSA or an array of one to four distinct TSAs.
   const admitted = archive === undefined ? null : archiveAuthorities(archive);
   if (archive !== undefined && (lt === undefined || !admitted)) fail('PADES_INPUT');
-  // One issuance input; a landmark-relative signing certificate is admitted at B-B and B-T.
-  if ((mtcPolicy === undefined) === (relative === undefined) || (relative !== undefined && lt !== undefined))
-    fail('PADES_INPUT');
+  // One issuance input; a landmark-relative signing certificate's status uses the same
+  // section 3.5 inputs, so lt.mtcPolicy is then not given.
+  if ((mtcPolicy === undefined) === (relative === undefined) ||
+      (relative !== undefined && lt !== undefined && lt.mtcPolicy !== undefined)) fail('PADES_INPUT');
+  if (relative !== undefined && lt !== undefined) lt = {...lt, relative};
   const pdfSha256 = digest(pdfBytes);
   try {
     const revs = revisions(pdfBytes);

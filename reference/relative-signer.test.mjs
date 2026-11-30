@@ -47,7 +47,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
     case 'standalone-policy': delete input.relative; input.mtcPolicy = {...relative.policy, representation: 'standalone'}; break;
     case 'publication-digest': relative.policy.landmarkPublicationSha256 = '0'.repeat(64); break;
     case 'mirror-missing': relative.checkpointSignatures = relative.checkpointSignatures.slice(0, 1); break;
-    case 'with-lt': input.lt = {issuerDer: tsaIssuer, evaluatedAt: 1, statusPolicy: {sourceId: 'x'}}; break;
+    case 'lt-with-mtc-policy': input.lt = {issuerDer: tsaIssuer, evaluatedAt: 1, statusPolicy: {sourceId: 'x'},
+      mtcPolicy: {...relative.policy, representation: 'standalone'}}; break;
   }
   if (vector.timestamp) input.timestamp = timestamp;
   let code, result;

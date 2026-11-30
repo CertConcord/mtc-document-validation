@@ -392,7 +392,7 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   const assess = ({kind, bytes}) => {
     const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer,
       issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
-      mtcPolicy: lt.mtcPolicy, policy: lt.statusPolicy,
+      ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
       admittedReceipt: {recordSha256: digest('sha256', bytes).toString('hex'),
         observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId}});
     if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
@@ -432,9 +432,12 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
 export function assessCadesMtcSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, relative,
   timestamp, lt, archive, evidence}) {
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
-  // A landmark-relative signing certificate is admitted at B-B and B-T.
-  if (relative !== undefined && (lt !== undefined || archive !== undefined || evidence !== undefined))
-    fail('CADES_INPUT');
+  // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
+  // lt.mtcPolicy is then not given.
+  if (relative !== undefined && lt !== undefined) {
+    if (!lt || lt.mtcPolicy !== undefined) fail('CADES_INPUT');
+    lt = {...lt, relative};
+  }
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('CADES_INPUT');

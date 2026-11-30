@@ -147,8 +147,12 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
   const admitted = archive === undefined ? [] : archiveAuthorities(archive);
   if (archive !== undefined && (lt === undefined || !admitted)) fail('JADES_INPUT');
   const jwsSha256 = digest(Buffer.from(jwsJson, 'utf8')).toString('hex');
-  // One issuance input; a landmark-relative signing certificate is admitted at B-B and B-T.
-  if (relative !== undefined && lt !== undefined) fail('JADES_INPUT');
+  // A landmark-relative signing certificate's status uses the same section 3.5 inputs,
+  // so lt.mtcPolicy is then not given.
+  if (relative !== undefined && lt !== undefined) {
+    if (lt.mtcPolicy !== undefined) fail('JADES_INPUT');
+    lt = {...lt, relative};
+  }
   const signer = assessMtcSignerIssuance({certificateDer, mtcPolicy, relative});
   if (!signer) fail('JADES_INPUT');
   const issuance = signer.result;
