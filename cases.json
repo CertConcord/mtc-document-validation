@@ -1335,6 +1335,27 @@
     {"id":"signature-tsa-pades-signature-tsa-compromise-covered-by-mldsa","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
     {"id":"signature-tsa-pades-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"},
     {"id":"signature-tsa-jades-signature-tsa-compromise-covered-by-mldsa","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-signature-tsa-status"},
-    {"id":"signature-tsa-jades-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"}
+    {"id":"signature-tsa-jades-signature-tsa-compromise-archive-from-same-tsa","expected":"SIGNATURE_TSA_KEY_COMPROMISE","component":"raw-signature-tsa-status"},
+    {"id":"retirement-ocsp-rsa-cessation","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-rsa-key-compromise","expected":"TSA_KEY_COMPROMISE","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-ml-cessation","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-ml-key-compromise","expected":"TSA_KEY_COMPROMISE","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-rsa-delegated-cessation","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-ml-delegated-cessation","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-delegate-beside-other-eku","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-delegate-nocheck-missing","expected":"TSA_OCSP_RESPONDER","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-two-delegates","expected":"TSA_OCSP_RESPONDER","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-signature-broken","expected":"TSA_OCSP_RESPONDER","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-good","expected":"TSA_CRL_NO_TARGET_REVOCATION","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-unknown","expected":"TSA_OCSP_STATUS_UNKNOWN","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-no-reason","expected":"TSA_CRL_REASON_MISSING","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-token-after-revocation","expected":"TSA_TOKEN_NOT_BEFORE_REVOCATION","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-this-update-after-produced","expected":"TSA_OCSP_THIS_UPDATE_AFTER_PRODUCED","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-revocation-after-this-update","expected":"TSA_OCSP_REVOCATION_AFTER_THIS_UPDATE","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-other-certificate","expected":"TSA_OCSP_TARGET_NOT_FOUND","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-receipt-record-mismatch","expected":"TSA_CRL_RECEIPT_RECORD_MISMATCH","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-receipt-before-produced","expected":"TSA_CRL_RECEIPT_BEFORE_RECORD","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-and-crl","expected":"TSA_RETIREMENT_INPUT","component":"raw-retirement-ocsp"},
+    {"id":"retirement-ocsp-crl-scope","expected":"TSA_RETIREMENT_INPUT","component":"raw-retirement-ocsp"}
   ]
 }

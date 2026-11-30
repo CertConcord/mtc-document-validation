@@ -1,5 +1,6 @@
 import {certificate, digest, OID} from './cert-der.mjs';
 import {parseCrl} from './crl-der.mjs';
+import {ocspCertificates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -19,7 +20,11 @@ export function assessRawTsaRetirement(input) {
   const coveredDer = snapshotMtcBuffer(input.coveredDer, 'TSA_RETIREMENT_INPUT');
   const tsaDer = snapshotMtcBuffer(input.tsaDer, 'TSA_RETIREMENT_INPUT');
   const issuerDer = snapshotMtcBuffer(input.issuerDer, 'TSA_RETIREMENT_INPUT');
-  const crlDer = snapshotMtcBuffer(input.crlDer, 'TSA_RETIREMENT_INPUT');
+  // Exactly one source record: a CRL (scope DIRECT_ISSUER_COMPLETE_NO_CDP) or an OCSP
+  // response (scope DIRECT_ISSUER_OCSP) signed by the issuer or its authorized delegate.
+  if ((input.crlDer === undefined) === (input.ocspDer === undefined)) fail('TSA_RETIREMENT_INPUT');
+  const ocspDer = input.ocspDer === undefined ? null : snapshotMtcBuffer(input.ocspDer, 'TSA_RETIREMENT_INPUT');
+  const crlDer = ocspDer ? null : snapshotMtcBuffer(input.crlDer, 'TSA_RETIREMENT_INPUT');
   const suppliedRequest = input.requestDer;
   const requestDer = suppliedRequest === undefined ? undefined
     : snapshotMtcBuffer(suppliedRequest, 'TSA_RETIREMENT_INPUT');
@@ -42,12 +47,14 @@ export function assessRawTsaRetirement(input) {
       timestampPolicy.maxAccuracyMicros < 0 ||
       !sourcePolicy || !hash(sourcePolicy.issuerSha256) ||
       typeof sourcePolicy.sourceId !== 'string' || !sourcePolicy.sourceId ||
-      sourcePolicy.scope !== 'DIRECT_ISSUER_COMPLETE_NO_CDP' ||
+      sourcePolicy.scope !== (ocspDer ? 'DIRECT_ISSUER_OCSP' : 'DIRECT_ISSUER_COMPLETE_NO_CDP') ||
       !time(knownAt) ||
       (admittedReceipt && (!hash(admittedReceipt.recordSha256) ||
         typeof admittedReceipt.sourceId !== 'string' ||
         !admittedReceipt.sourceId || !time(admittedReceipt.observedAt))))
     fail('TSA_RETIREMENT_INPUT');
+  if (ocspDer) return ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer, ocspDer,
+    timestampPolicy, sourcePolicy, admittedReceipt, knownAt});
   const crlSha256 = digest(crlDer);
   const timestamp = assessRawTimestamp({responseDer, requestDer, coveredDer,
     tsaDer, issuerDer, policy: timestampPolicy});
@@ -107,6 +114,107 @@ export function assessRawTsaRetirement(input) {
     return result('INDETERMINATE', 'TSA_TOKEN_INTERVAL_OVERLAPS_REVOCATION', observed);
   if (crl.invalidityDate !== null &&
       BigInt(timestamp.claimedUpperBoundMicros) >= BigInt(crl.invalidityDate) * 1_000_000n)
+    return result('INDETERMINATE', 'TSA_TOKEN_AFTER_SIGNED_INVALIDITY', observed);
+  return result('BOUNDED_PRE_REVOCATION_CLAIM', null, observed);
+}
+
+// Errors that only say this signer did not sign the response, or is not an authorized
+// delegate; any other error is about the response itself.
+const SIGNER_ERRORS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME',
+  'OCSP_SIGNATURE_INVALID', 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED']);
+const signerError = code => SIGNER_ERRORS.has(code) || code.startsWith('RESPONDER_');
+const OCSP_CODES = {OCSP_TARGET_NOT_FOUND: 'TSA_OCSP_TARGET_NOT_FOUND',
+  OCSP_DUPLICATE_TARGET: 'TSA_OCSP_DUPLICATE_TARGET'};
+
+// The response is signed by the issuer itself or by exactly one carried certificate that
+// the issuer authorized as its responder (the archive TSA rule). When no signer can be
+// selected the response is TSA_OCSP_RESPONDER; an error found after a signer verified, such
+// as a CertID for another certificate, is reported as it is.
+function selectOcsp(ocspDer, target, issuer) {
+  const attempt = responderDer => {
+    try {
+      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true})};
+    } catch (error) {
+      if (error instanceof DerError) return {error: error.code};
+      throw error;
+    }
+  };
+  const direct = attempt(undefined);
+  if (direct.response) return direct.response;
+  if (!signerError(direct.error)) throw new DerError(OCSP_CODES[direct.error] ?? direct.error);
+  const delegated = ocspCertificates(ocspDer).map(attempt);
+  const selected = delegated.filter(x => x.response);
+  if (selected.length === 1) return selected[0].response;
+  const verified = delegated.filter(x => x.error && !signerError(x.error));
+  if (!selected.length && verified.length === 1)
+    throw new DerError(OCSP_CODES[verified[0].error] ?? verified[0].error);
+  throw new DerError('TSA_OCSP_RESPONDER');
+}
+
+// Section 4.3 with an OCSP response. The SingleResponse thisUpdate is the time the status is
+// known correct and takes the place of the CRL thisUpdate; it may not follow producedAt. The
+// response exists only from producedAt, so the receipt and knownAt steps use producedAt.
+function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer, ocspDer,
+  timestampPolicy, sourcePolicy, admittedReceipt, knownAt}) {
+  const ocspSha256 = digest(ocspDer);
+  const timestamp = assessRawTimestamp({responseDer, requestDer, coveredDer,
+    tsaDer, issuerDer, policy: timestampPolicy});
+  const base = {timestampSha256: timestamp.recordSha256, ocspSha256, knownAt};
+  if (timestamp.decision !== 'SIGNED_CLAIM')
+    return result(timestamp.decision, timestamp.reasons[0], base);
+  const token = {tsaSha256: timestamp.tsaSha256,
+    genTimeMicros: timestamp.genTimeMicros,
+    claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros};
+  if (sourcePolicy.issuerSha256 !== timestamp.issuerSha256)
+    return result('INDETERMINATE', 'TSA_CRL_ISSUER_NOT_ADMITTED', {...base, ...token});
+  let response;
+  try {
+    const target = certificate(tsaDer);
+    const issuer = certificate(issuerDer);
+    if (!target.issuer.equals(issuer.subject) || !target.x509.verify(issuer.x509.publicKey))
+      throw new DerError('TSA_CRL_ISSUER_MISMATCH');
+    response = selectOcsp(ocspDer, target, issuer);
+  } catch (error) {
+    if (!(error instanceof DerError)) throw error;
+    const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED';
+    return result(decision, error.code, {...base, ...token});
+  }
+  const observed = {...base, ...token, sourceId: sourcePolicy.sourceId,
+    ocspProducedAt: response.producedAt, ocspThisUpdate: response.thisUpdate,
+    ocspNextUpdate: response.nextUpdate, ocspStatus: response.status,
+    revocationTime: response.revocationTime, reasonCode: response.reason,
+    invalidityDate: response.invalidityDate, targetSerial: response.targetSerial};
+  if (response.thisUpdate > response.producedAt)
+    return result('REJECTED', 'TSA_OCSP_THIS_UPDATE_AFTER_PRODUCED', observed);
+  if (response.status === 'REVOKED' && response.revocationTime > response.thisUpdate)
+    return result('REJECTED', 'TSA_OCSP_REVOCATION_AFTER_THIS_UPDATE', observed);
+  if (!admittedReceipt)
+    return result('INDETERMINATE', 'TSA_CRL_RECEIPT_MISSING', observed);
+  if (admittedReceipt.recordSha256 !== ocspSha256)
+    return result('REJECTED', 'TSA_CRL_RECEIPT_RECORD_MISMATCH', observed);
+  if (admittedReceipt.sourceId !== sourcePolicy.sourceId)
+    return result('INDETERMINATE', 'TSA_CRL_SOURCE_NOT_ADMITTED', observed);
+  if (admittedReceipt.observedAt < response.producedAt)
+    return result('REJECTED', 'TSA_CRL_RECEIPT_BEFORE_RECORD', observed);
+  if (admittedReceipt.observedAt > knownAt || response.producedAt > knownAt)
+    return result('INDETERMINATE', 'TSA_CRL_NOT_YET_KNOWN', observed);
+  if (response.status === 'GOOD')
+    return result('INDETERMINATE', 'TSA_CRL_NO_TARGET_REVOCATION', observed);
+  if (response.status === 'UNKNOWN')
+    return result('INDETERMINATE', 'TSA_OCSP_STATUS_UNKNOWN', observed);
+  if (response.reason === null)
+    return result('REJECTED', 'TSA_CRL_REASON_MISSING', observed);
+  if (response.reason === 1)
+    return result('REJECTED', 'TSA_KEY_COMPROMISE', observed);
+  if (![0, 3, 4, 5].includes(response.reason))
+    return result('UNSUPPORTED', 'TSA_CRL_REASON_UNSUPPORTED', observed);
+  const revocationMicros = BigInt(response.revocationTime) * 1_000_000n;
+  if (BigInt(timestamp.genTimeMicros) >= revocationMicros)
+    return result('REJECTED', 'TSA_TOKEN_NOT_BEFORE_REVOCATION', observed);
+  if (BigInt(timestamp.claimedUpperBoundMicros) >= revocationMicros)
+    return result('INDETERMINATE', 'TSA_TOKEN_INTERVAL_OVERLAPS_REVOCATION', observed);
+  if (response.invalidityDate !== null &&
+      BigInt(timestamp.claimedUpperBoundMicros) >= BigInt(response.invalidityDate) * 1_000_000n)
     return result('INDETERMINATE', 'TSA_TOKEN_AFTER_SIGNED_INVALIDITY', observed);
   return result('BOUNDED_PRE_REVOCATION_CLAIM', null, observed);
 }
