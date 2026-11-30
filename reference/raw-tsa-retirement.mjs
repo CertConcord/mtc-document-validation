@@ -1,5 +1,5 @@
 import {certificate, digest, OID} from './cert-der.mjs';
-import {parseCrl} from './crl-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
 import {ocspCertificates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
@@ -38,7 +38,14 @@ export function assessRawTsaRetirement(input) {
     ...(tp.legacyEssCertId === undefined ? {} : {legacyEssCertId: tp.legacyEssCertId}),
     ...(tp.declaredAccuracyMicros === undefined ? {} : {declaredAccuracyMicros: tp.declaredAccuracyMicros})};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
-    sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint};
+    sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint,
+    deltaDistributionPoint: sp.deltaDistributionPoint};
+  // deltaCrlDer (draft-66): a delta CRL for crlDer from the TSA certificate's freshestCRL URI that
+  // sourcePolicy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
+  const deltaCrlDer = input.deltaCrlDer === undefined ? undefined
+    : snapshotMtcBuffer(input.deltaCrlDer, 'TSA_RETIREMENT_INPUT');
+  const deltaReceipt = input.admittedDeltaReceipt == null ? null : {recordSha256: input.admittedDeltaReceipt.recordSha256,
+    sourceId: input.admittedDeltaReceipt.sourceId, observedAt: input.admittedDeltaReceipt.observedAt};
   const admittedReceipt = receipt == null ? null : {
     recordSha256: receipt.recordSha256, sourceId: receipt.sourceId,
     observedAt: receipt.observedAt};
@@ -55,6 +62,10 @@ export function assessRawTsaRetirement(input) {
       (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_CDP') !==
         (typeof sourcePolicy.crlDistributionPoint === 'string') ||
       !time(knownAt) ||
+      (deltaCrlDer !== undefined && (ocspDer || (sourcePolicy.deltaDistributionPoint !== undefined &&
+        typeof sourcePolicy.deltaDistributionPoint !== 'string'))) ||
+      (deltaReceipt && (!hash(deltaReceipt.recordSha256) || typeof deltaReceipt.sourceId !== 'string' ||
+        !deltaReceipt.sourceId || !time(deltaReceipt.observedAt))) ||
       (admittedReceipt && (!hash(admittedReceipt.recordSha256) ||
         typeof admittedReceipt.sourceId !== 'string' ||
         !admittedReceipt.sourceId || !time(admittedReceipt.observedAt))))
@@ -72,7 +83,7 @@ export function assessRawTsaRetirement(input) {
     claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros, accuracySource: timestamp.accuracySource};
   if (sourcePolicy.issuerSha256 !== timestamp.issuerSha256)
     return result('INDETERMINATE', 'TSA_CRL_ISSUER_NOT_ADMITTED', {...base, ...token});
-  let crl;
+  let crl, freshest = null, baseThisUpdate = null;
   try {
     const target = certificate(tsaDer);
     const issuer = certificate(issuerDer);
@@ -88,6 +99,12 @@ export function assessRawTsaRetirement(input) {
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     crl = parseCrl({recordDer: crlDer, target, issuer,
       allowNoDistributionPoint: true, mlDsaIssuer: true});
+    if (deltaCrlDer !== undefined) {
+      freshest = freshestUris(target);
+      baseThisUpdate = crl.thisUpdate;
+      crl = combineBaseAndDelta(crl, parseCrl({recordDer: deltaCrlDer, target, issuer,
+        allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true}));
+    }
   } catch (caught) {
     if (!(caught instanceof DerError)) throw caught;
     // A distribution point in any other form than one http(s) URI is out of scope.
@@ -101,10 +118,14 @@ export function assessRawTsaRetirement(input) {
     crlThisUpdate: crl.thisUpdate, crlNextUpdate: crl.nextUpdate,
     revocationTime: crl.revocationTime, reasonCode: crl.reason,
     invalidityDate: crl.invalidityDate, targetSerial: crl.targetSerial,
+    ...(deltaCrlDer === undefined ? {} : {deltaSha256: crl.deltaSha256, crlNumber: crl.crlNumber, deltaCrlNumber: crl.deltaCrlNumber,
+      baseCrlNumber: crl.baseCrlNumber, deltaDistributionPoint: sourcePolicy.deltaDistributionPoint}),
     ...(crl.distributionPoint === null ? {} : {distributionPoint: crl.distributionPoints.includes(sourcePolicy.crlDistributionPoint)
       ? sourcePolicy.crlDistributionPoint : crl.distributionPoint})};
   if (crl.distributionPoint !== null && (!crl.distributionPoints.includes(sourcePolicy.crlDistributionPoint) ||
       (crl.partitionDistributionPoints && !crl.partitionDistributionPoints.includes(sourcePolicy.crlDistributionPoint))))
+    return result('INDETERMINATE', 'TSA_CRL_DISTRIBUTION_POINT_MISMATCH', observed);
+  if (freshest && !freshest.includes(sourcePolicy.deltaDistributionPoint))
     return result('INDETERMINATE', 'TSA_CRL_DISTRIBUTION_POINT_MISMATCH', observed);
   if (crl.hasFutureRevocation)
     return result('REJECTED', 'TSA_CRL_REVOCATION_AFTER_ISSUE', observed);
@@ -114,10 +135,17 @@ export function assessRawTsaRetirement(input) {
     return result('REJECTED', 'TSA_CRL_RECEIPT_RECORD_MISMATCH', observed);
   if (admittedReceipt.sourceId !== sourcePolicy.sourceId)
     return result('INDETERMINATE', 'TSA_CRL_SOURCE_NOT_ADMITTED', observed);
-  if (admittedReceipt.observedAt < crl.thisUpdate)
+  if (admittedReceipt.observedAt < (baseThisUpdate ?? crl.thisUpdate))
     return result('REJECTED', 'TSA_CRL_RECEIPT_BEFORE_RECORD', observed);
   if (admittedReceipt.observedAt > knownAt || crl.thisUpdate > knownAt)
     return result('INDETERMINATE', 'TSA_CRL_NOT_YET_KNOWN', observed);
+  if (deltaCrlDer !== undefined) {
+    if (!deltaReceipt) return result('INDETERMINATE', 'TSA_CRL_RECEIPT_MISSING', observed);
+    if (deltaReceipt.recordSha256 !== crl.deltaSha256) return result('REJECTED', 'TSA_CRL_RECEIPT_RECORD_MISMATCH', observed);
+    if (deltaReceipt.sourceId !== sourcePolicy.sourceId) return result('INDETERMINATE', 'TSA_CRL_SOURCE_NOT_ADMITTED', observed);
+    if (deltaReceipt.observedAt < crl.thisUpdate) return result('REJECTED', 'TSA_CRL_RECEIPT_BEFORE_RECORD', observed);
+    if (deltaReceipt.observedAt > knownAt) return result('INDETERMINATE', 'TSA_CRL_NOT_YET_KNOWN', observed);
+  }
   if (crl.status !== 'REVOKED')
     return result('INDETERMINATE', 'TSA_CRL_NO_TARGET_REVOCATION', observed);
   if (crl.reason === null)

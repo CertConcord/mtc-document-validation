@@ -11,6 +11,7 @@ const OID = {
   ocspSigning: '1.3.6.1.5.5.7.3.9',
   ocspNoCheck: '1.3.6.1.5.5.7.48.1.5',
   crlDistributionPoints: '2.5.29.31',
+  freshestCrl: '2.5.29.46',
   mtcCaSha256: '1.3.6.1.5.5.7.1.38'
 };
 

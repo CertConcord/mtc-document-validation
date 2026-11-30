@@ -1,7 +1,7 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest} from './cert-der.mjs';
 import {DerError} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
-import {parseCrl} from './crl-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName} from './raw-mtc-issuance.mjs';
 import {assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -19,11 +19,15 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // negativeEvidence (section 6.2 conflict records only): the parsers read the record as a
 // revocation statement, without the rules that protect only a positive conclusion
 // (distribution-point scope, partitions, duplicates, nextUpdate, an unmatched nonce).
+// deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
+// policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
+      (deltaDer !== undefined && (!Buffer.isBuffer(deltaDer) || kind !== 'CRL' || negativeEvidence ||
+        (policy?.deltaDistributionPoint !== undefined && !name(policy.deltaDistributionPoint)))) ||
       !time(stateAt) || !time(knownAt) || knownAt < stateAt ||
       !policy || !hash(policy.issuerSha256) || !name(policy.sourceId) ||
       (kind === 'CRL' && !name(policy.crlDistributionPoint)) ||
@@ -31,7 +35,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     fail('RAW_STATUS_INPUT');
 
   const recordSha256 = digest(recordDer);
-  let observation;
+  let observation, baseThisUpdate = null;
   try {
     const target = certificate(targetDer);
     const issuer = certificate(issuerDer);
@@ -47,6 +51,15 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
           (observation.partitionDistributionPoints && !observation.partitionDistributionPoints.includes(policy.crlDistributionPoint)))
         throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
       observation = {...observation, distributionPoint: policy.crlDistributionPoint};
+      if (deltaDer !== undefined) {
+        const delta = parseCrl({recordDer: deltaDer, target, issuer, directMtcCa, allowDelta: true});
+        baseThisUpdate = observation.thisUpdate;
+        const combined = combineBaseAndDelta(observation, delta);
+        // The pair is checked first; the delta then needs an admitted freshestCRL URI of the target.
+        if (!freshestUris(target).includes(policy.deltaDistributionPoint)) throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+        observation = {...combined, distributionPoint: policy.crlDistributionPoint,
+          deltaDistributionPoint: policy.deltaDistributionPoint};
+      }
     }
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
@@ -71,13 +84,28 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     return decision('REJECTED', 'RECEIPT_RECORD_MISMATCH', observed);
   if (admittedReceipt.sourceId !== policy.sourceId)
     return decision('INDETERMINATE', 'SOURCE_NOT_ADMITTED', observed);
-  const recordIssuedAt = kind === 'OCSP' ? observation.producedAt : observation.thisUpdate;
+  const recordIssuedAt = kind === 'OCSP' ? observation.producedAt : baseThisUpdate ?? observation.thisUpdate;
   if (admittedReceipt.observedAt < recordIssuedAt)
     return decision('REJECTED', 'RECEIPT_BEFORE_RECORD', observed);
   if (admittedReceipt.observedAt > knownAt)
     return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
   if (kind === 'OCSP' && observation.producedAt > knownAt)
     return decision('INDETERMINATE', 'RESPONSE_AFTER_KNOWLEDGE_CUTOFF', observed);
+  // The delta's own receipt, under the same rules as the base's.
+  if (deltaDer !== undefined) {
+    if (admittedDeltaReceipt === undefined || admittedDeltaReceipt === null)
+      return decision('INDETERMINATE', 'RECEIPT_MISSING', observed);
+    if (!hash(admittedDeltaReceipt.recordSha256) || !time(admittedDeltaReceipt.observedAt) ||
+        !name(admittedDeltaReceipt.sourceId)) fail('RAW_STATUS_RECEIPT');
+    if (admittedDeltaReceipt.recordSha256 !== observation.deltaSha256)
+      return decision('REJECTED', 'RECEIPT_RECORD_MISMATCH', observed);
+    if (admittedDeltaReceipt.sourceId !== policy.sourceId)
+      return decision('INDETERMINATE', 'SOURCE_NOT_ADMITTED', observed);
+    if (admittedDeltaReceipt.observedAt < observation.thisUpdate)
+      return decision('REJECTED', 'RECEIPT_BEFORE_RECORD', observed);
+    if (admittedDeltaReceipt.observedAt > knownAt)
+      return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
+  }
 
   if (observation.status === 'REVOKED') {
     const effective = policy.compromiseMode === 'use-invalidity-date' &&
@@ -173,9 +201,13 @@ export function assessRawMtcStatus(input) {
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
       sourceId: statusPolicy.sourceId,
       crlDistributionPoint: statusPolicy.crlDistributionPoint,
+      deltaDistributionPoint: statusPolicy.deltaDistributionPoint,
       compromiseMode: statusPolicy.compromiseMode},
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
-      observedAt: receipt.observedAt, sourceId: receipt.sourceId}
+      observedAt: receipt.observedAt, sourceId: receipt.sourceId},
+    deltaDer: copy(input.deltaDer),
+    admittedDeltaReceipt: input.admittedDeltaReceipt && {recordSha256: input.admittedDeltaReceipt.recordSha256,
+      observedAt: input.admittedDeltaReceipt.observedAt, sourceId: input.admittedDeltaReceipt.sourceId}
   };
   let mtcRevision;
   const result = assessStatus(captured, (target, issuer, policy, stateAt, kind) => {
