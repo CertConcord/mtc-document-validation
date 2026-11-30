@@ -11,6 +11,23 @@ const itemKeys=['id','role','sha256','retainThrough'];
 const receiptKeys=['version','archiveId','itemId','sha256','observedAt'];
 const requiredRoles=['original-document','detached-signature','mtc-certificate',
   'historical-status','authority-history','preservation-evidence'];
+// A landmark-relative signing certificate carries no issuance proof of its own: the section
+// 3.5 inputs must be retained to prove its issuance again after the issuer retires. The
+// policy names the cosigners whose checkpoint signatures are kept, one item each with the ID
+// checkpoint-signature:<cosigner ID>, and whether a reference checkpoint is kept.
+function relativeProofItems(policy,required){
+  const signers=policy.checkpointSignerIds;
+  if(!Array.isArray(signers)||!signers.length||!signers.every(label)||
+     new Set(signers).size!==signers.length||typeof policy.referenceCheckpoint!=='boolean')
+    fail('RETIREMENT_INPUT');
+  const count=role=>required.filter(x=>x.role===role).length;
+  const signatureIds=required.filter(x=>x.role==='checkpoint-signature').map(x=>x.id);
+  if(count('landmark-publication')!==1||count('subtree-consistency-proof')!==1||
+     count('reference-checkpoint')!==(policy.referenceCheckpoint?1:0)||
+     signatureIds.length!==signers.length||
+     !signers.every(id=>signatureIds.includes(`checkpoint-signature:${id}`)))
+    fail('RETIREMENT_INPUT');
+}
 const nativeArray=Object.getPrototypeOf(Uint8Array.prototype);
 const getBuffer=Object.getOwnPropertyDescriptor(nativeArray,'buffer').get;
 const getByteOffset=Object.getOwnPropertyDescriptor(nativeArray,'byteOffset').get;
@@ -106,6 +123,9 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
   const selectedRequired=policy.required;
   if(!Array.isArray(selectedRequired))fail('RETIREMENT_INPUT');
   const profileId=policy.profileId,issuerId=policy.issuerId;
+  // An absent form is standalone; such a policy does not retain a relative signer's proof.
+  const certificateForm=policy.mtcCertificateForm??'standalone';
+  if(!['standalone','relative'].includes(certificateForm))fail('RETIREMENT_INPUT');
   const retiredAt=policy.retiredAt,documentThrough=policy.documentThrough;
   const archiveId=policy.archiveId;
   const inventorySpki=policy.inventoryPublicKeySpkiBase64;
@@ -132,6 +152,7 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
      required.some(x=>!label(x.id)||!label(x.role))||
      new Set(required.map(x=>x.id)).size!==required.length)
     fail('RETIREMENT_INPUT');
+  if(certificateForm==='relative')relativeProofItems(policy,required);
   const inventoryKey=key(inventorySpki),archiveKey=key(archiveSpki);
   const logKey=key(logSpki),monitorKey=key(monitorSpki);
   const keys=[inventoryKey.der,archiveKey.der,logKey.der,monitorKey.der];
