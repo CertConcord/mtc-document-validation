@@ -678,6 +678,12 @@ assert.equal(signatureTsa.format,'original-signature-tsa-status-corpus-v1');
 assert.equal(signatureTsaCases.format,'original-signature-tsa-status-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-signature-tsa-status')
   .map(x=>[x.id,x.expected]),signatureTsaCases.cases.map(x=>[x.id,x.expected]));
+const retirementOcsp=json('vectors/raw-retirement-ocsp.json');
+const retirementOcspCases=json('vectors/raw-retirement-ocsp-cases.json');
+assert.equal(retirementOcsp.format,'original-retirement-ocsp-corpus-v1');
+assert.equal(retirementOcspCases.format,'original-retirement-ocsp-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-ocsp')
+  .map(x=>[x.id,x.expected]),retirementOcspCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
