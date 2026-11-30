@@ -2,7 +2,7 @@ import {TextDecoder} from 'node:util';
 import {createPublicKey} from 'node:crypto';
 import {applyAuthorityRecord, assessRawAuthorityHistory, parseAuthorityEntry,
   rotationKeyMap} from './raw-authority-history.mjs';
-import {assessMonitoredHead} from './raw-publication-witness.mjs';
+import {assessPublishedHead} from './raw-publication-witness.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -52,23 +52,31 @@ export function headObservation(premises, logged, evaluatedAt, headTimestamp, he
   return at;
 }
 
-// The section 3.3.1 policy; a monitorSuccession is copied as given and checked by assessMonitoredHead.
+// The section 3.3.1 policy; a monitorSuccession or logKeySuccession is copied as given and checked by
+// assessPublishedHead.
 export function capturePublicationPolicy(value) {
   if (!value || typeof value !== 'object') return undefined;
   const policy = {logId: value.logId, monitorId: value.monitorId,
     logPublicKeySpkiBase64: value.logPublicKeySpkiBase64,
     monitorPublicKeySpkiBase64: value.monitorPublicKeySpkiBase64};
-  const list = value.monitorSuccession;
-  if (list === undefined) return policy;
-  if (!Array.isArray(list) || !Number.isSafeInteger(list.length)) fail('HISTORY_INPUT');
-  const monitorSuccession = [];
-  for (let i = 0, n = list.length; i < n; i++) {
-    const row = list[i];
-    if (!row || typeof row !== 'object') fail('HISTORY_INPUT');
-    monitorSuccession.push({monitorId: row.monitorId, monitorPublicKeySpkiBase64: row.monitorPublicKeySpkiBase64,
-      ...(row.until === undefined ? {} : {until: row.until})});
-  }
-  return {...policy, monitorSuccession};
+  const copyList = (list, fields) => {
+    if (!Array.isArray(list) || !Number.isSafeInteger(list.length)) fail('HISTORY_INPUT');
+    const out = [];
+    for (let i = 0, n = list.length; i < n; i++) {
+      const row = list[i];
+      if (!row || typeof row !== 'object') fail('HISTORY_INPUT');
+      const copy = {};
+      for (const f of fields) copy[f] = row[f];
+      if (row.until !== undefined) copy.until = row.until;
+      out.push(copy);
+    }
+    return out;
+  };
+  if (value.monitorSuccession !== undefined)
+    policy.monitorSuccession = copyList(value.monitorSuccession, ['monitorId', 'monitorPublicKeySpkiBase64']);
+  if (value.logKeySuccession !== undefined)
+    policy.logKeySuccession = copyList(value.logKeySuccession, ['logPublicKeySpkiBase64']);
+  return policy;
 }
 
 export function captureHead(value) {
@@ -85,18 +93,22 @@ export function captureHead(value) {
     return {raw: copy(item.raw), signature: copy(item.signature)};
   };
   for (let i = 0; i < count; i++) entries.push(copy(value.entries[i]));
-  return {entries, head: signed(value.head), monitor: signed(value.monitor),
+  const head = signed(value.head);
+  if (value.head.transitionSignature !== undefined) head.transitionSignature = copy(value.head.transitionSignature);
+  return {entries, head, monitor: signed(value.monitor),
     anchor: value.anchor && {treeSize: value.anchor.treeSize, rootSha256: value.anchor.rootSha256},
     proof: copy(value.proof)};
 }
 
-// Every head of sections 3.3.2 to 3.3.4 is checked by assessMonitoredHead, from the monitor position `from`
-// on; the result carries the position of the monitor that observed it.
-export function witnessHead(publicationPolicy, input, evaluatedAt, from = 0) {
-  const result = assessMonitoredHead({policy: publicationPolicy, ...input, knownAt: evaluatedAt, from});
+// Every head of sections 3.3.2 to 3.3.4 is checked by assessPublishedHead from the log key and monitor
+// positions `from` reached by the previous head (null for the resolution head); the result carries the
+// positions this head reaches.
+export function witnessHead(publicationPolicy, input, evaluatedAt, from = null) {
+  const result = assessPublishedHead({policy: publicationPolicy, ...input, knownAt: evaluatedAt, from});
   const issuedAt = JSON.parse(new TextDecoder('utf-8', {fatal: true})
     .decode(input.head.raw)).issuedAt;
-  return {result, issuedAt, entries: input.entries, position: result.monitorPosition};
+  return {result, issuedAt, entries: input.entries,
+    position: {logKey: result.logKeyPosition, monitor: result.monitorPosition}};
 }
 
 // The entries the later heads add, in order, shared by sections 3.3.2 to 3.3.4.
@@ -106,7 +118,8 @@ export function witnessHead(publicationPolicy, input, evaluatedAt, from = 0) {
 // that head's issuedAt less the publication deadline, by which the entry would have been published had it
 // been announced then (null for the first later head, where knowledgeThrough already applies).
 // Under a monitorSuccession, each later head is observed by the monitor of the previous head or a later
-// listed one, never an earlier one (HISTORY_MONITOR_ORDER); a change of monitor changes no time.
+// listed one, never an earlier one (HISTORY_MONITOR_ORDER); under a logKeySuccession, it is signed by the key
+// the previous head reached (HISTORY_LOG_KEY_ORDER). A change of monitor or log key changes no time.
 export function laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt, deadlineSeconds) {
   let previous = {treeSize: logged.result.treeSize, rootSha256: logged.result.rootSha256, issuedAt: logged.issuedAt};
   let notAfter = null;
