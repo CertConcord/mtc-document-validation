@@ -7,6 +7,9 @@ const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
 const MANIFEST_DOMAIN_V2=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0','ascii');
 const MANIFEST_DOMAIN_V3=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v3\0','ascii');
 const RECEIPT_DOMAIN=Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0','ascii');
+const HANDOFF_DOMAIN=Buffer.from('MTC-DV-TRANSFER-HANDOFF-v1\0','ascii');
+const handoffKeys=['version','id','fromId','toId','acceptedAt','responsibleThrough',
+  'requiredSetSha256','previousSha256','itemIds'];
 const manifestKeys=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','items'];
 // draft-70 candidate: a renewal inventory names its sequence and its predecessor's SHA-256.
@@ -107,6 +110,57 @@ function rotationPolicy(policy,keys){
   }
   return {allowed:allowed===true,keys:map,pin,algorithms};
 }
+// draft-73 candidate: the archive that closes a renewal chain. Without archiveSuccession it is the
+// policy's archive. With it, each next archive took custody by a section 5.3 handoff that both
+// archives signed, naming the inventory latest declared at its acceptance and all of its items.
+function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
+  const succession=policy.archiveSuccession;
+  if(succession===undefined){
+    if(transfers!==undefined)fail('RETIREMENT_INPUT');
+    return null;
+  }
+  if(!Array.isArray(succession)||succession.length<2||!Array.isArray(transfers))fail('RETIREMENT_INPUT');
+  // One handoff per change of archive.
+  if(transfers.length!==succession.length-1)fail('RETIREMENT_TRANSFER_SCOPE');
+  const archives=succession.map(x=>{
+    if(!x||!label(x.archiveId))fail('RETIREMENT_INPUT');
+    return {archiveId:x.archiveId,...key(x.archivePublicKeySpkiBase64)};
+  });
+  if(archives[0].archiveId!==policy.archiveId||!archives[0].der.equals(archiveKey.der))fail('RETIREMENT_INPUT');
+  if(new Set(archives.map(x=>x.archiveId)).size!==archives.length)fail('RETIREMENT_INPUT');
+  // Every archive key differs from every other key of the closure.
+  const others=[keys[0],keys[2],keys[3]];
+  for(let i=1;i<archives.length;i++)
+    if([...others,...archives.slice(0,i).map(x=>x.der)].some(k=>k.equals(archives[i].der)))fail('RETIREMENT_KEY');
+  let previous=null,previousAt=-1;
+  for(const [index,envelope] of transfers.entries()){
+    if(!envelope||typeof envelope!=='object')fail('TRANSFER_HANDOFF');
+    const raw=bytes(envelope.raw,'TRANSFER_HANDOFF');
+    const first=bytes(envelope.predecessorSignature,'TRANSFER_HANDOFF');
+    const second=bytes(envelope.successorSignature,'TRANSFER_HANDOFF');
+    const row=record(raw,handoffKeys,'TRANSFER_HANDOFF');
+    const from=archives[index],to=archives[index+1];
+    if(row.fromId!==from.archiveId||row.toId!==to.archiveId)fail('RETIREMENT_TRANSFER_SCOPE');
+    if(row.version!==1||!label(row.id)||
+       !time(row.acceptedAt)||!time(row.responsibleThrough)||row.responsibleThrough<row.acceptedAt||
+       row.previousSha256!==previous||!hex(row.requiredSetSha256)||!Array.isArray(row.itemIds))
+      fail('TRANSFER_HANDOFF');
+    const check=(signature,signer)=>signature.length===MTC_ALGORITHMS[signer.parsed.asymmetricKeyType].signatureLength&&
+      verify(null,Buffer.concat([HANDOFF_DOMAIN,raw]),signer.parsed,signature);
+    if(!check(first,from)||!check(second,to))fail('TRANSFER_HANDOFF_SIGNATURE');
+    if(row.acceptedAt<previousAt||row.acceptedAt>checkAt)fail('RETIREMENT_TRANSFER_SCOPE');
+    // The inventory latest declared at the acceptance, and all of its item IDs.
+    const current=claims.filter(c=>c.record.declaredAt<=row.acceptedAt).at(-1);
+    if(!current||row.requiredSetSha256!==sha(current.raw)||
+       JSON.stringify(row.itemIds)!==JSON.stringify(current.record.items.map(x=>x.id)))
+      fail('RETIREMENT_TRANSFER_SCOPE');
+    previous=sha(raw);
+    previousAt=row.acceptedAt;
+  }
+  const last=archives.at(-1);
+  return {archiveId:last.archiveId,key:last.parsed,count:transfers.length,
+    earlier:archives.slice(0,-1).map(x=>x.parsed)};
+}
 function snapshotPublication(value){
   if(!value)fail('RETIREMENT_INPUT');
   const sourceEntries=value.entries;
@@ -150,27 +204,27 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
 // names its sequence and its predecessor's SHA-256, declares later than it, keeps every earlier
 // item with the same role and digest and no shorter retention, and adds only
 // preservation-evidence items; the last inventory closes the required set as in version 1.
-export function assessRetirementChain({policy,publication,chain,retrieved,checkAt}){
+export function assessRetirementChain({policy,publication,chain,retrieved,checkAt,transfers}){
   if(!Array.isArray(chain)||!chain.length)fail('RETIREMENT_INPUT');
   const manifests=[];
   const count=chain.length;
   for(let i=0;i<count;i++)manifests.push(chain[i]);
-  return close({policy,publication,retrieved,checkAt},manifests,2);
+  return close({policy,publication,retrieved,checkAt,transfers},manifests,2);
 }
 
 // draft-72 candidate: a renewal chain of version 3 inventories whose inventory key may rotate.
 // A link naming nextInventoryKeySpkiSha256 hands over to that key, which signs the next link;
 // the key comes only from policy.inventoryRotationKeys by digest, optionally pinned and
 // restricted, and only when policy.inventoryRotationAllowed is true.
-export function assessRotatingRetirementChain({policy,publication,chain,retrieved,checkAt}){
+export function assessRotatingRetirementChain({policy,publication,chain,retrieved,checkAt,transfers}){
   if(!Array.isArray(chain)||!chain.length)fail('RETIREMENT_INPUT');
   const manifests=[];
   const count=chain.length;
   for(let i=0;i<count;i++)manifests.push(chain[i]);
-  return close({policy,publication,retrieved,checkAt},manifests,3);
+  return close({policy,publication,retrieved,checkAt,transfers},manifests,3);
 }
 
-function close({policy,publication,retrieved,checkAt},manifests,version){
+function close({policy,publication,retrieved,checkAt,transfers},manifests,version){
   const renewal=version>1;
   if(!policy||!Array.isArray(retrieved))
     fail('RETIREMENT_INPUT');
@@ -281,6 +335,9 @@ function close({policy,publication,retrieved,checkAt},manifests,version){
     if(c.items.some(item=>!before.has(item.id)&&item.role!=='preservation-evidence'))
       fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
   }
+  const closing=renewal?archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey):
+    (transfers===undefined&&policy.archiveSuccession===undefined?null:fail('RETIREMENT_INPUT'));
+  const closingId=closing?closing.archiveId:archiveId,closingKey=closing?closing.key:archiveKey.parsed;
   const claim=claims[claims.length-1];
   const m=claim.record;
   const expected=expectedPublicationItems(original);
@@ -336,15 +393,22 @@ function close({policy,publication,retrieved,checkAt},manifests,version){
       reasons.push({id,code:'RETIREMENT_RECEIPT_MISSING'});
       continue;
     }
-    const receipt=signed(found.receipt,RECEIPT_DOMAIN,archiveKey.parsed,
+    // A claim of an archive that has handed over custody is out of scope for the closure.
+    if(closing&&closing.earlier.some(old=>{try{signed(found.receipt,RECEIPT_DOMAIN,old,receiptKeys,'RETIREMENT_RECEIPT');return true;}
+      catch{return false;}})){
+      reasons.push({id,code:'RETIREMENT_RECEIPT_SCOPE'});
+      continue;
+    }
+    const receipt=signed(found.receipt,RECEIPT_DOMAIN,closingKey,
       receiptKeys,'RETIREMENT_RECEIPT');
     const r=receipt.record;
-    if(r.version!==1||r.archiveId!==archiveId||r.itemId!==id||
+    if(r.version!==1||r.archiveId!==closingId||r.itemId!==id||
        r.sha256!==actual||!time(r.observedAt)||r.observedAt!==checkAt)
       reasons.push({id,code:'RETIREMENT_RECEIPT_SCOPE'});
   }
   return {decision:reasons.some(x=>x.code==='RETIREMENT_BYTES_MISMATCH')?
     'REJECTED':reasons.length?'INDETERMINATE':'BOUND_RETIREMENT_RETRIEVAL_CLAIMS',
   publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
-  manifestSha256:sha(claim.raw),...chained,checkAt,itemCount:byId.size,reasons};
+  manifestSha256:sha(claim.raw),...chained,...(closing?{archiveId:closingId,transferCount:closing.count}:{}),
+  checkAt,itemCount:byId.size,reasons};
 }

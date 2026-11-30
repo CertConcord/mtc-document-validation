@@ -1886,6 +1886,24 @@
     {"id":"inventory-rotation-retired-key-signs-next-link","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-inventory-rotation"},
     {"id":"inventory-rotation-last-link-announces-rotation","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
     {"id":"inventory-rotation-v2-link-in-v3-chain","expected":"RETIREMENT_MANIFEST","component":"raw-inventory-rotation"},
-    {"id":"inventory-rotation-rotation-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-inventory-rotation"}
+    {"id":"inventory-rotation-rotation-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-inventory-rotation"},
+    {"id":"archive-transfer-no-succession","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-one-transfer","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-two-transfers","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-receipts-of-earlier-archive","expected":"RETIREMENT_RECEIPT_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-transfer-missing","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-at-same-time-as-previous","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-names-later-inventory","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-skips-an-archive","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-with-inventory-rotation","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-transfers-without-succession","expected":"RETIREMENT_INPUT","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-signed-by-one-archive","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-names-earlier-inventory","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-wrong-inventory-digest","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-missing-item","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-not-later","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-previous-digest-wrong","expected":"TRANSFER_HANDOFF","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-before-any-inventory","expected":"RETIREMENT_TRANSFER_SCOPE","component":"raw-archive-transfer"},
+    {"id":"archive-transfer-archive-key-repeated","expected":"RETIREMENT_KEY","component":"raw-archive-transfer"}
   ]
 }
