@@ -1,8 +1,7 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
-import {sameDirectoryName} from './pinned-constraints.mjs';
-import {DerError, content, one} from './der.mjs';
-import {parseOcsp} from './ocsp-der.mjs';
-import {parseCrl, combineBaseAndDelta, freshestUris, assertCrlSignerAki, crlSignedBy} from './crl-der.mjs';
+import {DerError} from './der.mjs';
+import {parseOcsp, admitOcspSigner, assertOcspSigningUsage} from './ocsp-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -69,20 +68,12 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     let crlSigner = null;
     if (crlSignerDer !== undefined) {
       if (directMtcCa || crlIssuerDer !== undefined || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
-      crlSigner = certificate(crlSignerDer);
-      if (crlSigner.sha256 !== policy.crlSignerSha256) throw new DerError('CRL_SIGNER_NOT_ADMITTED');
-      if (!sameDirectoryName(crlSigner.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
-        throw new DerError('CRL_SIGNER_NAME');
-      if (crlSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('CRL_SIGNER_SAME_KEY');
+      crlSigner = admitCrlSigner(certificate(crlSignerDer), issuer, policy.crlSignerSha256);
     }
     // Each CRL, base and delta, is read under the old key when that key's signature verifies and otherwise under the
     // new one (draft-91); a CRL read under the new key that names its key by authorityKeyIdentifier must name the
     // signer's (subjectKeyIdentifier), so a CRL of one key is never read as the other's.
-    const crlKey = der => {
-      if (!crlSigner || crlSignedBy(der, issuer)) return issuer;
-      assertCrlSignerAki(der, crlSigner);
-      return crlSigner;
-    };
+    const crlKey = der => crlReadKey(der, issuer, crlSigner);
     const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
@@ -90,16 +81,8 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     let ocspSigner = null;
     if (ocspSignerDer !== undefined) {
       if (directMtcCa || negativeEvidence) throw new DerError('OCSP_SIGNER_UNSUPPORTED');
-      ocspSigner = certificate(ocspSignerDer);
-      if (ocspSigner.sha256 !== policy.ocspSignerSha256) throw new DerError('OCSP_SIGNER_NOT_ADMITTED');
-      if (!sameDirectoryName(ocspSigner.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
-        throw new DerError('OCSP_SIGNER_NAME');
-      if (ocspSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('OCSP_SIGNER_SAME_KEY');
-      const usage = ocspSigner.extensions.get('2.5.29.15');
-      // When it signs the response itself it needs digitalSignature; its other roles (issuing a delegate, signing
-      // the delegate's CRL, draft-90) are checked where they are used.
-      if (responderDer === undefined && (!usage || !(Buffer.from(content(one(usage.value, 0x03))).at(1) & 0x80)))
-        throw new DerError('OCSP_SIGNING_KEY_USAGE');
+      ocspSigner = admitOcspSigner(certificate(ocspSignerDer), issuer, policy.ocspSignerSha256);
+      if (responderDer === undefined) assertOcspSigningUsage(ocspSigner);
     }
     // The responder's own status through an admitted complete CA CRL (draft-86).
     if (responderCrlDer !== undefined && digest(responderCrlDer) !== policy.responderCrlSha256)
@@ -121,12 +104,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       if (deltaDer !== undefined) {
         const deltaKey = crlKey(deltaDer);
         // A rollover does not go backwards: an old-key delta would let the retired key extend a new-key base.
-        if (baseKey === crlSigner && deltaKey === issuer) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+        assertRolloverOrder(baseKey, deltaKey, issuer, crlSigner);
         const delta = parseCrl({recordDer: deltaDer, target, issuer: deltaKey, directMtcCa, allowDelta: true});
         // One CRL issuer (RFC 5280 section 5.2.4): each issuer field equals its key's certificate subject, and the two
         // are compared under the RFC 4518 rule.
-        if (!sameDirectoryName(deltaKey.subject, baseKey.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
-          throw new DerError('CRL_DELTA_UNSUPPORTED');
+        assertSameCrlIssuer(baseKey, deltaKey);
         baseThisUpdate = observation.thisUpdate;
         const combined = combineBaseAndDelta(observation, delta, crlSigner ? [issuer.sha256, crlSigner.sha256] : []);
         // The pair is checked first; the delta then needs an admitted freshestCRL URI of the target.

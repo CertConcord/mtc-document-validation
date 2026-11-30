@@ -5,6 +5,7 @@ import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
 import {assertCrlSignerAki, crlExtensionOids, parseCrl} from './crl-der.mjs';
+import {sameDirectoryName} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -170,6 +171,21 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;
   }
+}
+
+// A CA's new-key OCSP signer after a key rollover (draft-89; shared by the ordinary and TSA paths, draft-93): admitted
+// by its certificate hash, naming the target's issuer under the RFC 4518 comparison, and holding another key.
+export function admitOcspSigner(signer, issuer, admittedSha256) {
+  if (signer.sha256 !== admittedSha256) bad('OCSP_SIGNER_NOT_ADMITTED');
+  if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('OCSP_SIGNER_NAME');
+  if (signer.spkiDer.equals(issuer.spkiDer)) bad('OCSP_SIGNER_SAME_KEY');
+  return signer;
+}
+
+// When the new key signs a response itself it needs digitalSignature; its other roles (issuing a delegate, signing the
+// delegate's CRL, draft-90) are checked where they are used.
+export function assertOcspSigningUsage(signer) {
+  if (!keyUsageBit(signer, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
 }
 
 const signedBy = (cert, issuer) => { try { return cert.x509.verify(issuer.x509.publicKey); } catch { return false; } };

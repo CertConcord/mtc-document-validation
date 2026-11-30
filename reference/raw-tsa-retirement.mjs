@@ -1,6 +1,6 @@
 import {certificate, digest, OID} from './cert-der.mjs';
-import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
-import {carriedDelegates, parseOcsp} from './ocsp-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer} from './crl-der.mjs';
+import {carriedDelegates, parseOcsp, ocspSignedBy, admitOcspSigner, assertOcspSigningUsage} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -39,7 +39,15 @@ export function assessRawTsaRetirement(input) {
     ...(tp.declaredAccuracyMicros === undefined ? {} : {declaredAccuracyMicros: tp.declaredAccuracyMicros})};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
     sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint,
-    deltaDistributionPoint: sp.deltaDistributionPoint};
+    deltaDistributionPoint: sp.deltaDistributionPoint, crlSignerSha256: sp.crlSignerSha256, ocspSignerSha256: sp.ocspSignerSha256};
+  // crlSignerDer (draft-93): the certificate of the issuer's new key after a rollover, admitted by
+  // sourcePolicy.crlSignerSha256 under the draft-88 rules.
+  const crlSignerDer = input.crlSignerDer === undefined ? undefined
+    : snapshotMtcBuffer(input.crlSignerDer, 'TSA_RETIREMENT_INPUT');
+  // ocspSignerDer (draft-93): likewise for an OCSP source, admitted by sourcePolicy.ocspSignerSha256 under the
+  // draft-89 and draft-90 rules.
+  const ocspSignerDer = input.ocspSignerDer === undefined ? undefined
+    : snapshotMtcBuffer(input.ocspSignerDer, 'TSA_RETIREMENT_INPUT');
   // deltaCrlDer (draft-66): a delta CRL for crlDer from the TSA certificate's freshestCRL URI that
   // sourcePolicy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
   const deltaCrlDer = input.deltaCrlDer === undefined ? undefined
@@ -64,6 +72,8 @@ export function assessRawTsaRetirement(input) {
       !time(knownAt) ||
       (deltaCrlDer !== undefined && (ocspDer || (sourcePolicy.deltaDistributionPoint !== undefined &&
         typeof sourcePolicy.deltaDistributionPoint !== 'string'))) ||
+      (crlSignerDer !== undefined && (input.crlDer === undefined || !hash(sourcePolicy.crlSignerSha256))) ||
+      (ocspSignerDer !== undefined && (input.ocspDer === undefined || !hash(sourcePolicy.ocspSignerSha256))) ||
       (deltaReceipt && (!hash(deltaReceipt.recordSha256) || typeof deltaReceipt.sourceId !== 'string' ||
         !deltaReceipt.sourceId || !time(deltaReceipt.observedAt))) ||
       (admittedReceipt && (!hash(admittedReceipt.recordSha256) ||
@@ -71,7 +81,7 @@ export function assessRawTsaRetirement(input) {
         !admittedReceipt.sourceId || !time(admittedReceipt.observedAt))))
     fail('TSA_RETIREMENT_INPUT');
   if (ocspDer) return ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer, ocspDer,
-    timestampPolicy, sourcePolicy, admittedReceipt, knownAt});
+    timestampPolicy, sourcePolicy, admittedReceipt, knownAt, ocspSignerDer});
   const crlSha256 = digest(crlDer);
   const timestamp = assessRawTimestamp({responseDer, requestDer, coveredDer,
     tsaDer, issuerDer, policy: timestampPolicy});
@@ -97,13 +107,21 @@ export function assessRawTsaRetirement(input) {
     if (!target.issuer.equals(issuer.subject) ||
         !target.x509.verify(issuer.x509.publicKey))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
-    crl = parseCrl({recordDer: crlDer, target, issuer,
+    const signer = crlSignerDer === undefined ? null
+      : admitCrlSigner(certificate(crlSignerDer), issuer, sourcePolicy.crlSignerSha256);
+    // Each CRL is read under the key that signed it, selected with the TSA path's profile (draft-93).
+    const baseKey = crlReadKey(crlDer, issuer, signer, {mlDsaIssuer: true});
+    crl = parseCrl({recordDer: crlDer, target, issuer: baseKey,
       allowNoDistributionPoint: true, mlDsaIssuer: true});
     if (deltaCrlDer !== undefined) {
       freshest = freshestUris(target);
       baseThisUpdate = crl.thisUpdate;
-      crl = combineBaseAndDelta(crl, parseCrl({recordDer: deltaCrlDer, target, issuer,
-        allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true}));
+      const deltaKey = crlReadKey(deltaCrlDer, issuer, signer, {mlDsaIssuer: true});
+      assertRolloverOrder(baseKey, deltaKey, issuer, signer);
+      const delta = parseCrl({recordDer: deltaCrlDer, target, issuer: deltaKey,
+        allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true});
+      assertSameCrlIssuer(baseKey, deltaKey);
+      crl = combineBaseAndDelta(crl, delta, signer ? [issuer.sha256, signer.sha256] : []);
     }
   } catch (caught) {
     if (!(caught instanceof DerError)) throw caught;
@@ -180,10 +198,14 @@ const OCSP_CODES = {OCSP_TARGET_NOT_FOUND: 'TSA_OCSP_TARGET_NOT_FOUND',
 // the issuer authorized as its responder (the archive TSA rule). When no signer can be
 // selected the response is TSA_OCSP_RESPONDER; an error found after a signer verified, such
 // as a CertID for another certificate, is reported as it is.
-function selectOcsp(ocspDer, target, issuer) {
-  const attempt = responderDer => {
+// After a rollover (draft-93) the issuer's admitted new key is tried after the old key and before any carried
+// delegate, selected with the TSA path's profile; when it signed the response its own result stands. A delegate may
+// have been issued by either key, and neither CA key is a delegate.
+function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = undefined) {
+  const attempt = (responderDer, direct = false) => {
     try {
-      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true})};
+      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true,
+        ...(ocspSigner && (direct || responderDer !== undefined) ? {ocspSigner} : {})})};
     } catch (error) {
       if (error instanceof DerError) return {error: error.code};
       throw error;
@@ -192,7 +214,16 @@ function selectOcsp(ocspDer, target, issuer) {
   const direct = attempt(undefined);
   if (direct.response) return direct.response;
   if (!signerError(direct.error)) throw new DerError(OCSP_CODES[direct.error] ?? direct.error);
-  const {outcomes: delegated, signers: selected} = carriedDelegates(ocspDer, attempt, x => x.response);
+  if (ocspSigner && ocspSignedBy(ocspDer, ocspSignerDer, {mlDsaIssuer: true})) {
+    assertOcspSigningUsage(ocspSigner);
+    const own = attempt(undefined, true);
+    if (own.response) return own.response;
+    throw new DerError(OCSP_CODES[own.error] ?? own.error);
+  }
+  const caKeys = [issuer.spkiDer, ...(ocspSigner ? [ocspSigner.spkiDer] : [])];
+  const caKey = der => { try { return caKeys.some(k => certificate(der).spkiDer.equals(k)); } catch { return false; } };
+  const {outcomes: delegated, signers: selected} = carriedDelegates(ocspDer,
+    der => caKey(der) ? {error: 'RESPONDER_CA_KEY'} : attempt(der), x => x.response);
   if (selected.length === 1) return selected[0].response;
   const verified = delegated.filter(x => x.error && !signerError(x.error));
   if (!selected.length && verified.length === 1)
@@ -208,7 +239,7 @@ function selectOcsp(ocspDer, target, issuer) {
 // known correct and takes the place of the CRL thisUpdate; it may not follow producedAt. The
 // response exists only from producedAt, so the receipt and knownAt steps use producedAt.
 function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer, ocspDer,
-  timestampPolicy, sourcePolicy, admittedReceipt, knownAt}) {
+  timestampPolicy, sourcePolicy, admittedReceipt, knownAt, ocspSignerDer}) {
   const ocspSha256 = digest(ocspDer);
   const timestamp = assessRawTimestamp({responseDer, requestDer, coveredDer,
     tsaDer, issuerDer, policy: timestampPolicy});
@@ -226,7 +257,9 @@ function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer
     const issuer = certificate(issuerDer);
     if (!target.issuer.equals(issuer.subject) || !target.x509.verify(issuer.x509.publicKey))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
-    response = selectOcsp(ocspDer, target, issuer);
+    const ocspSigner = ocspSignerDer === undefined ? null
+      : admitOcspSigner(certificate(ocspSignerDer), issuer, sourcePolicy.ocspSignerSha256);
+    response = selectOcsp(ocspDer, target, issuer, ocspSigner, ocspSignerDer);
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED';
