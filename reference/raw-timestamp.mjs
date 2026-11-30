@@ -253,10 +253,20 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
     let index = 0;
     if (v2 && identifier[index]?.tag === 0x30 && algorithm(identifier[index++]) !== OID.sha256)
       bad('TIMESTAMP_ESS_ALGORITHM_UNSUPPORTED');
-    if (identifier.length !== index + 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
-    const certHash = content(expect(identifier[index], 0x04));
+    if (identifier.length !== index + 1 && identifier.length !== index + 2) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    const certHash = content(expect(identifier[index++], 0x04));
     const expected = createHash(v2 ? 'sha256' : 'sha1').update(tsa.encoded).digest();
     if (!certHash.equals(expected)) bad('TIMESTAMP_ESS_CERT_MISMATCH');
+    // An issuerSerial (RFC 5035) must name the same certificate: one directoryName equal byte for
+    // byte to the TSA certificate's issuer, and its serial number. It is another signer
+    // identifier, so a mismatch rejects even when the hash matches.
+    if (index === identifier.length) return;
+    const issuerSerial = children(expect(identifier[index], 0x30));
+    if (issuerSerial.length !== 2) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    const names = children(expect(issuerSerial[0], 0x30));
+    if (names.length !== 1 || names[0].tag !== 0xa4) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    if (!Buffer.from(content(names[0])).equals(tsa.issuer) || positiveInteger(issuerSerial[1]) !== tsa.serial)
+      bad('TIMESTAMP_ESS_CERT_MISMATCH');
   };
   if (legacy) essCertId(legacy, false);
   if (signingCert) essCertId(signingCert, true);

@@ -46,7 +46,7 @@
    "format": "token",
    "item": "v1-issuer-serial",
    "legacy": true,
-   "expected": "TIMESTAMP_ESS_UNSUPPORTED"
+   "expected": "SIGNED_CLAIM"
   },
   {
    "id": "legacy-ess-v1-two-entries",
