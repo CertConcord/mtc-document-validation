@@ -16,7 +16,11 @@ const OID = {
   reason: '2.5.29.21',
   invalidityDate: '2.5.29.24',
   toBeRevoked: '2.5.29.58',
-  revokedGroups: '2.5.29.59'
+  revokedGroups: '2.5.29.59',
+  crlStreamIdentifier: '2.5.29.40',
+  crlScope: '2.5.29.44',
+  statusReferrals: '2.5.29.45',
+  aaIssuingDistributionPoint: '2.5.29.63'
 };
 
 // toBeRevoked (ITU-T X.509 (10/2019) section 9.5.2.6, draft-102): groups of certificates the CRL issuer announces it
@@ -342,7 +346,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
   let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null,
-    expiredCertsOnCrl = null, toBeRevoked = [], revokedGroups = [];
+    expiredCertsOnCrl = null, toBeRevoked = [], revokedGroups = [], crlStream = null;
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null));
   // Each entry's issuer: the certificateIssuer it or an earlier entry names, else the CRL issuer.
   let entryIssuer = issuer.subject;
@@ -381,8 +385,20 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     }
     if (announced) toBeRevoked = toBeRevokedGroups(announced.value, thisUpdate);
     if (grouped) revokedGroups = revokedGroupsList(grouped.value, thisUpdate);
+    // Extensions X.509 requires critical because a relying party that does not recognize them would misuse the CRL are
+    // handled whatever their criticality (draft-104), on every path. A CRL with statusReferrals (section 9.5.2.2) "shall not
+    // be used as the source" of revocation status, and one with aAissuingDistributionPoint (section 17.2.2.2) is a partition
+    // of attribute certificates: negative evidence leaves either unused. crlScope (Annex L.1) is a scope statement this
+    // subset does not evaluate; dropping it could miss a revocation, so negative evidence refuses it too.
+    if (ext.has(OID.statusReferrals)) bad('CRL_STATUS_REFERRAL_UNSUPPORTED');
+    if (ext.has(OID.aaIssuingDistributionPoint)) bad('CRL_PARTITION_UNSUPPORTED');
+    if (ext.has(OID.crlScope)) bad('CRL_SCOPE_UNSUPPORTED');
+    // cRLStreamIdentifier (section 9.5.2.3): a CRL number is unique only within its stream.
+    const stream = ext.get(OID.crlStreamIdentifier);
+    if (stream) crlStream = content(one(stream.value, 0x02)).toString('hex');
     for (const [id, item] of ext) if (item.critical &&
         !(id === OID.issuingDistributionPoint && partition) && id !== OID.toBeRevoked && id !== OID.revokedGroups &&
+        id !== OID.crlScope && id !== OID.aaIssuingDistributionPoint &&
         !((negativeEvidence || allowDelta) && id === OID.deltaCrlIndicator))
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
@@ -443,7 +459,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const first = [...listed, ...groupHits].sort((a, b) => a.revocationTime - b.revocationTime)[0];
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream,
     status: first ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: (first ?? matches[0])?.revocationTime ?? null,
     reason: (first ?? matches[0])?.reason ?? null,
@@ -561,6 +577,8 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
   const big = hex => BigInt(`0x${hex}`);
   // A base carrying toBeRevoked (draft-102) or revokedGroups (draft-103) is not combined with a delta.
   if (base.toBeRevoked.length || base.revokedGroups.length) bad('CRL_DELTA_UNSUPPORTED');
+  // A base and delta of different CRL streams, or only one of them in a stream, are not combined (draft-104).
+  if (base.crlStream !== delta.crlStream) bad('CRL_DELTA_UNSUPPORTED');
   // A base or delta limited to some reasons is not combined (draft-97).
   if (base.reasonsMask || delta.reasonsMask) bad('CRL_PARTITION_UNSUPPORTED');
   if (base.baseCrlNumber !== null || delta.baseCrlNumber === null || base.crlNumber === null ||

@@ -27,8 +27,10 @@ function revocations(admitted, crls, ocsps) {
         // Every entry the CRL lists for the serial counts (targetEntries).
         return crl.hasFutureRevocation ? [] : crl.targetEntries;
       } catch (error) {
-        // A revocation group the reference cannot evaluate is refused, never dropped with its CRL (draft-103).
-        if (error instanceof DerError && !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED'].includes(error.code))
+        // A revocation group the reference cannot evaluate (draft-103) or a crlScope (draft-104) is refused, never dropped
+        // with its CRL.
+        if (error instanceof DerError &&
+            !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code))
           return [];
         throw error;
       }

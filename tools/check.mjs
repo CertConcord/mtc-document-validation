@@ -1137,6 +1137,12 @@ assert.equal(revokedGroups.format,'original-revoked-groups-der-v1');
 assert.equal(revokedGroupsCases.format,'original-revoked-groups-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-revoked-groups')
   .map(x=>[x.id,x.expected]),[...revokedGroupsCases.cases,...revokedGroupsCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+const crlScopeExtensions=json('vectors/raw-crl-scope-extensions.json');
+const crlScopeExtensionsCases=json('vectors/raw-crl-scope-extensions-cases.json');
+assert.equal(crlScopeExtensions.format,'original-crl-scope-extensions-der-v1');
+assert.equal(crlScopeExtensionsCases.format,'original-crl-scope-extensions-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-crl-scope-extensions')
+  .map(x=>[x.id,x.expected]),crlScopeExtensionsCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
