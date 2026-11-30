@@ -43,7 +43,7 @@
    "id": "tsa-cdp-issuing-distribution-point",
    "tsa": "one",
    "crl": "one-idp",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM"
   },
   {
    "id": "tsa-cdp-two-distribution-points",
