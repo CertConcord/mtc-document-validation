@@ -23,6 +23,7 @@ export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const MTC_ALGORITHMS = Object.freeze({
   'ed25519': Object.freeze({oid: '1.3.101.112', identifierHex: '300506032b6570', joseAlg: 'Ed25519', signatureLength: 64}),
   'ml-dsa-44': Object.freeze({oid: '2.16.840.1.101.3.4.3.17', identifierHex: '300b0609608648016503040311', joseAlg: 'ML-DSA-44', signatureLength: 2420}),
+  'ml-dsa-65': Object.freeze({oid: '2.16.840.1.101.3.4.3.18', identifierHex: '300b0609608648016503040312', joseAlg: 'ML-DSA-65', signatureLength: 3309}),
   'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', joseAlg: 'ML-DSA-87', signatureLength: 4627})
 });
 

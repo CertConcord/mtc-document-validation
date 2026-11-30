@@ -50,10 +50,10 @@
       "expected": "CADES_SIGNATURE"
     },
     {
-      "id": "cades-mldsa65-signer-unsupported",
+      "id": "cades-mldsa65-signer",
       "signedData": "cades-mldsa65-signer",
       "certificate": "ml-dsa-65",
-      "expected": "CADES_ALGORITHM"
+      "expected": "CADES_BOUND_CLAIMS"
     },
     {
       "id": "cades-mldsa87-signer-hash-mldsa-algorithm",

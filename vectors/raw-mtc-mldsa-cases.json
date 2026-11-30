@@ -111,10 +111,10 @@
       "expected": "MTC_COSIGNER_QUORUM"
     },
     {
-      "id": "mtc-mldsa65-key-unsupported",
+      "id": "mtc-mldsa65-key-other-signature",
       "certificate": "mldsa-ca-one",
       "policy": "mldsa65",
-      "expected": "MTC_POLICY"
+      "expected": "MTC_SIGNATURE"
     },
     {
       "id": "mtc-hash-mldsa44-key-unsupported",
