@@ -440,6 +440,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
       mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256,
+      ...(cades.signerPrivateKeyUsagePeriod ? {signerPrivateKeyUsagePeriod: cades.signerPrivateKeyUsagePeriod} : {}),
       issuance: cades.issuance, ...(cades.relativeIssuance ? {relativeIssuance: cades.relativeIssuance} : {}),
       timestamp: cades.timestamp && {...cades.timestamp, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),

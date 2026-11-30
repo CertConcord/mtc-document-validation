@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {MTC_ALGORITHMS, certificate, signerConstraints} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, privateKeyUsagePeriod, signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
@@ -174,6 +174,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
     // section 2.2; the polymorphic EdDSA is deprecated) or ML-DSA-44/87 (RFC 9964).
     const cert = certificate(certificateDer);
     signerConstraints(cert);
+    // Reported, not decided: the caller compares notAfter with the signing time's proven upper bound (draft 105).
+    const keyUsagePeriod = privateKeyUsagePeriod(cert);
     // A key the platform cannot parse is outside the algorithm table.
     let key;
     try { key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'}); }
@@ -289,7 +291,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
-      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details, signingTime: header.iat,
+      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details,
+      ...(keyUsagePeriod ? {signerPrivateKeyUsagePeriod: keyUsagePeriod} : {}), signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros,
         accuracySource: stamp.accuracySource, ...(tsaCheck?.signatureStatus ?? {})},

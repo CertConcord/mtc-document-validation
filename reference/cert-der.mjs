@@ -44,6 +44,27 @@ export function noRevocationAvailable(cert, role) {
   return true;
 }
 
+// privateKeyUsagePeriod (X.509 (10/2019) section 9.2.2.5, id-ce 16): notBefore [0] and notAfter [1], GeneralizedTime, at
+// least one present (DER_MALFORMED otherwise), bound when the private key may sign. X.509 says it "shall always be flagged as
+// non-critical"; a critical copy stays refused by the critical-extension rule of the certificate's role, which runs first.
+// Returns null when absent, else {notBefore, notAfter} in seconds (either may be null).
+export function privateKeyUsagePeriod(cert) {
+  const extension = cert.extensions.get('2.5.29.16');
+  if (!extension) return null;
+  const fields = children(one(extension.value, 0x30));
+  let at = 0, notBefore = null, notAfter = null;
+  if (fields[at]?.tag === 0x80) notBefore = encodedTime({...fields[at++], tag: 0x18});
+  if (fields[at]?.tag === 0x81) notAfter = encodedTime({...fields[at++], tag: 0x18});
+  if (at !== fields.length || (notBefore === null && notAfter === null) || (notBefore !== null && notAfter !== null && notBefore > notAfter))
+    bad('DER_MALFORMED');
+  return {notBefore, notAfter};
+}
+// Whether a signing time lies outside the certificate's private key usage period.
+export const outsideKeyUsage = (cert, at) => {
+  const period = privateKeyUsagePeriod(cert);
+  return !!period && ((period.notBefore !== null && at < period.notBefore) || (period.notAfter !== null && at > period.notAfter));
+};
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));
@@ -190,6 +211,8 @@ export function admittedResponder(responder, issuer, producedAt, statusChecked =
     bad('RESPONDER_CERT_TIME');
   rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck,
     ...SUBJECT_EXTENSIONS], 'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  // The responder signs at producedAt, which must lie in its private key usage period (X.509 section 9.2.2.5).
+  if (outsideKeyUsage(responder, producedAt)) bad('RESPONDER_PRIVATE_KEY_USAGE');
   // The issuer was admitted for its own role; the link rules also bind its delegate.
   pinnedLink(issuer, responder, 'RESPONDER');
   const basic = responder.extensions.get(OID.basicConstraints);
@@ -227,6 +250,8 @@ export function admittedMtcResponder(responder, issuer, producedAt, statusChecke
     bad('RESPONDER_CERT_TIME');
   rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck],
     'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  // The responder signs at producedAt, which must lie in its private key usage period (X.509 section 9.2.2.5).
+  if (outsideKeyUsage(responder, producedAt)) bad('RESPONDER_PRIVATE_KEY_USAGE');
   const basic = responder.extensions.get(OID.basicConstraints);
   if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
       content(x).length === 1 && content(x)[0] === 0xff)) bad('RESPONDER_CA_CONSTRAINT');

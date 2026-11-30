@@ -1160,6 +1160,15 @@ assert.equal(criticalFreshest.format,'original-critical-freshest-der-v1');
 assert.equal(criticalFreshestCases.format,'original-critical-freshest-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-critical-freshest')
   .map(x=>[x.id,x.expected]),criticalFreshestCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const keyUsageCases=json('vectors/raw-private-key-usage-cases.json');
+const signerKeyUsageCases=json('vectors/raw-signer-key-usage-cases.json');
+assert.equal(json('vectors/raw-private-key-usage.json').format,'original-private-key-usage-der-v1');
+assert.equal(keyUsageCases.format,'original-private-key-usage-cases-v1');
+assert.equal(signerKeyUsageCases.format,'original-signer-key-usage-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-private-key-usage')
+  .map(x=>[x.id,x.expected]),keyUsageCases.cases.map(x=>[x.id,x.reason??x.expected]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-signer-key-usage')
+  .map(x=>[x.id,x.expected]),signerKeyUsageCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

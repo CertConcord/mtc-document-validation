@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
-import {MTC_ALGORITHMS, certificate, signerConstraints} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, privateKeyUsagePeriod, signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
@@ -503,6 +503,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!signer.proven) fail(issuance.reason);
     const cert = certificate(certificateDer);
     signerConstraints(cert);
+    // Reported, not decided: the caller compares notAfter with the signing time's proven upper bound (draft 105).
+    const keyUsagePeriod = privateKeyUsagePeriod(cert);
     const info0 = one(signedDataDer, 0x30);
     const info = children(info0);
     if (info.length !== 2 || oid(info[0]) !== OID.signedData) fail('CADES_STRUCTURE');
@@ -638,6 +640,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       : 'CADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null,
       signedDataSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details,
+      ...(keyUsagePeriod ? {signerPrivateKeyUsagePeriod: keyUsagePeriod} : {}),
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
         genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,
