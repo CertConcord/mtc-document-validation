@@ -52,7 +52,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     // its own status is not checked, as that admission is the premise that covers it.
     let crlIssuer = null;
     if (crlIssuerDer !== undefined) {
-      if ((directMtcCa && admission?.mtcCrlIssuer !== true) || deltaDer !== undefined || negativeEvidence)
+      if ((directMtcCa && admission?.mtcCrlIssuer !== true) || negativeEvidence)
         throw new DerError('CRL_INDIRECT_UNSUPPORTED');
       crlIssuer = certificate(crlIssuerDer);
       if (crlIssuer.sha256 !== policy.crlIssuerSha256) throw new DerError('CRL_ISSUER_NOT_ADMITTED');
@@ -115,15 +115,20 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       if (deltaDer !== undefined) {
         const deltaKey = crlKey(deltaDer);
         // A rollover does not go backwards: an old-key delta would let the retired key extend a new-key base.
-        assertRolloverOrder(baseKey, deltaKey, issuer, crlSigner);
-        const delta = parseCrl({recordDer: deltaDer, target, issuer: deltaKey, directMtcCa, allowDelta: true});
+        // For an indirect CRL issuer (draft-96) the old and new keys are that issuer's, and both CRLs follow the
+        // draft-85 indirect rules.
+        const [oldKey, newKey] = crlIssuer ? [crlIssuer, crlIssuerSigner] : [issuer, crlSigner];
+        assertRolloverOrder(baseKey, deltaKey, oldKey, newKey);
+        const delta = parseCrl({recordDer: deltaDer, target, issuer: crlIssuer ? issuer : deltaKey, directMtcCa, allowDelta: true,
+          ...(crlIssuer ? {crlIssuer: deltaKey} : {})});
         // One CRL issuer (RFC 5280 section 5.2.4): each issuer field equals its key's certificate subject, and the two
         // are compared under the RFC 4518 rule.
         assertSameCrlIssuer(baseKey, deltaKey);
         baseThisUpdate = observation.thisUpdate;
-        const combined = combineBaseAndDelta(observation, delta, crlSigner ? [issuer.sha256, crlSigner.sha256] : []);
+        const combined = combineBaseAndDelta(observation, delta, newKey ? [oldKey.sha256, newKey.sha256] : []);
         // The pair is checked first; the delta then needs an admitted freshestCRL URI of the target.
-        if (!freshestUris(target).includes(policy.deltaDistributionPoint)) throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+        if (!freshestUris(target, crlIssuer?.subject ?? null).includes(policy.deltaDistributionPoint))
+          throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
         observation = {...combined, distributionPoint: policy.crlDistributionPoint,
           deltaDistributionPoint: policy.deltaDistributionPoint};
       }
@@ -348,7 +353,7 @@ export function assessRawMtcStatus(input) {
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
     issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
     crlIssuerDer: copy(input.crlIssuerDer), responderCrlDer: copy(input.responderCrlDer),
-    crlIssuerSignerDer: copy(input.crlIssuerSignerDer), crlSignerDer: copy(input.crlSignerDer),
+    crlIssuerSignerDer: copy(input.crlIssuerSignerDer), crlSignerDer: copy(input.crlSignerDer), ocspSignerDer: copy(input.ocspSignerDer),
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
@@ -357,6 +362,7 @@ export function assessRawMtcStatus(input) {
       deltaDistributionPoint: statusPolicy.deltaDistributionPoint,
       compromiseMode: statusPolicy.compromiseMode, crlIssuerSha256: statusPolicy.crlIssuerSha256,
       crlIssuerSignerSha256: statusPolicy.crlIssuerSignerSha256, crlSignerSha256: statusPolicy.crlSignerSha256,
+      ocspSignerSha256: statusPolicy.ocspSignerSha256,
       responderCrlSha256: statusPolicy.responderCrlSha256, responderCrlDistributionPoint: statusPolicy.responderCrlDistributionPoint},
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
       observedAt: receipt.observedAt, sourceId: receipt.sourceId},
