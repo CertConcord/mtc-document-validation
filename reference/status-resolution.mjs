@@ -53,10 +53,13 @@ function captureResponderProofs(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, crlIssuerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
+    // An MTC stream's CRL issuer is proven as a delegate of the CA (draft-85).
+    ...(crlIssuerProof?.mtcPolicy === undefined ? {} : {crlIssuerMtcPolicy: crlIssuerProof.mtcPolicy}),
+    ...(crlIssuerProof?.relative === undefined ? {} : {crlIssuerRelative: crlIssuerProof.relative}),
     stateAt: evaluatedAt, knownAt: evaluatedAt,
     policy: {issuerSha256: stream.issuerSha256, sourceId: stream.sourceId,
       crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode,
@@ -123,13 +126,16 @@ export function resolveStatusHistory(input) {
   if (!Buffer.isBuffer(input.targetDer) || !Buffer.isBuffer(input.issuerDer) ||
       !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
       (input.mtcPolicy !== undefined && input.relative !== undefined) ||
-      (input.crlIssuerDer !== undefined && (stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer))))
+      (input.crlIssuerDer !== undefined && (stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer))) ||
+      (input.crlIssuerProof !== undefined && (input.crlIssuerDer === undefined || !input.crlIssuerProof || typeof input.crlIssuerProof !== 'object')))
     fail('HISTORY_INPUT');
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
   const context = {stream, targetDer: Buffer.from(input.targetDer),
     issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative,
     ...(stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer) ? {} : {crlIssuerDer: Buffer.from(input.crlIssuerDer)}),
+    ...(input.crlIssuerProof === undefined ? {} : {crlIssuerProof: {mtcPolicy: input.crlIssuerProof?.mtcPolicy,
+      relative: input.crlIssuerProof?.relative}}),
     responderProofs: captureResponderProofs(input.responderProofs), evaluatedAt};
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);

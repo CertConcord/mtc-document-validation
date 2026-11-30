@@ -46,12 +46,17 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     // its own status is not checked, as that admission is the premise that covers it.
     let crlIssuer = null;
     if (crlIssuerDer !== undefined) {
-      if (directMtcCa || deltaDer !== undefined || negativeEvidence) throw new DerError('CRL_INDIRECT_UNSUPPORTED');
+      if ((directMtcCa && admission?.mtcCrlIssuer !== true) || deltaDer !== undefined || negativeEvidence)
+        throw new DerError('CRL_INDIRECT_UNSUPPORTED');
       crlIssuer = certificate(crlIssuerDer);
       if (crlIssuer.sha256 !== policy.crlIssuerSha256) throw new DerError('CRL_ISSUER_NOT_ADMITTED');
-      let signed = false;
-      try { signed = crlIssuer.x509.verify(issuer.x509.publicKey); } catch { signed = false; }
-      if (!crlIssuer.issuer.equals(issuer.subject) || !signed) throw new DerError('CRL_ISSUER_NOT_AUTHORIZED');
+      // An ordinary target's CRL issuer is issued one level below its issuer; an MTC target's was proven
+      // as a delegate of the CA above.
+      if (!directMtcCa) {
+        let signed = false;
+        try { signed = crlIssuer.x509.verify(issuer.x509.publicKey); } catch { signed = false; }
+        if (!crlIssuer.issuer.equals(issuer.subject) || !signed) throw new DerError('CRL_ISSUER_NOT_AUTHORIZED');
+      }
     }
     observation = kind === 'OCSP'
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence,
@@ -192,28 +197,66 @@ function captureMtcPolicy(value) {
 // relative policy, and the status record is still signed by the CA's X.509 representation.
 const MTC_PROOF_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
 
-// Section 3.2 delegated responder certificate: an MTC certificate of the same CA in either form, independent
-// of the target's form since a CA may issue both, proven by the input for its form (a standalone policy, or
-// section 3.5 relative inputs), with a key distinct from every admitted cosigner key (MTC -08 section 5.4).
-// A form without a supplied input is unsupported; an input that does not prove the certificate fails with
-// the issuance reason. A conventionally signed certificate whose signature verifies under an admitted
-// cosigner key is evidence that the CA broke section 5.4 (MTC_STATUS_DELEGATION_DIRECT_SIGNATURE); any other
-// is unsupported.
-function admitMtcResponder(responderDer, proofs, admitted) {
-  const responder = certificate(responderDer);
+// Section 3.2 delegated MTC signers, a delegated OCSP responder or an indirect CRL issuer. The certificate is an
+// MTC certificate of the same CA in either form, independent of the target's form since a CA may issue both,
+// proven by the input for its form (a standalone policy, or section 3.5 relative inputs), with a key distinct
+// from every admitted cosigner key (MTC -08 section 5.4: role.cosignerKey). A form without a supplied input is
+// role.unsupported; an input that does not prove the certificate fails with the issuance reason. A
+// conventionally signed certificate whose signature verifies under an admitted cosigner key is evidence that
+// the CA broke section 5.4 (MTC_STATUS_DELEGATION_DIRECT_SIGNATURE); any other is role.unsupported. Only the
+// role checks differ: EKU and nocheck for a responder (cert-der.mjs), cRLSign for a CRL issuer (crl-der.mjs).
+const RESPONDER_ROLE = {unsupported: 'OCSP_RESPONDER_CERT_UNSUPPORTED', cosignerKey: 'MTC_STATUS_RESPONDER_COSIGNER_KEY'};
+const CRL_ISSUER_ROLE = {unsupported: 'CRL_INDIRECT_UNSUPPORTED', cosignerKey: 'MTC_STATUS_CRL_ISSUER_COSIGNER_KEY'};
+function admitMtcDelegate(der, proofs, admitted, role) {
+  const delegate = certificate(der);
   const cosignerKeys = [...admitted.cosigners.values()].map(x => x.key);
-  if (!outerSignatureAlgorithm(responderDer).equals(MTC_PROOF_ALGORITHM)) {
-    const direct = cosignerKeys.some(k => { try { return responder.x509.verify(k); } catch { return false; } });
-    throw new DerError(direct ? 'MTC_STATUS_DELEGATION_DIRECT_SIGNATURE' : 'OCSP_RESPONDER_CERT_UNSUPPORTED');
+  if (!outerSignatureAlgorithm(der).equals(MTC_PROOF_ALGORITHM)) {
+    const direct = cosignerKeys.some(k => { try { return delegate.x509.verify(k); } catch { return false; } });
+    throw new DerError(direct ? 'MTC_STATUS_DELEGATION_DIRECT_SIGNATURE' : role.unsupported);
   }
-  const form = mtcProofForm(responderDer);
+  const form = mtcProofForm(der);
   const proof = form === 'standalone' ? proofs.mtcPolicy : form === 'relative' ? proofs.relative : undefined;
-  if (proof === undefined) throw new DerError('OCSP_RESPONDER_CERT_UNSUPPORTED');
-  const issuance = assessMtcSignerIssuance({certificateDer: responderDer,
+  if (proof === undefined) throw new DerError(role.unsupported);
+  const issuance = assessMtcSignerIssuance({certificateDer: der,
     ...(form === 'standalone' ? {mtcPolicy: proof} : {relative: proof})});
-  if (!issuance?.proven) throw new DerError(issuance?.result.reason ?? 'OCSP_RESPONDER_CERT_UNSUPPORTED');
-  if (cosignerKeys.some(k => k.export({format: 'der', type: 'spki'}).equals(responder.spkiDer)))
-    throw new DerError('MTC_STATUS_RESPONDER_COSIGNER_KEY');
+  if (!issuance?.proven) throw new DerError(issuance?.result.reason ?? role.unsupported);
+  if (cosignerKeys.some(k => k.export({format: 'der', type: 'spki'}).equals(delegate.spkiDer)))
+    throw new DerError(role.cosignerKey);
+}
+
+// The captured relative proof input of a delegated signer (responderRelative or crlIssuerRelative).
+function captureDelegateRelative(rr, copy) {
+  if (rr === undefined) return undefined;
+  if (!rr || typeof rr !== 'object' || !Array.isArray(rr.checkpointSignatures)) fail('RAW_STATUS_INPUT');
+  return {
+    ...(rr.policy === undefined ? {} : {policy: {...captureMtcPolicy(rr.policy),
+      landmarkPublicationSha256: rr.policy.landmarkPublicationSha256, landmarkAdmittedAt: rr.policy.landmarkAdmittedAt,
+      minimumTrustedTreeSize: rr.policy.minimumTrustedTreeSize, landmarkLogOrigin: rr.policy.landmarkLogOrigin}}),
+    ...(rr.landmarkPublication === undefined ? {} : {landmarkPublication: copy(rr.landmarkPublication)}),
+    referenceCheckpoint: rr.referenceCheckpoint,
+    checkpointSignatures: rr.checkpointSignatures.map(x => x && {idHex: x.idHex, message: copy(x.message), signature: copy(x.signature)}),
+    subtreeConsistencyProof: copy(rr.subtreeConsistencyProof)};
+}
+
+// The proof inputs of a delegated signer: its standalone policy (by default a standalone target's own) and its
+// relative inputs, which for a relative target use the target's relative policy and landmark publication.
+// Every input names the target's CA (MTC_POLICY).
+function delegateProofs(delegateMtcPolicy, delegateRelative, mtcPolicy, relative) {
+  const standalone = delegateMtcPolicy ?? (relative ? undefined : mtcPolicy);
+  if (standalone !== undefined && !sameCa(standalone, mtcPolicy)) throw new DerError('MTC_POLICY');
+  let relativeProof;
+  if (delegateRelative !== undefined) {
+    if (relative && ((delegateRelative.policy !== undefined &&
+        JSON.stringify(delegateRelative.policy) !== JSON.stringify(relative.policy)) ||
+        (delegateRelative.landmarkPublication !== undefined &&
+        !delegateRelative.landmarkPublication.equals(relative.landmarkPublication))))
+      throw new DerError('MTC_POLICY');
+    relativeProof = relative ? {...relative, referenceCheckpoint: delegateRelative.referenceCheckpoint,
+      checkpointSignatures: delegateRelative.checkpointSignatures,
+      subtreeConsistencyProof: delegateRelative.subtreeConsistencyProof} : delegateRelative;
+    if (!sameCa(relativeProof.policy, mtcPolicy)) throw new DerError('MTC_POLICY');
+  }
+  return {mtcPolicy: standalone, relative: relativeProof};
 }
 
 // Two MTC policies name the same CA: the same CA ID and the same cosigner IDs, roles and keys.
@@ -243,16 +286,10 @@ export function assessRawMtcStatus(input) {
     subtreeConsistencyProof: copy(rel.subtreeConsistencyProof)};
   // Section 3.2 delegated responder proof inputs (see admitMtcResponder).
   const responderMtcPolicy = input.responderMtcPolicy === undefined ? undefined : captureMtcPolicy(input.responderMtcPolicy);
-  const rr = input.responderRelative;
-  if (rr !== undefined && (!rr || typeof rr !== 'object' || !Array.isArray(rr.checkpointSignatures))) fail('RAW_STATUS_INPUT');
-  const responderRelative = rr && {
-    ...(rr.policy === undefined ? {} : {policy: {...captureMtcPolicy(rr.policy),
-      landmarkPublicationSha256: rr.policy.landmarkPublicationSha256, landmarkAdmittedAt: rr.policy.landmarkAdmittedAt,
-      minimumTrustedTreeSize: rr.policy.minimumTrustedTreeSize, landmarkLogOrigin: rr.policy.landmarkLogOrigin}}),
-    ...(rr.landmarkPublication === undefined ? {} : {landmarkPublication: copy(rr.landmarkPublication)}),
-    referenceCheckpoint: rr.referenceCheckpoint,
-    checkpointSignatures: rr.checkpointSignatures.map(x => x && {idHex: x.idHex, message: copy(x.message), signature: copy(x.signature)}),
-    subtreeConsistencyProof: copy(rr.subtreeConsistencyProof)};
+  const responderRelative = captureDelegateRelative(input.responderRelative, copy);
+  // Section 3.2 indirect CRL issuer proof inputs (draft-85).
+  const crlIssuerMtcPolicy = input.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(input.crlIssuerMtcPolicy);
+  const crlIssuerRelative = captureDelegateRelative(input.crlIssuerRelative, copy);
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
@@ -289,27 +326,17 @@ export function assessRawMtcStatus(input) {
       stateAt, {caName: mtcCaName(admitted.caId),
         caSpki: caKey.export({format: 'der', type: 'spki'}),
         minSerial: admitted.minSerial, maxSerial: admitted.maxSerial});
-    // A delegated responder signs the OCSP record instead of the CA. Its standalone proof is the target's
-    // policy, or responderMtcPolicy; its relative proof uses responderRelative's checkpoint inputs with the
-    // target's relative policy and landmark publication, or for a standalone target its own. Every proof
-    // input names the target's CA (MTC_POLICY).
+    // A delegated responder signs the OCSP record instead of the CA; an indirect CRL issuer signs the CRL
+    // (MTC -08 section 5.4 rules out the ordinary one-level issuance by the CA, so it is proven as a delegate).
     if (kind === 'OCSP' && captured.responderDer !== undefined) {
-      const standalone = responderMtcPolicy ?? (relative ? undefined : mtcPolicy);
-      if (standalone !== undefined && !sameCa(standalone, mtcPolicy)) throw new DerError('MTC_POLICY');
-      let relativeProof;
-      if (responderRelative !== undefined) {
-        if (relative && ((responderRelative.policy !== undefined &&
-            JSON.stringify(responderRelative.policy) !== JSON.stringify(relative.policy)) ||
-            (responderRelative.landmarkPublication !== undefined &&
-            !responderRelative.landmarkPublication.equals(relative.landmarkPublication))))
-          throw new DerError('MTC_POLICY');
-        relativeProof = relative ? {...relative, referenceCheckpoint: responderRelative.referenceCheckpoint,
-          checkpointSignatures: responderRelative.checkpointSignatures,
-          subtreeConsistencyProof: responderRelative.subtreeConsistencyProof} : responderRelative;
-        if (!sameCa(relativeProof.policy, mtcPolicy)) throw new DerError('MTC_POLICY');
-      }
-      admitMtcResponder(captured.responderDer, {mtcPolicy: standalone, relative: relativeProof}, admitted);
+      admitMtcDelegate(captured.responderDer, delegateProofs(responderMtcPolicy, responderRelative, mtcPolicy, relative),
+        admitted, RESPONDER_ROLE);
       return {mtcResponder: true};
+    }
+    if (kind === 'CRL' && captured.crlIssuerDer !== undefined) {
+      admitMtcDelegate(captured.crlIssuerDer, delegateProofs(crlIssuerMtcPolicy, crlIssuerRelative, mtcPolicy, relative),
+        admitted, CRL_ISSUER_ROLE);
+      return {mtcCrlIssuer: true};
     }
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');

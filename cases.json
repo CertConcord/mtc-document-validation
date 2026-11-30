@@ -2126,6 +2126,21 @@
     {"id":"indirect-crl-indirect-delta","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-indirect-crl"},
     {"id":"indirect-crl-history-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-indirect-crl"},
     {"id":"indirect-crl-history-good","expected":"HISTORY_FACTS_RESOLVED","component":"raw-indirect-crl"},
-    {"id":"indirect-crl-history-crl-issuer-not-listed","expected":"HISTORY_STATUS_NOT_LOGGED","component":"raw-indirect-crl"}
+    {"id":"indirect-crl-history-crl-issuer-not-listed","expected":"HISTORY_STATUS_NOT_LOGGED","component":"raw-indirect-crl"},
+    {"id":"mtc-indirect-crl-standalone-target-standalone-issuer","expected":"GOOD","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-standalone-target-standalone-issuer-revoked","expected":"REVOKED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-relative-target-relative-issuer","expected":"GOOD","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-relative-target-relative-issuer-revoked","expected":"REVOKED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-standalone-target-relative-issuer","expected":"REVOKED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-relative-target-standalone-issuer","expected":"GOOD","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-conventional-issuer-cosigner-signed","expected":"MTC_STATUS_DELEGATION_DIRECT_SIGNATURE","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-conventional-issuer-other-key","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-issuer-key-is-cosigner-key","expected":"MTC_STATUS_CRL_ISSUER_COSIGNER_KEY","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-issuer-proof-other-mirror","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-issuer-without-crl-sign","expected":"CRL_SIGNING_KEY_USAGE","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-relative-issuer-without-relative-input","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-issuer-policy-of-other-ca","expected":"MTC_POLICY","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-history-relative-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-indirect-crl"},
+    {"id":"mtc-indirect-crl-history-without-issuer-proof","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"}
   ]
 }
