@@ -1368,7 +1368,7 @@
     {"id":"tsa-cdp-token-after-revocation","expected":"TSA_TOKEN_NOT_BEFORE_REVOCATION","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-other-distribution-point","expected":"TSA_CRL_DISTRIBUTION_POINT_MISMATCH","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-no-cdp-scope","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
-    {"id":"tsa-cdp-issuing-distribution-point","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
+    {"id":"tsa-cdp-issuing-distribution-point","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-two-distribution-points","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-two-uris","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-two-distribution-points-second-admitted","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
@@ -1740,6 +1740,20 @@
     {"id":"tsa-cdp-mirrors-http-and-ldap-in-one-point","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-mirrors"},
     {"id":"tsa-cdp-mirrors-http-and-ldap-in-two-points","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-mirrors"},
     {"id":"tsa-cdp-mirrors-reasons-beside-mirror","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-mirrors"},
-    {"id":"tsa-cdp-mirrors-same-uri-twice","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-mirrors"}
+    {"id":"tsa-cdp-mirrors-same-uri-twice","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-mirrors"},
+    {"id":"partitioned-crl-idp-names-admitted-uri","expected":"REVOKED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-names-admitted-uri-unlisted-serial","expected":"GOOD","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-two-uris-admitted-uri","expected":"REVOKED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-two-uris-uri-not-in-cdp","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-indirect","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-delta-crl","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-names-other-uri","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-only-some-reasons","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-user-certificates-without-point","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-user-certificates-with-point","expected":"REVOKED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-user-certificates-ca-target","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-tsa-idp-names-other-uri","expected":"TSA_CRL_DISTRIBUTION_POINT_MISMATCH","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-cades-b-lt-idp-names-admitted-uri","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-cades-b-lt-idp-names-other-uri","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"}
   ]
 }

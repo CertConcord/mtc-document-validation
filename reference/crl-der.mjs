@@ -87,6 +87,33 @@ function partitionScope(value) {
   }
 }
 
+// Positive use of a partitioned CRL (draft-64, RFC 5280 section 6.3.3(b)): the IDP must name a
+// fullName distribution point, whose http(s) URIs are returned for the caller to match against
+// the admitted URI; onlySomeReasons, an indirect CRL, or a partition of CA or attribute
+// certificates is out of scope, and onlyContainsUserCerts excludes a CA target.
+function positivePartition(value, target) {
+  let uris = null;
+  for (const field of children(one(value, 0x30))) {
+    if (field.tag === 0xa0) {
+      const names = children(field);
+      if (names.length !== 1 || names[0].tag !== 0xa0) bad('CRL_PARTITION_UNSUPPORTED');
+      uris = children(names[0]).filter(n => n.tag === 0x86).map(n => content(n).toString('ascii'))
+        .filter(u => /^https?:\/\/[^\s]+$/.test(u));
+      continue;
+    }
+    if (field.tag === 0x83) bad('CRL_PARTITION_UNSUPPORTED');
+    if (![0x81, 0x82, 0x84, 0x85].includes(field.tag) || content(field).length !== 1 ||
+        ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
+    if (content(field)[0] !== 0xff) continue;
+    if (field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
+    const basic = target.extensions.get(certificateOid.basicConstraints);
+    if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff))
+      bad('CRL_PARTITION_UNSUPPORTED');
+  }
+  if (!uris?.length) bad('CRL_PARTITION_UNSUPPORTED');
+  return uris;
+}
+
 // mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
 // own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 export function parseCrl({recordDer, target, issuer, directMtcCa = false,
@@ -141,7 +168,7 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
-  let entries = [];
+  let entries = [], partitionUris = null;
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(revokedEntry);
   if (!hasVersion && entries.some(entry => entry.hasExtensions))
     bad('CRL_VERSION_REQUIRED');
@@ -152,13 +179,14 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     if (wrapper.length !== 1) bad('DER_MALFORMED');
     const ext = extensions(wrapper[0]);
     const partition = ext.get(OID.issuingDistributionPoint);
-    if (partition && !negativeEvidence) bad('CRL_PARTITION_UNSUPPORTED');
-    if (partition) partitionScope(partition.value);
+    if (partition && !negativeEvidence) partitionUris = positivePartition(partition.value, target);
+    else if (partition) partitionScope(partition.value);
     const delta = ext.get(OID.deltaCrlIndicator);
     if (delta && !negativeEvidence) bad('CRL_DELTA_UNSUPPORTED');
     if (delta) positiveInteger(one(delta.value, 0x02));
     for (const [id, item] of ext) if (item.critical &&
-        !(negativeEvidence && [OID.issuingDistributionPoint, OID.deltaCrlIndicator].includes(id)))
+        !(id === OID.issuingDistributionPoint && partition) &&
+        !(negativeEvidence && id === OID.deltaCrlIndicator))
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
   if (at !== fields.length) bad('DER_MALFORMED');
@@ -171,11 +199,13 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     !target.extensions.has(certificateOid.crlDistributionPoints))
     ? null : distributionUris(target);
   const distributionPoint = distributionPoints?.[0] ?? null;
+  // A partition covers only certificates that name one of its points.
+  if (partitionUris && distributionPoints === null) bad('CRL_PARTITION_UNSUPPORTED');
   const matches = entries.filter(entry => entry.serial === target.serial);
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
-    targetSerial: target.serial, distributionPoint, distributionPoints, thisUpdate, nextUpdate,
+    targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, thisUpdate, nextUpdate,
     status: matches.length ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,

@@ -43,7 +43,9 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
     if (kind === 'CRL' && !negativeEvidence) {
-      if (!observation.distributionPoints.includes(policy.crlDistributionPoint)) throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+      if (!observation.distributionPoints.includes(policy.crlDistributionPoint) ||
+          (observation.partitionDistributionPoints && !observation.partitionDistributionPoints.includes(policy.crlDistributionPoint)))
+        throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
       observation = {...observation, distributionPoint: policy.crlDistributionPoint};
     }
   } catch (error) {
