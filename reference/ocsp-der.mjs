@@ -218,7 +218,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (requestNonce && (!responseNonce || !requestNonce.equals(responseNonce)))
       bad('OCSP_NONCE_MISMATCH');
     if (!requestNonce && responseNonce) bad('OCSP_UNSOLICITED_NONCE_UNSUPPORTED');
-  // Under negativeEvidence (negative evidence) a nonce is replay protection only and need not be matched.
+  // Under negativeEvidence a nonce is replay protection only and need not be matched.
   } else if (responseNonce && !negativeEvidence) bad('OCSP_NONCE_REQUEST_MISSING');
   return {recordSha256: digest(record), signerSha256: signer.sha256,
     targetSerial: target.serial, producedAt, responseNonce: responseNonce?.toString('hex') ?? null,

@@ -16,8 +16,11 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // Admitted policy, issuer and receipt are caller-supplied trust inputs. This
 // function verifies their binding to original DER, never their provenance or
 // the completeness of all status changes through knownAt.
+// negativeEvidence (section 6.2 conflict records only): the parsers read the record as a
+// revocation statement, without the rules that protect only a positive conclusion
+// (distribution-point scope, partitions, duplicates, nextUpdate, an unmatched nonce).
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt}, admitTarget, directMtcCa) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
@@ -34,9 +37,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     const issuer = certificate(issuerDer);
     admitTarget(target, issuer, policy, stateAt, kind);
     observation = kind === 'OCSP'
-      ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa})
-      : parseCrl({recordDer, target, issuer, directMtcCa});
-    if (kind === 'CRL' && observation.distributionPoint !== policy.crlDistributionPoint)
+      ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence})
+      : parseCrl({recordDer, target, issuer, directMtcCa, ...(negativeEvidence
+        ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
+    if (negativeEvidence) observation = earliestRevocation(observation);
+    if (kind === 'CRL' && !negativeEvidence && observation.distributionPoint !== policy.crlDistributionPoint)
       throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
@@ -83,6 +88,16 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     return decision('INDETERMINATE', 'STATUS_INTERVAL_NOT_COVERED', observed);
   if (observation.status === 'UNKNOWN') return decision('UNKNOWN', null, observed);
   return decision('GOOD', null, observed);
+}
+
+// Under negative evidence a record may name the target more than once; the earliest
+// revocation it states stands for it (an OCSP one only if not after its own thisUpdate).
+function earliestRevocation(observation) {
+  const revoked = (observation.targetEntries ?? observation.targetResponses ?? [])
+    .filter(x => (x.status ?? 'REVOKED') === 'REVOKED' && (x.thisUpdate === undefined || x.revocationTime <= x.thisUpdate))
+    .sort((a, b) => a.revocationTime - b.revocationTime);
+  return revoked.length ? {...observation, status: 'REVOKED', revocationTime: revoked[0].revocationTime,
+    reason: revoked[0].reason, invalidityDate: revoked[0].invalidityDate} : observation;
 }
 
 export function assessRawStatus(input) {
@@ -171,6 +186,6 @@ export function assessRawMtcStatus(input) {
         minSerial: admitted.minSerial, maxSerial: admitted.maxSerial});
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
-  }, true);
+  }, true, input.negativeEvidence === true);
   return mtcRevision === undefined ? result : {...result, mtcRevision};
 }

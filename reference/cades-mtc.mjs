@@ -389,15 +389,16 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   const lower = BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros);
   const upper = BigInt(stamp.claimedUpperBoundMicros);
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
-  const assess = ({kind, bytes}) => {
-    const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer,
+  // negative: a conflict record read as negative evidence (section 6.3 principle).
+  const assess = ({kind, bytes}, negative = false) => {
+    const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer, negativeEvidence: negative,
       issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
       ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
       admittedReceipt: {recordSha256: digest('sha256', bytes).toString('hex'),
         observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId}});
     if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
     const issuedAt = kind === 'OCSP' ? result.producedAt : result.thisUpdate;
-    if (micros(issuedAt) < lower) fail('CADES_LT_STATUS_BEFORE_TIMESTAMP');
+    if (micros(issuedAt) < lower && !negative) fail('CADES_LT_STATUS_BEFORE_TIMESTAMP');
     if (result.status !== 'GOOD' && result.status !== 'REVOKED') fail('CADES_LT_STATUS_UNKNOWN');
     const effective = result.status !== 'REVOKED' ? null :
       lt.statusPolicy.compromiseMode === 'use-invalidity-date' && result.invalidityDate !== null
@@ -410,8 +411,16 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     try {
       return [assess(r)];
     } catch (error) {
-      if (error instanceof DerError) return [];
-      throw error;
+      if (!(error instanceof DerError)) throw error;
+      // A revocation statement still counts when only rules that protect a positive
+      // conclusion failed; a GOOD record must pass every rule.
+      try {
+        const statement = assess(r, true);
+        return statement.status === 'REVOKED' ? [statement] : [];
+      } catch (again) {
+        if (again instanceof DerError) return [];
+        throw again;
+      }
     }
   });
   const all = [...records, ...conflicting];
