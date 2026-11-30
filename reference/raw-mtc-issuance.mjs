@@ -87,9 +87,11 @@ export function admittedPolicy(policy, representation = 'standalone') {
     let key;
     try { key = createPublicKey({key: spki, format: 'der', type: 'spki'}); }
     catch { fail('MTC_POLICY'); }
-    if (key.asymmetricKeyType !== 'ed25519' ||
+    // Ed25519 or ML-DSA-44 (FIPS 204, pure, empty context; c2sp tlog-cosignature
+    // v1.1.0). The SPKI must be the canonical encoding without parameters.
+    if (!['ed25519', 'ml-dsa-44'].includes(key.asymmetricKeyType) ||
         !key.export({format: 'der', type: 'spki'}).equals(spki)) fail('MTC_POLICY');
-    cosigners.set(entry.idHex, {role: entry.role, key, name});
+    cosigners.set(entry.idHex, {role: entry.role, key, name, algorithm: key.asymmetricKeyType});
   }
   if (!cosigners.has(policy.caIdHex) ||
       !policy.requiredRoles.includes('ca') ||
@@ -275,20 +277,26 @@ export function assessRawMtcIssuance({certificateDer, policy}) {
   try {
     const {logNumber, logId, index, parsed, root} =
       rawMtcCertificateCandidate(certificateDer, admitted);
-    const roles = new Set();
+    const roles = new Set(), cosignatures = [];
     for (const signature of parsed.signatures) {
-      const cosigner = admitted.cosigners.get(signature.id.toString('hex'));
+      const idHex = signature.id.toString('hex');
+      const cosigner = admitted.cosigners.get(idHex);
       if (!cosigner) continue;
+      // An ML-DSA-44 signature is exactly 2420 bytes (FIPS 204).
+      if (cosigner.algorithm === 'ml-dsa-44' && signature.value.length !== 2420) fail('MTC_SIGNATURE');
       const message = cosignedSubtree(cosigner.name,
         logId.origin, parsed.start, parsed.end, root);
-      if (verify(null, message, cosigner.key, signature.value))
+      // No context argument: pure ML-DSA verifies with the empty context.
+      if (verify(null, message, cosigner.key, signature.value)) {
         roles.add(cosigner.role);
+        cosignatures.push({cosignerIdHex: idHex, role: cosigner.role, algorithm: cosigner.algorithm});
+      }
     }
     if (!admitted.requiredRoles.every(role => roles.has(role)))
       fail('MTC_COSIGNER_QUORUM');
     return {decision: 'ISSUANCE_PROVEN', reason: null, certificateSha256,
       mtcRevision: admitted.mtcRevision, logNumber, index, start: parsed.start, end: parsed.end,
-      subtreeSha256: root.toString('hex'), admittedRoles: [...roles].sort()};
+      subtreeSha256: root.toString('hex'), admittedRoles: [...roles].sort(), cosignatures};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',

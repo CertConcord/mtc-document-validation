@@ -515,6 +515,21 @@ for(const v of mtcVectors.cases){
   assert(Object.hasOwn(mtcDer.objects,v.certificate),`${v.id}: certificate`);
   assert(Object.hasOwn(mtcDer.policies,v.policy),`${v.id}: policy`);
 }
+const mtcMlDsa=json('vectors/raw-mtc-mldsa.json');
+const mtcMlDsaCases=json('vectors/raw-mtc-mldsa-cases.json');
+assert.equal(mtcMlDsa.format,'original-mtc08-mldsa44-corpus-v1');
+assert.equal(mtcMlDsaCases.format,'original-mtc08-mldsa44-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-mldsa')
+  .map(x=>[x.id,x.expected]),mtcMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(mtcMlDsa.objects)){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes,id);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256,id);
+}
+for(const v of mtcMlDsaCases.cases){
+  assert(Object.hasOwn(mtcMlDsa.objects,v.certificate),v.id+': certificate');
+  assert(Object.hasOwn(mtcMlDsa.policies,v.policy),v.id+': policy');
+}
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
