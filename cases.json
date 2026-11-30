@@ -2277,6 +2277,19 @@
     {"id":"tsa-rollover-ecdsa-ocsp-new-key-sha384","expected":"TSA_OCSP_RESPONDER","component":"raw-tsa-rollover"},
     {"id":"tsa-rollover-ecdsa-ocsp-delegate-of-new-key","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-rollover"},
     {"id":"tsa-rollover-ecdsa-ocsp-delegate-without-signer","expected":"TSA_OCSP_RESPONDER","component":"raw-tsa-rollover"},
-    {"id":"tsa-rollover-ecdsa-ocsp-delegate-carrying-new-key","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-rollover"}
+    {"id":"tsa-rollover-ecdsa-ocsp-delegate-carrying-new-key","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-rollover"},
+    {"id":"indirect-rollover-new-key-good","expected":"GOOD","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-new-key-revoked","expected":"REVOKED","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-old-key-with-signer","expected":"REVOKED","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-signer-name-case-and-space","expected":"GOOD","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-new-key-without-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-signer-not-admitted","expected":"CRL_SIGNER_NOT_ADMITTED","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-signer-named-as-target-issuer","expected":"CRL_SIGNER_NAME","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-signer-same-key","expected":"CRL_SIGNER_SAME_KEY","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-signer-without-crl-sign","expected":"CRL_SIGNING_KEY_USAGE","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-new-key-aki-old","expected":"CRL_SIGNER_AKI","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-new-key-without-indirect-flag","expected":"CRL_INDIRECT_FLAG_MISSING","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-new-key-target-serial-under-issuer","expected":"GOOD","component":"raw-indirect-rollover"},
+    {"id":"indirect-rollover-target-issuer-signer-in-indirect-role","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-indirect-rollover"}
   ]
 }
