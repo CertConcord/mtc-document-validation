@@ -22,10 +22,11 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
 // policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
+      (crlIssuerDer !== undefined && (!Buffer.isBuffer(crlIssuerDer) || kind !== 'CRL' || !hash(policy?.crlIssuerSha256))) ||
       (deltaDer !== undefined && (!Buffer.isBuffer(deltaDer) || kind !== 'CRL' || negativeEvidence ||
         (policy?.deltaDistributionPoint !== undefined && !name(policy.deltaDistributionPoint)))) ||
       !time(stateAt) || !time(knownAt) || knownAt < stateAt ||
@@ -40,10 +41,22 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     const target = certificate(targetDer);
     const issuer = certificate(issuerDer);
     const admission = admitTarget(target, issuer, policy, stateAt, kind);
+    // An indirect CRL issuer for an ordinary target (RFC 5280 sections 5.2.5 and 6.3.3).
+    // Its certificate is admitted by crlIssuerSha256 and is issued one level below the target's issuer;
+    // its own status is not checked, as that admission is the premise that covers it.
+    let crlIssuer = null;
+    if (crlIssuerDer !== undefined) {
+      if (directMtcCa || deltaDer !== undefined || negativeEvidence) throw new DerError('CRL_INDIRECT_UNSUPPORTED');
+      crlIssuer = certificate(crlIssuerDer);
+      if (crlIssuer.sha256 !== policy.crlIssuerSha256) throw new DerError('CRL_ISSUER_NOT_ADMITTED');
+      let signed = false;
+      try { signed = crlIssuer.x509.verify(issuer.x509.publicKey); } catch { signed = false; }
+      if (!crlIssuer.issuer.equals(issuer.subject) || !signed) throw new DerError('CRL_ISSUER_NOT_AUTHORIZED');
+    }
     observation = kind === 'OCSP'
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence,
         mtcResponder: admission?.mtcResponder === true})
-      : parseCrl({recordDer, target, issuer, directMtcCa, ...(negativeEvidence
+      : parseCrl({recordDer, target, issuer, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
@@ -246,13 +259,14 @@ export function assessRawMtcStatus(input) {
     kind: input.kind,
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
     issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
+    crlIssuerDer: copy(input.crlIssuerDer),
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
       sourceId: statusPolicy.sourceId,
       crlDistributionPoint: statusPolicy.crlDistributionPoint,
       deltaDistributionPoint: statusPolicy.deltaDistributionPoint,
-      compromiseMode: statusPolicy.compromiseMode},
+      compromiseMode: statusPolicy.compromiseMode, crlIssuerSha256: statusPolicy.crlIssuerSha256},
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
       observedAt: receipt.observedAt, sourceId: receipt.sourceId},
     deltaDer: copy(input.deltaDer),

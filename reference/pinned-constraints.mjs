@@ -141,6 +141,13 @@ const sameRdn = (a, b, formCode) => {
   return x.length === y.length && x.every((v, i) => v === y[i]);
 };
 
+// Whole directoryName equality under the same comparison, RDN by RDN in order (the cRLIssuer and
+// certificateIssuer names of an indirect CRL, RFC 5280 sections 6.3.3 and 7.1).
+export function sameDirectoryName(a, b, formCode) {
+  const x = rdnsOf(a).map(r => raw(r)), y = rdnsOf(b).map(r => raw(r));
+  return x.length === y.length && x.every((rdn, i) => sameRdn(rdn, y[i], formCode));
+}
+
 const lower = b => b.toString('latin1').toLowerCase();
 const hostWithin = (host, base) => base.startsWith('.') ? host.endsWith(base) : host === base;
 function within(name, base, formCode) {
