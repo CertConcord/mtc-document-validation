@@ -1,6 +1,7 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, rejectUnprocessedCritical,
   OID as certOID} from './cert-der.mjs';
+import {SUBJECT_EXTENSIONS} from './pinned-constraints.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
   positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -276,10 +277,10 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
 
 function tsaAuthority(tsa, issuer, policy, genTime) {
   if (tsa.sha256 !== policy.tsaSha256) bad('TIMESTAMP_TSA_NOT_ADMITTED');
-  admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED');
+  admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', 'TIMESTAMP_TSA');
   // Sections 4.3 and 6.3 read the TSA certificate's cRLDistributionPoints.
   rejectUnprocessedCritical(tsa, [certOID.basicConstraints, certOID.keyUsage, certOID.extendedKeyUsage,
-    certOID.crlDistributionPoints], 'TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED');
+    certOID.crlDistributionPoints, ...SUBJECT_EXTENSIONS], 'TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED');
   const eku = tsa.extensions.get(certOID.extendedKeyUsage);
   if (!eku || !eku.critical) bad('TIMESTAMP_TSA_EKU');
   const usages = children(one(eku.value, 0x30));

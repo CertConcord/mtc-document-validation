@@ -5,7 +5,7 @@
    "id": "tsa-critical-tsa-certificate-policies",
    "format": "response",
    "tsa": "tsa-critical-policies",
-   "expected": "TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED"
+   "expected": "SIGNED_CLAIM"
   },
   {
    "id": "tsa-critical-tsa-private",
@@ -29,7 +29,7 @@
    "id": "tsa-critical-issuer-name-constraints",
    "format": "response",
    "issuer": "tsa-ca-critical-name-constraints",
-   "expected": "TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED"
+   "expected": "SIGNED_CLAIM"
   },
   {
    "id": "tsa-critical-issuer-private",
@@ -53,7 +53,7 @@
    "id": "tsa-critical-retirement-issuer-name-constraints",
    "format": "retirement",
    "issuer": "tsa-ca-critical-name-constraints",
-   "expected": "TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED"
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM"
   },
   {
    "id": "tsa-critical-retirement-ocsp-responder-private",

@@ -786,6 +786,12 @@ assert.equal(signerExtensions.format,'original-signer-extensions-corpus-v1');
 assert.equal(signerExtensionsCases.format,'original-signer-extensions-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-signer-extensions')
   .map(x=>[x.id,x.expected]),signerExtensionsCases.cases.map(x=>[x.id,x.expected]));
+const pinnedLinks=json('vectors/raw-pinned-links.json');
+const pinnedLinksCases=json('vectors/raw-pinned-links-cases.json');
+assert.equal(pinnedLinks.format,'original-pinned-links-corpus-v1');
+assert.equal(pinnedLinksCases.format,'original-pinned-links-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-pinned-links')
+  .map(x=>[x.id,x.expected]),pinnedLinksCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
