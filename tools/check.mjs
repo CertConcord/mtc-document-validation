@@ -816,6 +816,12 @@ assert.equal(custodyMldsa65.format,'original-custody-mldsa65-corpus-v1');
 assert.equal(custodyMldsa65Cases.format,'original-custody-mldsa65-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-mldsa65')
   .map(x=>[x.id,x.expected]),custodyMldsa65Cases.cases.map(x=>[x.id,x.expected]));
+const mtcLink=json('vectors/raw-mtc-link.json');
+const mtcLinkCases=json('vectors/raw-mtc-link-cases.json');
+assert.equal(mtcLink.format,'original-mtc-link-corpus-v1');
+assert.equal(mtcLinkCases.format,'original-mtc-link-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-link')
+  .map(x=>[x.id,x.expected]),mtcLinkCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

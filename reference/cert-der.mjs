@@ -102,7 +102,7 @@ function issuerConstraints(target, issuer, stateAt) {
 // basicConstraints and cRLDistributionPoints (RFC 5280 section 4.2); a keyUsage, when present,
 // must allow digitalSignature or nonRepudiation (section 4.2.1.3); it must not be a CA.
 export function signerConstraints(cert) {
-  rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints],
+  rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints, ...SUBJECT_EXTENSIONS],
     'SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
   const usage = cert.extensions.get(OID.keyUsage);
   if (usage) {
@@ -138,8 +138,10 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
   if (!target.issuer.equals(issuer.subject) || !issuer.subject.equals(caName))
     bad('MTC_CA_NAME');
   const usage = issuerConstraints(target, issuer, stateAt);
-  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, OID.mtcCaSha256],
+  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, OID.mtcCaSha256, ...ISSUER_EXTENSIONS],
     'MTC_CA_CRITICAL_EXTENSION_UNSUPPORTED');
+  // The pinned MTC CA representation over the MTC certificate it stands for (draft-61).
+  pinnedLink(issuer, target, 'MTC_TARGET');
   if (!issuer.spkiDer.equals(caSpki))
     bad('MTC_CA_KEY');
   const extension = issuer.extensions.get(OID.mtcCaSha256);
