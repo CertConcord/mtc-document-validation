@@ -2,7 +2,7 @@ import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
 import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
 import {MTC_ALGORITHMS} from './cert-der.mjs';
-import {assessRawErs} from './raw-ers.mjs';
+import {assessRawErs,compareEvidenceRecords} from './raw-ers.mjs';
 import {children,one} from './der.mjs';
 
 const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
@@ -465,7 +465,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
     const pe=policy.preservationEvidence;
     const objectItem=pe&&byId.get(pe.objectId);
     if(!objectItem||objectItem.role!=='original-document'||!pe.timestampEvidence||
-       typeof pe.timestampEvidence!=='object')fail('RETIREMENT_INPUT');
+       typeof pe.timestampEvidence!=='object'||![undefined,true,false].includes(pe.continuity))fail('RETIREMENT_INPUT');
     const usable=id=>{const f=provided.get(id);
       return f&&f.bytes!==null&&sha(f.bytes)===byId.get(id).sha256?f.bytes:null;};
     const objectBytes=usable(pe.objectId);
@@ -487,18 +487,51 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       const bound=r.decision==='BOUND_CLAIMS';
       preservation.push({id,decision:r.decision,reasons:r.reasons,evidenceSha256:r.evidenceSha256,
         existenceAtMicros:bound?r.observations.map(o=>BigInt(o.claimedUpperBoundMicros))
-          .reduce((a,b)=>a>b?a:b).toString():null});
+          .reduce((a,b)=>a>b?a:b).toString():null,
+        // The lower bound of the first timestamp: genTime less its accuracy.
+        firstLowerBoundMicros:bound?(2n*BigInt(r.observations[0].genTimeMicros)-
+          BigInt(r.observations[0].claimedUpperBoundMicros)).toString():null});
       if(r.decision==='INDETERMINATE')reasons.push({id,code:'RETIREMENT_PRESERVATION_INDETERMINATE',ersReason:r.reasons[0]});
       else if(r.decision==='UNSUPPORTED')reasons.push({id,code:'RETIREMENT_PRESERVATION_UNSUPPORTED',ersReason:r.reasons[0]});
       else if(!bound)reasons.push({id,code:'RETIREMENT_PRESERVATION_INVALID',ersReason:r.reasons[0]});
     }
   }
   // Precedence: a rejection, then an unsupported preservation record, then anything indeterminate.
-  return {decision:reasons.some(x=>['RETIREMENT_BYTES_MISMATCH','RETIREMENT_PRESERVATION_INVALID'].includes(x.code))?
+  // draft-76 candidate: with continuity, the preservation records, ordered by the link that first lists
+  // each, form one growing RFC 4998 record: one new record per link, and each grows the one before.
+  let continuity,continuityOrder=[],onePerLink=true;
+  if(policy.preservationEvidence?.continuity===true){
+    const order=[],seenIds=new Set();
+    for(const c of claims){
+      const fresh=c.record.items.filter(x=>x.role==='preservation-evidence'&&!seenIds.has(x.id));
+      if(fresh.length>1)onePerLink=false;
+      if(fresh.length>1)reasons.push({id:fresh[1].id,code:'RETIREMENT_PRESERVATION_CONTINUITY',ersReason:'ERS_CONTINUITY_ONE_PER_LINK'});
+      for(const x of fresh){seenIds.add(x.id);order.push(x.id);}
+    }
+    const bytesOf=id=>{const f=provided.get(id);
+      return f&&f.bytes!==null&&byId.has(id)&&sha(f.bytes)===byId.get(id).sha256?f.bytes:null;};
+    continuity=[];
+    continuityOrder=order;
+    for(let k=1;k<order.length;k++){
+      const earlier=bytesOf(order[k-1]),later=bytesOf(order[k]);
+      if(!earlier||!later)continue;
+      const g=compareEvidenceRecords(earlier,later);
+      continuity.push({from:order[k-1],to:order[k],...g});
+      if(!g.growth)reasons.push({id:order[k],code:'RETIREMENT_PRESERVATION_CONTINUITY',ersReason:g.reason});
+    }
+  }
+  return {decision:reasons.some(x=>['RETIREMENT_BYTES_MISMATCH','RETIREMENT_PRESERVATION_INVALID',
+    'RETIREMENT_PRESERVATION_CONTINUITY'].includes(x.code))?
     'REJECTED':reasons.some(x=>x.code==='RETIREMENT_PRESERVATION_UNSUPPORTED')?'UNSUPPORTED':
     reasons.length?'INDETERMINATE':'BOUND_RETIREMENT_RETRIEVAL_CLAIMS',
   publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
   manifestSha256:sha(claim.raw),...chained,...(closing?{archiveId:closingId,transferCount:closing.count}:{}),
+  ...(continuity?{continuity:{steps:continuity,
+    // Continuous only when every step was judged and grows, and every record is bound.
+    continuous:onePerLink&&continuityOrder.length>0&&continuity.length===continuityOrder.length-1&&continuity.every(x=>x.growth)&&
+      continuityOrder.every(id=>preservation?.find(x=>x.id===id)?.decision==='BOUND_CLAIMS'),
+    firstLowerBoundMicros:preservation?.find(x=>x.id===continuityOrder[0])?.firstLowerBoundMicros??null,
+    existenceAtMicros:preservation?.find(x=>x.id===continuityOrder.at(-1))?.existenceAtMicros??null}}:{}),
   ...(preservation?{preservation,latestExistenceAtMicros:preservation.map(x=>x.existenceAtMicros).filter(Boolean)
     .map(BigInt).reduce((a,b)=>a>b?a:b,null)?.toString()??null}:{}),checkAt,itemCount:byId.size,reasons};
 }

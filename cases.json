@@ -1937,6 +1937,15 @@
     {"id":"preservation-ers-valid-and-indeterminate","expected":"RETIREMENT_PRESERVATION_INDETERMINATE","component":"raw-preservation-ers"},
     {"id":"preservation-ers-unsupported-and-rejected","expected":"RETIREMENT_PRESERVATION_UNSUPPORTED","component":"raw-preservation-ers"},
     {"id":"preservation-ers-object-not-original-document","expected":"RETIREMENT_INPUT","component":"raw-preservation-ers"},
-    {"id":"preservation-ers-timestamp-evidence-missing","expected":"RETIREMENT_INPUT","component":"raw-preservation-ers"}
+    {"id":"preservation-ers-timestamp-evidence-missing","expected":"RETIREMENT_INPUT","component":"raw-preservation-ers"},
+    {"id":"preservation-continuity-growing","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-timestamp-renewal-only","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-growing-without-continuity","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-fresh-record","expected":"RETIREMENT_PRESERVATION_CONTINUITY","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-fresh-record-without-continuity","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-algorithms-reordered","expected":"RETIREMENT_PRESERVATION_CONTINUITY","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-same-record-again","expected":"RETIREMENT_PRESERVATION_CONTINUITY","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-middle-record-missing","expected":"RETIREMENT_BYTES_MISSING","component":"raw-preservation-continuity"},
+    {"id":"preservation-continuity-two-new-in-one-link","expected":"RETIREMENT_PRESERVATION_CONTINUITY","component":"raw-preservation-continuity"}
   ]
 }
