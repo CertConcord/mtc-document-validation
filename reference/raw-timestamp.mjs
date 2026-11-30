@@ -36,14 +36,16 @@ function algorithm(value) {
   return oid(fields[0]);
 }
 
+// A SHA-256 or SHA-512 imprint; the caller states which one it admits.
 function imprint(value) {
   const fields = children(expect(value, 0x30));
   if (fields.length !== 2) bad('DER_MALFORMED');
   const hashOid = algorithm(fields[0]);
-  if (hashOid !== OID.sha256) bad('TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED');
+  const name = hashOid === OID.sha256 ? 'sha256' : hashOid === SHA512_OID ? 'sha512' : null;
+  if (!name) bad('TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED');
   const hash = content(expect(fields[1], 0x04));
-  if (hash.length !== 32) bad('TIMESTAMP_IMPRINT_LENGTH');
-  return hash;
+  if (hash.length !== (name === 'sha256' ? 32 : 64)) bad('TIMESTAMP_IMPRINT_LENGTH');
+  return {name, hash};
 }
 
 function integer(value, tag, min, max) {
@@ -232,7 +234,7 @@ function tsaAuthority(tsa, issuer, policy, genTime) {
 }
 
 function signedData(value, tsa, issuer, policy, covered, requestBytes,
-  requireRequestForNonce = true, admitAtsHashIndex = false) {
+  requireRequestForNonce = true, admitAtsHashIndex = false, imprintAlgorithm = 'sha256') {
   const contentInfo = children(expect(value, 0x30));
   if (contentInfo.length !== 2 || oid(contentInfo[0]) !== OID.signedData)
     bad('TIMESTAMP_CONTENT_TYPE_UNSUPPORTED');
@@ -263,10 +265,13 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
     bad('TIMESTAMP_TSA_NAME_MISMATCH');
   const atsHashIndexDer = signerInfo(signerInfos[0], tsa, signedContent, admitAtsHashIndex);
   if (info.policyOid !== policy.policyOid) bad('TIMESTAMP_POLICY_MISMATCH');
-  if (!info.messageImprint.equals(sha256(covered))) bad('TIMESTAMP_IMPRINT_MISMATCH');
+  if (info.messageImprint.name !== imprintAlgorithm) bad('TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED');
+  if (!info.messageImprint.hash.equals(createHash(imprintAlgorithm).update(covered).digest()))
+    bad('TIMESTAMP_IMPRINT_MISMATCH');
   if (requestBytes) {
     const asked = request(requestBytes);
-    if (!asked.imprint.equals(info.messageImprint)) bad('TIMESTAMP_REQUEST_IMPRINT_MISMATCH');
+    if (asked.imprint.name !== info.messageImprint.name || !asked.imprint.hash.equals(info.messageImprint.hash))
+      bad('TIMESTAMP_REQUEST_IMPRINT_MISMATCH');
     if (asked.policyOid && asked.policyOid !== info.policyOid)
       bad('TIMESTAMP_REQUEST_POLICY_MISMATCH');
     if (asked.nonce !== info.nonce) bad('TIMESTAMP_NONCE_MISMATCH');
@@ -328,8 +333,9 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
 
 // ERS embeds the original CMS ContentInfo, not a TimeStampResp. The request is
 // checked when retained; no response status is inferred from a bare token.
+// imprintAlgorithm (section 4.2 renewal chains only): 'sha512' admits a SHA-512 imprint instead of SHA-256.
 export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
-  tsaDer, issuerDer, policy, admitAtsHashIndex = false}) {
+  tsaDer, issuerDer, policy, admitAtsHashIndex = false, imprintAlgorithm = 'sha256'}) {
   if (![tokenDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
@@ -343,7 +349,8 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
     const issuer = certificate(issuerDer);
     return {decision: 'SIGNED_CLAIM', reasons: [], tokenSha256,
       ...signedData(one(Buffer.from(tokenDer), 0x30), tsa, issuer, policy,
-        coveredDer, requestDer, false, admitAtsHashIndex === true),
+        coveredDer, requestDer, false, admitAtsHashIndex === true,
+        imprintAlgorithm === 'sha512' ? 'sha512' : 'sha256'),
       requestBinding: requestDer ? 'CHECKED' : 'NOT_PROVIDED'};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;

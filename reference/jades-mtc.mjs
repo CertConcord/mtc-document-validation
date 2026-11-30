@@ -110,7 +110,7 @@ function certificateValues(list) {
 const sameSet = (list, expected) => list.length === expected.length && expected.every(e => list.some(c => c.equals(e)));
 
 // Section 6.6. A JAdES baseline signature (TS 119 182-1 V1.2.1) in flattened JWS
-// JSON serialization with an attached payload, signed with Ed25519 (RFC 8037, RFC 9864) by
+// JSON serialization with an attached payload, signed with Ed25519 (RFC 9864) or ML-DSA (RFC 9964) by
 // one retained standalone MTC certificate.
 export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, timestamp, lt, archive}) {
   if (typeof jwsJson !== 'string' || !Buffer.isBuffer(certificateDer)) fail('JADES_INPUT');

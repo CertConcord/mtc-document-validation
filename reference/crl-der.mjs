@@ -6,7 +6,6 @@ import {DerError, bitString, children, content, encodedTime, expect, extensions,
 const bad = code => { throw new DerError(code); };
 const OID = {
   rsaSha256: '1.2.840.113549.1.1.11',
-  ed25519: '1.3.101.112',
   authorityKeyIdentifier: '2.5.29.35',
   crlNumber: '2.5.29.20',
   issuingDistributionPoint: '2.5.29.28',

@@ -15,7 +15,7 @@ const OID = {
   longTermValidation: '0.4.0.1733.2.2', sha1: '1.3.14.3.2.26',
   erInternal: '1.2.840.113549.1.9.16.2.49', erExternal: '1.2.840.113549.1.9.16.2.50',
   certificateValues: '1.2.840.113549.1.9.16.2.23', revocationValues: '1.2.840.113549.1.9.16.2.24',
-  sha256: '2.16.840.1.101.3.4.2.1', sha512: '2.16.840.1.101.3.4.2.3', ed25519: '1.3.101.112'
+  sha256: '2.16.840.1.101.3.4.2.1', sha512: '2.16.840.1.101.3.4.2.3'
 };
 const fail = code => { throw new DerError(code); };
 const digest = (alg, bytes) => createHash(alg).update(bytes).digest();
@@ -332,7 +332,7 @@ function longTermValues({carried, records: carriedRecords, lt, timestamp, certif
     otherRevocationInfo: records.some(r => r.kind === 'OCSP')};
 }
 
-// Binds a detached CMS signature (RFC 5652, Ed25519 per RFC 8419) and its
+// Binds a detached CMS signature (RFC 5652; Ed25519 per RFC 8419 or ML-DSA per RFC 9882) and its
 // optional signature timestamp to one retained standalone MTC certificate.
 // MTC issuance comes from section 3.4; status, authority, history and
 // preservation stay with their own sections.

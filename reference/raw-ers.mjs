@@ -3,8 +3,12 @@ import {DerError, children, content, expect, oid, one, raw, smallInteger} from '
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 
 const SHA256 = '2.16.840.1.101.3.4.2.1';
+const SHA512 = '2.16.840.1.101.3.4.2.3';
+// Chain digest algorithms in increasing strength; a renewal chain may not be weaker.
+const ALGORITHMS = {[SHA256]: {name: 'sha256', size: 32, rank: 0}, [SHA512]: {name: 'sha512', size: 64, rank: 1}};
 const bad = code => { throw new DerError(code); };
-const hash = bytes => createHash('sha256').update(bytes).digest();
+const digestWith = name => bytes => createHash(name).update(bytes).digest();
+const hash = digestWith('sha256');
 const hex = bytes => hash(bytes).toString('hex');
 
 function sequence(items) {
@@ -22,20 +26,43 @@ function algorithm(value, tag = 0x30) {
   if (fields.length < 1 || fields.length > 2 ||
       (fields.length === 2 && !raw(fields[1]).equals(Buffer.from('0500', 'hex'))))
     bad('ERS_ALGORITHM_UNSUPPORTED');
-  if (oid(fields[0]) !== SHA256) bad('ERS_ALGORITHM_UNSUPPORTED');
+  const id = oid(fields[0]);
+  if (!ALGORITHMS[id]) bad('ERS_ALGORITHM_UNSUPPORTED');
+  return id;
 }
 
+// The hash algorithm of the timestamp's messageImprint (TSTInfo inside the token).
+function imprintAlgorithm(token) {
+  try {
+    const contentInfo = children(expect(one(token, 0x30), 0x30));
+    const signedData = children(expect(children(expect(contentInfo[1], 0xa0))[0], 0x30));
+    const encapsulated = children(expect(signedData[2], 0x30));
+    const tstInfo = children(one(content(expect(children(expect(encapsulated[1], 0xa0))[0], 0x04)), 0x30));
+    return oid(children(expect(children(expect(tstInfo[2], 0x30))[0], 0x30))[0]);
+  } catch (error) {
+    if (error instanceof DerError) bad('ERS_ARCHIVE_STRUCTURE');
+    throw error;
+  }
+}
+
+// RFC 4998: an ArchiveTimeStamp's algorithm is its digestAlgorithm, else the
+// timestamp's imprint algorithm; when both are present they are equal.
 function archive(value) {
   const fields = children(expect(value, 0x30));
   let at = 0;
-  if (fields[at]?.tag === 0xa0) algorithm(fields[at++], 0xa0);
+  const explicit = fields[at]?.tag === 0xa0 ? algorithm(fields[at++], 0xa0) : null;
+  const token = raw(expect(fields.at(-1), 0x30));
+  const imprinted = imprintAlgorithm(token);
+  if (explicit && explicit !== imprinted) bad('ERS_TIMESTAMP_IMPRINT_ALGORITHM');
+  const digestAlgorithm = explicit ?? imprinted;
+  if (!ALGORITHMS[digestAlgorithm]) bad('ERS_ALGORITHM_UNSUPPORTED');
   if (fields[at]?.tag === 0xa1) bad('ERS_ATTRIBUTES_UNSUPPORTED');
   let tree = null;
   if (fields[at]?.tag === 0xa2) {
     tree = children(fields[at++]).map(level => {
       const hashes = children(expect(level, 0x30)).map(item => {
         const bytes = content(expect(item, 0x04));
-        if (bytes.length !== 32) bad('ERS_HASH_LENGTH');
+        if (bytes.length !== ALGORITHMS[digestAlgorithm].size) bad('ERS_HASH_LENGTH');
         return bytes;
       });
       if (!hashes.length) bad('ERS_TREE_EMPTY');
@@ -46,17 +73,14 @@ function archive(value) {
     if (!tree.length) bad('ERS_TREE_EMPTY');
   }
   if (at !== fields.length - 1) bad('ERS_ARCHIVE_STRUCTURE');
-  const token = raw(expect(fields[at], 0x30));
-  return {token, tree};
+  return {token, tree, digestAlgorithm};
 }
 
 function record(bytes) {
   const fields = children(one(bytes, 0x30));
   if (fields.length < 3 || fields.length > 5 || smallInteger(fields[0]) !== 1)
     bad('ERS_VERSION_UNSUPPORTED');
-  const algorithms = children(expect(fields[1], 0x30));
-  if (algorithms.length !== 1) bad('ERS_ALGORITHM_UNSUPPORTED');
-  algorithm(algorithms[0]);
+  const algorithms = children(expect(fields[1], 0x30)).map(item => algorithm(item));
   let at = 2;
   if (fields[at]?.tag === 0xa0) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
   if (fields[at]?.tag === 0xa1) bad('ERS_ENCRYPTION_UNSUPPORTED');
@@ -64,22 +88,36 @@ function record(bytes) {
   const chains = children(expect(fields[at], 0x30)).map(chain => {
     const stamps = children(expect(chain, 0x30));
     if (!stamps.length) bad('ERS_CHAIN_EMPTY');
-    return {encoded: raw(chain), stamps: stamps.map(archive)};
+    const parsed = stamps.map(archive);
+    // RFC 4998 section 5.3 step 2: one hash algorithm within a chain.
+    const digestAlgorithm = parsed[0].digestAlgorithm;
+    if (parsed.some(item => item.digestAlgorithm !== digestAlgorithm)) bad('ERS_CHAIN_ALGORITHM_MIXED');
+    return {encoded: raw(chain), stamps: parsed, digestAlgorithm};
   });
   if (!chains.length) bad('ERS_SEQUENCE_EMPTY');
+  // The initial chain is SHA-256 (section 6.4 binds a SHA-256 ContentInfo hash). As a
+  // profile rule, a renewal chain is not weaker than the one before.
+  if (chains[0].digestAlgorithm !== SHA256) bad('ERS_INITIAL_ALGORITHM');
+  for (let i = 1; i < chains.length; i++)
+    if (ALGORITHMS[chains[i].digestAlgorithm].rank < ALGORITHMS[chains[i - 1].digestAlgorithm].rank)
+      bad('ERS_ALGORITHM_DOWNGRADE');
+  // digestAlgorithms is exactly the set of algorithms the chains use (RFC 4998).
+  const used = new Set(chains.map(chain => chain.digestAlgorithm));
+  if (algorithms.length !== used.size || new Set(algorithms).size !== algorithms.length ||
+      algorithms.some(id => !used.has(id))) bad('ERS_ALGORITHM_UNSUPPORTED');
   return chains;
 }
 
-function treePreimage(source, reduced) {
+function treePreimage(source, reduced, digest = hash) {
   if (!reduced) return source;
-  let current = hash(source), preimage;
+  let current = digest(source), preimage;
   for (let index = 0; index < reduced.length; index++) {
     const level = reduced[index];
     if (index === 0 && !level.some(value => value.equals(current)))
       bad('ERS_TREE_BINDING');
     const nodes = index === 0 ? level : [current, ...level].sort(Buffer.compare);
     preimage = Buffer.concat(nodes);
-    current = hash(preimage);
+    current = digest(preimage);
   }
   return preimage;
 }
@@ -133,17 +171,19 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
         if (!supplied || !Buffer.isBuffer(supplied.tsaDer) ||
             !Buffer.isBuffer(supplied.issuerDer) || !supplied.policy)
           bad('ERS_TIMESTAMP_EVIDENCE_MISSING');
+        // Every hash of this chain, including the renewal inputs, uses the chain's algorithm.
+        const chainDigest = digestWith(ALGORITHMS[chains[chain].digestAlgorithm].name);
         let source, historyHash;
         if (chain === 0 && index === 0) source = objectDer;
         else if (index > 0) source = previousToken;
         else {
           const previousSequence = sequence(priorChains);
-          historyHash = hash(previousSequence);
-          source = Buffer.concat([hash(objectDer), historyHash]);
+          historyHash = chainDigest(previousSequence);
+          source = Buffer.concat([chainDigest(objectDer), historyHash]);
         }
         let coveredDer;
         try {
-          coveredDer = treePreimage(source, stamp.tree);
+          coveredDer = treePreimage(source, stamp.tree, chainDigest);
         } catch (error) {
           if (error instanceof DerError && error.code === 'ERS_TREE_BINDING' &&
               chain > 0 && index === 0 &&
@@ -153,8 +193,9 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
               evidenceSha256};
           throw error;
         }
+        // The timestamp imprint uses the chain's algorithm.
         const claim = assessRawTimestampToken({...supplied,
-          tokenDer: stamp.token, coveredDer});
+          tokenDer: stamp.token, coveredDer, imprintAlgorithm: ALGORITHMS[chains[chain].digestAlgorithm].name});
         if (claim.decision !== 'SIGNED_CLAIM') {
           if (chain > 0 && index === 0 && !stamp.tree &&
               claim.reasons[0] === 'TIMESTAMP_IMPRINT_MISMATCH' &&

@@ -672,6 +672,20 @@ for(const item of [timestampMlDsa.covered,timestampMlDsa.issuer,timestampMlDsa.c
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
 }
 for(const v of timestampMlDsaCases.cases)assert(Object.hasOwn(timestampMlDsa.tokens,v.token)&&Object.hasOwn(timestampMlDsa.policies,v.tsa),v.id);
+const ersSha512=json('vectors/raw-ers-sha512.json');
+const ersSha512Cases=json('vectors/raw-ers-sha512-cases.json');
+assert.equal(ersSha512.format,'original-ers-sha512-renewal-corpus-v1');
+assert.equal(ersSha512Cases.format,'original-ers-sha512-renewal-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ers-sha512')
+  .map(x=>[x.id,x.expected]),ersSha512Cases.cases.map(x=>[x.id,x.reason??x.expected]));
+for(const item of [ersSha512.object,...Object.values(ersSha512.records)]){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
+for(const v of ersSha512Cases.cases)assert(Object.hasOwn(ersSha512.records,v.record),v.id);
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ers-sha512-timestamp')
+  .map(x=>[x.id,x.expected]),ersSha512Cases.timestampCases.map(x=>[x.id,x.reason]));
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
