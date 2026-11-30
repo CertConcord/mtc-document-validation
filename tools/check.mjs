@@ -702,6 +702,12 @@ assert.equal(archiveCdp.format,'original-archive-tsa-cdp-corpus-v1');
 assert.equal(archiveCdpCases.format,'original-archive-tsa-cdp-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-tsa-cdp')
   .map(x=>[x.id,x.expected]),archiveCdpCases.cases.map(x=>[x.id,x.expected]));
+const idpDelta=json('vectors/raw-archive-tsa-idp-delta.json');
+const idpDeltaCases=json('vectors/raw-archive-tsa-idp-delta-cases.json');
+assert.equal(idpDelta.format,'original-archive-tsa-idp-delta-corpus-v1');
+assert.equal(idpDeltaCases.format,'original-archive-tsa-idp-delta-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-tsa-idp-delta')
+  .map(x=>[x.id,x.expected]),idpDeltaCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

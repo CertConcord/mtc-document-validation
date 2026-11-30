@@ -43,21 +43,13 @@
       "id": "archive-tsa-cdp-idp-crl-ignored",
       "item": "lta-cdp-idp-crl-ignored",
       "tsa": "twouri",
-      "expected": "CADES_LTA_BOUND_CLAIMS",
-      "tsaStatus": [
-        "NOT_REVOKED_IN_EVIDENCE",
-        "NOT_REVOKED_IN_EVIDENCE"
-      ]
+      "expected": "ARCHIVE_TSA_REVOKED"
     },
     {
       "id": "archive-tsa-cdp-delta-crl-ignored",
       "item": "lta-cdp-delta-crl-ignored",
       "tsa": "twouri",
-      "expected": "CADES_LTA_BOUND_CLAIMS",
-      "tsaStatus": [
-        "NOT_REVOKED_IN_EVIDENCE",
-        "NOT_REVOKED_IN_EVIDENCE"
-      ]
+      "expected": "ARCHIVE_TSA_REVOKED"
     }
   ]
 }

@@ -62,10 +62,26 @@ function revokedEntry(value) {
     hasExtensions: fields.length === 3};
 }
 
+// negativeEvidence (section 6.3 only): a revocation the issuer lists for the target's serial
+// is evidence about that certificate even in a partitioned (IDP) or delta CRL; an indirect
+// CRL and a partition of CA or attribute certificates stay unsupported.
+// Nothing is read from a serial the CRL does not list.
+function partitionScope(value) {
+  for (const field of children(one(value, 0x30))) {
+    if (field.tag === 0xa0 || field.tag === 0x83) continue;
+    if (![0x81, 0x82, 0x84, 0x85].includes(field.tag) || content(field).length !== 1 ||
+        ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
+    // Only onlyContainsUserCerts may be set: an indirect CRL, or a partition of CA or
+    // attribute certificates, is not evidence about this TSA certificate here.
+    if (content(field)[0] === 0xff && field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
+  }
+}
+
 // mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
 // own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 export function parseCrl({recordDer, target, issuer, directMtcCa = false,
-  allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false}) {
+  allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
+  negativeEvidence = false}) {
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
@@ -120,9 +136,14 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     const wrapper = children(fields[at++]);
     if (wrapper.length !== 1) bad('DER_MALFORMED');
     const ext = extensions(wrapper[0]);
-    if (ext.has(OID.issuingDistributionPoint)) bad('CRL_PARTITION_UNSUPPORTED');
-    if (ext.has(OID.deltaCrlIndicator)) bad('CRL_DELTA_UNSUPPORTED');
-    for (const [, item] of ext) if (item.critical)
+    const partition = ext.get(OID.issuingDistributionPoint);
+    if (partition && !negativeEvidence) bad('CRL_PARTITION_UNSUPPORTED');
+    if (partition) partitionScope(partition.value);
+    const delta = ext.get(OID.deltaCrlIndicator);
+    if (delta && !negativeEvidence) bad('CRL_DELTA_UNSUPPORTED');
+    if (delta) positiveInteger(one(delta.value, 0x02));
+    for (const [id, item] of ext) if (item.critical &&
+        !(negativeEvidence && [OID.issuingDistributionPoint, OID.deltaCrlIndicator].includes(id)))
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
   if (at !== fields.length) bad('DER_MALFORMED');
