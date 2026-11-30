@@ -1149,6 +1149,17 @@ assert.equal(noRevAvail.format,'original-no-rev-avail-der-v1');
 assert.equal(noRevAvailCases.format,'original-no-rev-avail-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-no-rev-avail')
   .map(x=>[x.id,x.expected]),[...noRevAvailCases.cases,...noRevAvailCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+const wrapperCases=json('vectors/raw-wrapper-mapping-cases.json');
+assert.equal(wrapperCases.format,'original-wrapper-mapping-cases-v1');
+for(const f of ['cades','jades','pades'])assert.equal(json(`vectors/raw-wrapper-${f}.json`).format,`original-wrapper-${f}-corpus-v1`);
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-wrapper-mapping')
+  .map(x=>[x.id,x.expected]),wrapperCases.cases.map(x=>[x.id,x.reason]));
+const criticalFreshest=json('vectors/raw-critical-freshest.json');
+const criticalFreshestCases=json('vectors/raw-critical-freshest-cases.json');
+assert.equal(criticalFreshest.format,'original-critical-freshest-der-v1');
+assert.equal(criticalFreshestCases.format,'original-critical-freshest-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-critical-freshest')
+  .map(x=>[x.id,x.expected]),criticalFreshestCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

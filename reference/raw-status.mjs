@@ -49,10 +49,14 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
 
   const recordSha256 = digest(recordDer);
   let observation, baseThisUpdate = null, reasonParts = [], targetNotAfter = null, targetSerial = null, targetIssuerName = null;
-  let noRevocation = false;
+  let noRevocation = false, freshestRequired = false;
   try {
     const target = certificate(targetDer);
     noRevocation = noRevocationAvailable(target, 'TARGET');
+    // A critical freshestCRL: the certificate is not used "without first retrieving and checking the freshest CRL"
+    // (X.509 (10/2019) section 9.6.2.6), so only a base CRL with its delta can show it is not revoked; an OCSP response
+    // is not that CRL.
+    freshestRequired = target.extensions.get('2.5.29.46')?.critical === true && (kind === 'OCSP' || deltaDer === undefined);
     targetNotAfter = target.validUntil;
     const issuer = certificate(issuerDer);
     targetSerial = BigInt('0x' + target.serial);
@@ -282,6 +286,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
   if (observation.status === 'UNKNOWN') return decision('UNKNOWN', null, observed);
   // A record cannot show that a noRevAvail target is not revoked; a listed revocation still decides (draft-105).
   if (noRevocation && !negativeEvidence) return decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE', observed);
+  if (freshestRequired && !negativeEvidence) return decision('INDETERMINATE', 'CRL_FRESHEST_REQUIRED', observed);
   return decision('GOOD', null, observed);
 }
 
