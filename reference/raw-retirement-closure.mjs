@@ -1,6 +1,6 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
-import {assessMonitoredHead} from './raw-publication-witness.mjs';
+import {assessPublishedHead} from './raw-publication-witness.mjs';
 import {MTC_ALGORITHMS} from './cert-der.mjs';
 import {assessRawErs,compareEvidenceRecords} from './raw-ers.mjs';
 import {children,one} from './der.mjs';
@@ -224,6 +224,8 @@ function snapshotPublication(value){
   for(let i=0;i<count;i++)entries.push(bytes(sourceEntries[i],'RETIREMENT_INPUT'));
   const head={raw:bytes(sourceHead.raw,'RETIREMENT_INPUT'),
     signature:bytes(sourceHead.signature,'RETIREMENT_INPUT')};
+  if(sourceHead.transitionSignature!==undefined)
+    head.transitionSignature=bytes(sourceHead.transitionSignature,'RETIREMENT_INPUT');
   const monitor={raw:bytes(sourceMonitor.raw,'RETIREMENT_INPUT'),
     signature:bytes(sourceMonitor.signature,'RETIREMENT_INPUT')};
   const proof=bytes(sourceProof,'RETIREMENT_INPUT');
@@ -313,19 +315,21 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
   if(certificateForm==='relative')relativeProofItems(policy,required);
   const inventoryKey=key(inventorySpki),archiveKey=key(archiveSpki);
   const logKey=key(logSpki),monitorKey=key(monitorSpki);
-  // Every monitor of a monitorSuccession is a publication key distinct from the section 4.2 keys.
-  const succession=publicationPolicy.monitorSuccession===undefined?undefined:
-    Array.isArray(publicationPolicy.monitorSuccession)?publicationPolicy.monitorSuccession.map(row=>row&&
-      {monitorId:row.monitorId,monitorPublicKeySpkiBase64:row.monitorPublicKeySpkiBase64,
-        ...(row.until===undefined?{}:{until:row.until})}):fail('RETIREMENT_INPUT');
+  // Every listed monitor and log key is a publication key distinct from the section 4.2 keys.
+  const copyList=(list,fields)=>list===undefined?undefined:
+    Array.isArray(list)?list.map(row=>row&&Object.fromEntries([...fields,'until']
+      .filter(f=>row[f]!==undefined).map(f=>[f,row[f]]))):fail('RETIREMENT_INPUT');
+  const succession=copyList(publicationPolicy.monitorSuccession,['monitorId','monitorPublicKeySpkiBase64']);
+  const logSuccession=copyList(publicationPolicy.logKeySuccession,['logPublicKeySpkiBase64']);
   const keys=[inventoryKey.der,archiveKey.der,logKey.der,monitorKey.der,
-    ...(succession??[]).slice(1).map(row=>key(row?.monitorPublicKeySpkiBase64).der)];
+    ...(succession??[]).slice(1).map(row=>key(row?.monitorPublicKeySpkiBase64).der),
+    ...(logSuccession??[]).slice(1).map(row=>key(row?.logPublicKeySpkiBase64).der)];
   for(let i=0;i<keys.length;i++)for(let j=0;j<i;j++)
     if(keys[i].equals(keys[j]))fail('RETIREMENT_KEY');
   const original=snapshotPublication(publication);
-  const witness=assessMonitoredHead({
-    policy:{logId,monitorId,logPublicKeySpkiBase64:logSpki,
-      monitorPublicKeySpkiBase64:monitorSpki,...(succession?{monitorSuccession:succession}:{})},
+  const witness=assessPublishedHead({
+    policy:{logId,monitorId,logPublicKeySpkiBase64:logSpki,monitorPublicKeySpkiBase64:monitorSpki,
+      ...(succession?{monitorSuccession:succession}:{}),...(logSuccession?{logKeySuccession:logSuccession}:{})},
     ...original,anchor,knownAt:checkAt});
   const rotation=version===3?rotationPolicy(policy,keys):null;
   const domain=[null,MANIFEST_DOMAIN,MANIFEST_DOMAIN_V2,MANIFEST_DOMAIN_V3][version];

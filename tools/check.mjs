@@ -968,6 +968,24 @@ assert.equal(retirementMonitors.format,'original-retirement-monitors-corpus-v1')
 assert.equal(retirementMonitorsCases.format,'original-retirement-monitors-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-monitors')
   .map(x=>[x.id,x.expected]),retirementMonitorsCases.cases.map(x=>[x.id,x.expected]));
+const logKeySuccession=json('vectors/raw-log-key-succession.json');
+const logKeySuccessionCases=json('vectors/raw-log-key-succession-cases.json');
+assert.equal(logKeySuccession.format,'original-log-key-succession-corpus-v1');
+assert.equal(logKeySuccessionCases.format,'original-log-key-succession-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-log-key-succession')
+  .map(x=>[x.id,x.expected]),logKeySuccessionCases.cases.map(x=>[x.id,x.expected]));
+const custodyLogKeys=json('vectors/raw-custody-log-keys.json');
+const custodyLogKeysCases=json('vectors/raw-custody-log-keys-cases.json');
+assert.equal(custodyLogKeys.format,'original-custody-log-keys-corpus-v1');
+assert.equal(custodyLogKeysCases.format,'original-custody-log-keys-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-log-keys')
+  .map(x=>[x.id,x.expected]),custodyLogKeysCases.cases.map(x=>[x.id,x.expected]));
+const retirementSuccessors=json('vectors/raw-retirement-successors.json');
+const retirementSuccessorsCases=json('vectors/raw-retirement-successors-cases.json');
+assert.equal(retirementSuccessors.format,'original-retirement-successors-corpus-v1');
+assert.equal(retirementSuccessorsCases.format,'original-retirement-successors-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-successors')
+  .map(x=>[x.id,x.expected]),retirementSuccessorsCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
