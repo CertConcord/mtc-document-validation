@@ -55,7 +55,7 @@
    "id": "partitioned-crl-idp-user-certificates-without-point",
    "format": "classic",
    "crl": "crl-idp-user-no-dp",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "REVOKED"
   },
   {
    "id": "partitioned-crl-idp-user-certificates-with-point",
