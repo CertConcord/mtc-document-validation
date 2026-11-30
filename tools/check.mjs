@@ -1143,6 +1143,12 @@ assert.equal(crlScopeExtensions.format,'original-crl-scope-extensions-der-v1');
 assert.equal(crlScopeExtensionsCases.format,'original-crl-scope-extensions-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-crl-scope-extensions')
   .map(x=>[x.id,x.expected]),crlScopeExtensionsCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const noRevAvail=json('vectors/raw-no-rev-avail.json');
+const noRevAvailCases=json('vectors/raw-no-rev-avail-cases.json');
+assert.equal(noRevAvail.format,'original-no-rev-avail-der-v1');
+assert.equal(noRevAvailCases.format,'original-no-rev-avail-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-no-rev-avail')
+  .map(x=>[x.id,x.expected]),[...noRevAvailCases.cases,...noRevAvailCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

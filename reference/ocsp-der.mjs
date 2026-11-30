@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  strictEcdsaSignature} from './cert-der.mjs';
+  noRevocationAvailable, strictEcdsaSignature} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -212,12 +212,14 @@ const keyUsageBit = (cert, mask) => {
 // compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; a
 // later one does not affect the response.
 function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa}) {
+  // A noRevAvail responder has no status a CRL can show, and names no distribution point (draft-105).
+  const noRevocation = noRevocationAvailable(responder, 'RESPONDER');
   let observed;
   try {
     observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa});
   } catch (error) {
     if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
-      bad('RESPONDER_CRL_SCOPE');
+      bad(noRevocation ? 'RESPONDER_NO_REVOCATION_AVAILABLE' : 'RESPONDER_CRL_SCOPE');
     throw error;
   }
   if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
@@ -228,10 +230,10 @@ function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa})
   // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
   // before that notAfter (expiredCertsOnCRL, draft-99).
   if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
-  if (observed.status !== 'REVOKED') return;
+  if (observed.status !== 'REVOKED') { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
   const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
     ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
-  if (effective > producedAt) return;
+  if (effective > producedAt) { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
   bad(observed.reason === 6 ? 'RESPONDER_HELD' : 'RESPONDER_REVOKED');
 }
 

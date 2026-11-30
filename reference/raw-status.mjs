@@ -1,4 +1,4 @@
-import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
+import {certificate, admittedIssuer, admittedMtcIssuer, digest, noRevocationAvailable, outerSignatureAlgorithm} from './cert-der.mjs';
 import {DerError} from './der.mjs';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired} from './ocsp-der.mjs';
@@ -49,8 +49,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
 
   const recordSha256 = digest(recordDer);
   let observation, baseThisUpdate = null, reasonParts = [], targetNotAfter = null, targetSerial = null, targetIssuerName = null;
+  let noRevocation = false;
   try {
     const target = certificate(targetDer);
+    noRevocation = noRevocationAvailable(target, 'TARGET');
     targetNotAfter = target.validUntil;
     const issuer = certificate(issuerDer);
     targetSerial = BigInt('0x' + target.serial);
@@ -179,8 +181,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (!(error instanceof DerError)) throw error;
     const unresolved = ['OCSP_TARGET_NOT_FOUND', 'OCSP_NONCE_REQUEST_MISSING',
       'OCSP_RESPONSE_UNAVAILABLE',
-      'RESPONDER_REVOCATION_UNRESOLVED', 'RESPONDER_HELD', 'CRL_TARGET_SCOPE_UNPROVEN',
+      'RESPONDER_REVOCATION_UNRESOLVED', 'RESPONDER_HELD', 'RESPONDER_NO_REVOCATION_AVAILABLE', 'CRL_TARGET_SCOPE_UNPROVEN',
       'CRL_DISTRIBUTION_NOT_ADMITTED'].includes(error.code);
+    // A noRevAvail target names no distribution point, so no CRL is in scope for it (draft-105).
+    if (noRevocation && error.code === 'CRL_TARGET_SCOPE_UNPROVEN' && !negativeEvidence)
+      return {kind, recordSha256, stateAt, knownAt, ...decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE')};
     const unsupported = error.code.endsWith('_UNSUPPORTED') || error.code === 'DER_UNSUPPORTED';
     return {kind, recordSha256, stateAt, knownAt,
       ...decision(unresolved ? 'INDETERMINATE' : unsupported ? 'UNSUPPORTED' : 'REJECTED', error.code)};
@@ -275,6 +280,8 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       stateAt > observation.nextUpdate)
     return decision('INDETERMINATE', 'STATUS_INTERVAL_NOT_COVERED', observed);
   if (observation.status === 'UNKNOWN') return decision('UNKNOWN', null, observed);
+  // A record cannot show that a noRevAvail target is not revoked; a listed revocation still decides (draft-105).
+  if (noRevocation && !negativeEvidence) return decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE', observed);
   return decision('GOOD', null, observed);
 }
 

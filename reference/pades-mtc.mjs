@@ -450,7 +450,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
-      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN'].includes(error.code) ? 'INDETERMINATE' : 'REJECTED',
+      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE'].includes(error.code)
+        ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, pdfSha256};
   }
 }
