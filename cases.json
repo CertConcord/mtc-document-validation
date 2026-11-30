@@ -1093,6 +1093,19 @@
     {"id":"mtc-mldsa87-crl-signature-with-context","expected":"CRL_SIGNATURE_INVALID","component":"raw-mtc-status-mldsa"},
     {"id":"mtc-mldsa87-crl-null-parameters","expected":"CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mtc-status-mldsa"},
     {"id":"mtc-mldsa87-ocsp-null-parameters","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mtc-status-mldsa"},
-    {"id":"mtc-ed25519-ca-mldsa87-crl-signature","expected":"CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mtc-status-mldsa"}
+    {"id":"mtc-ed25519-ca-mldsa87-crl-signature","expected":"CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mtc-status-mldsa"},
+    {"id":"cades-mldsa87-signer","expected":"CADES_BOUND_CLAIMS","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa44-signer","expected":"CADES_BOUND_CLAIMS","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signer-algorithm-ed25519","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signer-algorithm-mldsa44","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signer-null-parameters","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signature-one-byte-short","expected":"CADES_SIGNATURE","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signature-by-other-key","expected":"CADES_SIGNATURE","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signature-with-context","expected":"CADES_SIGNATURE","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa65-signer-unsupported","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"cades-mldsa87-signer-hash-mldsa-algorithm","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"cades-ed25519-certificate-mldsa87-signer-algorithm","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
+    {"id":"pades-mldsa87-signer","expected":"PADES_BOUND_CLAIMS","component":"raw-cades-mldsa-pades"},
+    {"id":"pades-mldsa87-signer-algorithm-mldsa44","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa-pades"}
   ]
 }
