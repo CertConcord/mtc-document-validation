@@ -209,15 +209,14 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   if (sid.length !== 2 || !raw(expect(sid[0], 0x30)).equals(tsa.issuer) ||
       positiveInteger(sid[1]) !== tsa.serial) bad('TIMESTAMP_SIGNER_MISMATCH');
   // The digest and signature algorithms must both be those of the admitted profile. RSA:
-  // rsaEncryption (RFC 5754) or the matching shaNNNWithRSAEncryption, with NULL parameters
-  // (for SHA-256 absent parameters stay accepted, as before);
+  // rsaEncryption (RFC 5754) or the matching shaNNNWithRSAEncryption, with NULL or absent
+  // parameters (RFC 4055 section 5; anything else is DER_UNSUPPORTED);
   // ECDSA and ML-DSA: parameters absent (RFC 5758 section 3.2, RFC 9882).
   const profile = signatureProfile(tsa, policy);
   const signatureFields = children(expect(fields[4], 0x30));
   const signatureOid = algorithm(fields[4]);
   if (algorithm(fields[2]) !== profile.digestOid ||
-      (profile.kind === 'rsa' ? ![OID.rsa, RSA_WITH[profile.digest]].includes(signatureOid) ||
-          (signatureFields.length !== 2 && profile.digest !== 'sha256')
+      (profile.kind === 'rsa' ? ![OID.rsa, RSA_WITH[profile.digest]].includes(signatureOid)
         : signatureOid !== profile.signatureOid || signatureFields.length !== 1))
     bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const attrs = attributes(fields[3]);
@@ -236,23 +235,31 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
     bad('TIMESTAMP_CONTENT_TYPE_MISMATCH');
   if (!content(expect(attrs.get(OID.messageDigest), 0x04)).equals(createHash(profile.digest).update(signedContent).digest()))
     bad('TIMESTAMP_CONTENT_DIGEST_MISMATCH');
+  // ESSCertIDv2 (RFC 5816) binds the signer with SHA-256. The RFC 3161 ESSCertID (SHA-1) is
+  // admitted only when the policy says legacyEssCertId; the TSA certificate is already fixed by
+  // its SHA-256 in the policy, so the binding only has to name that certificate. When both are
+  // present, both must name it.
   const signingCert = attrs.get(OID.signingCertificateV2);
-  if (attrs.has(OID.signingCertificate) && signingCert)
-    bad('TIMESTAMP_ESS_DUAL_UNSUPPORTED');
-  if (attrs.has(OID.signingCertificate)) bad('TIMESTAMP_ESS_LEGACY_UNSUPPORTED');
-  if (!signingCert) bad('TIMESTAMP_ESS_MISSING');
-  const signingFields = children(expect(signingCert, 0x30));
-  if (signingFields.length !== 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
-  const certs = children(expect(signingFields[0], 0x30));
-  if (certs.length !== 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
-  const identifier = children(expect(certs[0], 0x30));
-  let index = 0;
-  if (identifier[index]?.tag === 0x30 && algorithm(identifier[index++]) !== OID.sha256)
-    bad('TIMESTAMP_ESS_ALGORITHM_UNSUPPORTED');
-  if (identifier.length !== index + 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
-  const certHash = content(expect(identifier[index], 0x04));
-  if (certHash.length !== 32 || !certHash.equals(sha256(tsa.encoded)))
-    bad('TIMESTAMP_ESS_CERT_MISMATCH');
+  const legacy = attrs.get(OID.signingCertificate);
+  if (legacy && policy.legacyEssCertId !== true)
+    bad(signingCert ? 'TIMESTAMP_ESS_DUAL_UNSUPPORTED' : 'TIMESTAMP_ESS_LEGACY_UNSUPPORTED');
+  if (!signingCert && !legacy) bad('TIMESTAMP_ESS_MISSING');
+  const essCertId = (attribute, v2) => {
+    const signingFields = children(expect(attribute, 0x30));
+    if (signingFields.length !== 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    const certs = children(expect(signingFields[0], 0x30));
+    if (certs.length !== 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    const identifier = children(expect(certs[0], 0x30));
+    let index = 0;
+    if (v2 && identifier[index]?.tag === 0x30 && algorithm(identifier[index++]) !== OID.sha256)
+      bad('TIMESTAMP_ESS_ALGORITHM_UNSUPPORTED');
+    if (identifier.length !== index + 1) bad('TIMESTAMP_ESS_UNSUPPORTED');
+    const certHash = content(expect(identifier[index], 0x04));
+    const expected = createHash(v2 ? 'sha256' : 'sha1').update(tsa.encoded).digest();
+    if (!certHash.equals(expected)) bad('TIMESTAMP_ESS_CERT_MISMATCH');
+  };
+  if (legacy) essCertId(legacy, false);
+  if (signingCert) essCertId(signingCert, true);
   return admitAtsHashIndex ? atsHashIndex(fields[6]) : null;
 }
 
@@ -341,7 +348,8 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
       !/^[a-f0-9]{64}$/.test(policy.tsaSha256 ?? '') ||
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
       !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
-      !validDigest(policy.signatureDigest))
+      !validDigest(policy.signatureDigest) ||
+      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean'))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const recordSha256 = digest(responseDer);
   try {
@@ -445,7 +453,8 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
       !/^[a-f0-9]{64}$/.test(policy.tsaSha256 ?? '') ||
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
       !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
-      !validDigest(policy.signatureDigest))
+      !validDigest(policy.signatureDigest) ||
+      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean'))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const tokenSha256 = digest(tokenDer);
   try {

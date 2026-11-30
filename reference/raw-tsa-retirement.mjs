@@ -34,7 +34,8 @@ export function assessRawTsaRetirement(input) {
   const timestampPolicy = tp && {tsaSha256: tp.tsaSha256,
     issuerSha256: tp.issuerSha256, policyOid: tp.policyOid,
     maxAccuracyMicros: tp.maxAccuracyMicros,
-    ...(tp.signatureDigest === undefined ? {} : {signatureDigest: tp.signatureDigest})};
+    ...(tp.signatureDigest === undefined ? {} : {signatureDigest: tp.signatureDigest}),
+    ...(tp.legacyEssCertId === undefined ? {} : {legacyEssCertId: tp.legacyEssCertId})};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
     sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint};
   const admittedReceipt = receipt == null ? null : {

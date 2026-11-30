@@ -756,6 +756,12 @@ assert.equal(tsaAlgorithms.format,'original-tsa-algorithms-corpus-v1');
 assert.equal(tsaAlgorithmsCases.format,'original-tsa-algorithms-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-tsa-algorithms')
   .map(x=>[x.id,x.expected]),tsaAlgorithmsCases.cases.map(x=>[x.id,x.expected]));
+const legacyEss=json('vectors/raw-legacy-ess.json');
+const legacyEssCases=json('vectors/raw-legacy-ess-cases.json');
+assert.equal(legacyEss.format,'original-legacy-ess-corpus-v1');
+assert.equal(legacyEssCases.format,'original-legacy-ess-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-legacy-ess')
+  .map(x=>[x.id,x.expected]),legacyEssCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
