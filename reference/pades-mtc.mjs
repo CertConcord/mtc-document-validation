@@ -367,7 +367,7 @@ function signingCertificatePresent(signedData, certificateDer) {
 // revision with one ETSI.CAdES.detached signature field: the ByteRange bytes are
 // the section 6.1 document, and at B-LT the DSS of a later revision carries the
 // section 6.2 certificates and status records.
-export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, timestamp, lt, archive}) {
+export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, relative, timestamp, lt, archive}) {
   if (!Buffer.isBuffer(pdfBytes) || !Buffer.isBuffer(certificateDer)) fail('PADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
@@ -375,13 +375,16 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
   // The archive admission is one TSA or an array of one to four distinct TSAs.
   const admitted = archive === undefined ? null : archiveAuthorities(archive);
   if (archive !== undefined && (lt === undefined || !admitted)) fail('PADES_INPUT');
+  // One issuance input; a landmark-relative signing certificate is admitted at B-B and B-T.
+  if ((mtcPolicy === undefined) === (relative === undefined) || (relative !== undefined && lt !== undefined))
+    fail('PADES_INPUT');
   const pdfSha256 = digest(pdfBytes);
   try {
     const revs = revisions(pdfBytes);
     const signed = signedRevision(pdfBytes, revs);
     const {dss, atFirst, atLast, stamps} = laterRevisions(pdfBytes, revs, signed, archive !== undefined);
     const cades = assessCadesMtcSignature({signedDataDer: signed.signedData, documentDer: signed.signedBytes,
-      certificateDer, mtcPolicy, ...(timestamp ? {timestamp} : {})});
+      certificateDer, ...(relative === undefined ? {mtcPolicy} : {relative}), ...(timestamp ? {timestamp} : {})});
     if (cades.decision !== 'CADES_BOUND_CLAIMS') return {decision: cades.decision, reason: cades.reason, pdfSha256};
     signingCertificatePresent(signed.signedData, certificateDer);
     let longTerm = null;
@@ -434,6 +437,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
       mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256,
+      issuance: cades.issuance, ...(cades.relativeIssuance ? {relativeIssuance: cades.relativeIssuance} : {}),
       timestamp: cades.timestamp && {...cades.timestamp, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),
       ...(documentTimestamps.length ? {documentTimestamps,

@@ -1,7 +1,7 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
-import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
+import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
@@ -138,7 +138,7 @@ const sameSet = (list, expected) => list.length === expected.length && expected.
 // Section 6.6. A JAdES baseline signature (TS 119 182-1 V1.2.1) in flattened JWS
 // JSON serialization with an attached payload, signed with Ed25519 (RFC 9864) or ML-DSA (RFC 9964) by
 // one retained standalone MTC certificate.
-export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, timestamp, lt, archive}) {
+export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, relative, timestamp, lt, archive}) {
   if (typeof jwsJson !== 'string' || !Buffer.isBuffer(certificateDer)) fail('JADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
@@ -147,9 +147,13 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
   const admitted = archive === undefined ? [] : archiveAuthorities(archive);
   if (archive !== undefined && (lt === undefined || !admitted)) fail('JADES_INPUT');
   const jwsSha256 = digest(Buffer.from(jwsJson, 'utf8')).toString('hex');
-  const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
+  // One issuance input; a landmark-relative signing certificate is admitted at B-B and B-T.
+  if (relative !== undefined && lt !== undefined) fail('JADES_INPUT');
+  const signer = assessMtcSignerIssuance({certificateDer, mtcPolicy, relative});
+  if (!signer) fail('JADES_INPUT');
+  const issuance = signer.result;
   try {
-    if (issuance.decision !== 'ISSUANCE_PROVEN') fail(issuance.reason);
+    if (!signer.proven) fail(issuance.reason);
     if (/^[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*$/.test(jwsJson.trim())) fail('JADES_SERIALIZATION_UNSUPPORTED');
     const jws = json(Buffer.from(jwsJson, 'utf8'), 'JADES_SERIALIZATION');
     if (Object.hasOwn(jws, 'signatures')) fail('JADES_SERIALIZATION_UNSUPPORTED');
@@ -279,7 +283,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
-      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, signingTime: header.iat,
+      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details, signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),
