@@ -129,6 +129,10 @@ export function resolveAuthorityHistory(input) {
     stream.sealThrough = seal.record.through;
     stream.knowledgeThrough = Math.min(seal.record.through, observedLimit);
     stream.lastSequence = stream.chain.at(-1).record.sequence;
+    // A stream that rotated in the resolution head continues under its current key (draft-71).
+    stream.publicKeySpkiBase64 = claim.currentKeySpkiBase64;
+    stream.effectiveFrom = claim.effectiveFrom;
+    stream.retired = claim.retiredKeySpkiBase64s;
   }
 
   for (const later of laterHeads) {
@@ -140,7 +144,17 @@ export function resolveAuthorityHistory(input) {
       const item = parseAuthorityEntry(entry);
       const stream = streams.get(streamKey(item.record));
       if (!stream) continue;
-      verifyAuthorityEntry(item, stream.publicKeySpkiBase64);
+      try {
+        verifyAuthorityEntry(item, stream.publicKeySpkiBase64);
+      } catch (error) {
+        // A record of a key the stream has retired is a signature failure, whatever its length.
+        if (stream.retired.some(old => { try { verifyAuthorityEntry(item, old); return true; } catch { return false; } }))
+          fail('AUTHORITY_SIGNATURE');
+        throw error;
+      }
+      if (stream.effectiveFrom !== null && item.record.announcedAt < stream.effectiveFrom) fail('AUTHORITY_SIGNATURE');
+      // A rotation in a later head is not followed here; it needs a new resolution head.
+      if (item.record.kind === 'rotate') fail('HISTORY_LATER_ROTATION_UNSUPPORTED');
       if (item.record.sequence <= stream.lastSequence) fail('HISTORY_FORK');
       if (item.record.sequence !== stream.lastSequence + 1) fail('HISTORY_SEQUENCE_GAP');
       if (item.record.announcedAt <= stream.knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
