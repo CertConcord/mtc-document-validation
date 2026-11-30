@@ -1873,6 +1873,19 @@
     {"id":"history-rotation-later-rotation","expected":"HISTORY_LATER_ROTATION_UNSUPPORTED","component":"raw-history-rotation"},
     {"id":"history-rotation-rotation-after-seal-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"},
     {"id":"history-rotation-later-record-before-effective","expected":"AUTHORITY_SIGNATURE","component":"raw-history-rotation"},
-    {"id":"history-rotation-later-record-at-effective","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"}
+    {"id":"history-rotation-later-record-at-effective","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"},
+    {"id":"inventory-rotation-rotating","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-rotating-pinned","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-rotating-algorithms-allowed","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-one-link-without-rotation","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-rotation-not-allowed","expected":"RETIREMENT_ROTATION_UNSUPPORTED","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-next-key-outside-pin","expected":"RETIREMENT_ROTATION_KEY_UNKNOWN","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-next-key-unlisted","expected":"RETIREMENT_ROTATION_KEY_UNKNOWN","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-algorithm-not-allowed","expected":"RETIREMENT_ROTATION_ALGORITHM","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-next-key-is-current","expected":"RETIREMENT_MANIFEST","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-retired-key-signs-next-link","expected":"RETIREMENT_CHAIN_BROKEN","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-last-link-announces-rotation","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-v2-link-in-v3-chain","expected":"RETIREMENT_MANIFEST","component":"raw-inventory-rotation"},
+    {"id":"inventory-rotation-rotation-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-inventory-rotation"}
   ]
 }
