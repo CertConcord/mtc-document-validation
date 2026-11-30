@@ -1,6 +1,6 @@
 import {certificate} from './cert-der.mjs';
 import {parseCrl} from './crl-der.mjs';
-import {ocspCertificates, parseOcsp} from './ocsp-der.mjs';
+import {carriedDelegates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
@@ -45,8 +45,7 @@ function revocations(admitted, crls, ocsps) {
     for (const der of ocsps) {
       let r = attempt(der, undefined);
       if (!r) {
-        const delegated = ocspCertificates(der).map(c => attempt(der, c)).filter(Boolean);
-        r = delegated.length === 1 ? delegated[0] : null;
+        r = carriedDelegates(der, c => attempt(der, c), Boolean).selected;
       }
       // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it
       // may not follow producedAt, and a revocation listed after it is ignored.

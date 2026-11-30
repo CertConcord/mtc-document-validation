@@ -1,4 +1,4 @@
-import {certificate, admittedIssuer, admittedMtcIssuer, digest} from './cert-der.mjs';
+import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
 import {DerError} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
@@ -39,9 +39,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
   try {
     const target = certificate(targetDer);
     const issuer = certificate(issuerDer);
-    admitTarget(target, issuer, policy, stateAt, kind);
+    const admission = admitTarget(target, issuer, policy, stateAt, kind);
     observation = kind === 'OCSP'
-      ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence})
+      ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence,
+        mtcResponder: admission?.mtcResponder === true})
       : parseCrl({recordDer, target, issuer, directMtcCa, ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
@@ -176,6 +177,26 @@ function captureMtcPolicy(value) {
 // A landmark-relative target (relative: the section 3.5 inputs) has its issuance proven under
 // section 3.5; the CA name, representation key and serial space then come from that
 // relative policy, and the status record is still signed by the CA's X.509 representation.
+const MTC_PROOF_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
+
+// Section 3.2 delegated responder certificate: an MTC certificate of the same CA proven under the admitted
+// issuance policy, with a key distinct from every admitted cosigner key (MTC -08 section 5.4). A certificate
+// in MTC form that is not proven fails with the issuance reason. A conventionally signed certificate whose
+// signature verifies under an admitted cosigner key is evidence that the CA broke section 5.4
+// (MTC_STATUS_DELEGATION_DIRECT_SIGNATURE); any other is unsupported.
+function admitMtcResponder(responderDer, mtcPolicy, admitted) {
+  const responder = certificate(responderDer);
+  const cosignerKeys = [...admitted.cosigners.values()].map(x => x.key);
+  if (!outerSignatureAlgorithm(responderDer).equals(MTC_PROOF_ALGORITHM)) {
+    const direct = cosignerKeys.some(k => { try { return responder.x509.verify(k); } catch { return false; } });
+    throw new DerError(direct ? 'MTC_STATUS_DELEGATION_DIRECT_SIGNATURE' : 'OCSP_RESPONDER_CERT_UNSUPPORTED');
+  }
+  const issuance = assessRawMtcIssuance({certificateDer: responderDer, policy: mtcPolicy});
+  if (issuance.decision !== 'ISSUANCE_PROVEN') throw new DerError(issuance.reason);
+  if (cosignerKeys.some(k => k.export({format: 'der', type: 'spki'}).equals(responder.spkiDer)))
+    throw new DerError('MTC_STATUS_RESPONDER_COSIGNER_KEY');
+}
+
 export function assessRawMtcStatus(input) {
   if (!input || typeof input !== 'object') fail('RAW_STATUS_INPUT');
   if ((input.mtcPolicy === undefined) === (input.relative === undefined)) fail('RAW_STATUS_INPUT');
@@ -229,6 +250,13 @@ export function assessRawMtcStatus(input) {
       stateAt, {caName: mtcCaName(admitted.caId),
         caSpki: caKey.export({format: 'der', type: 'spki'}),
         minSerial: admitted.minSerial, maxSerial: admitted.maxSerial});
+    // A delegated responder signs the OCSP record instead of the CA (landmark-relative responders are
+    // not admitted in this subset).
+    if (kind === 'OCSP' && captured.responderDer !== undefined) {
+      if (relative) throw new DerError('OCSP_RESPONDER_CERT_UNSUPPORTED');
+      admitMtcResponder(captured.responderDer, mtcPolicy, admitted);
+      return {mtcResponder: true};
+    }
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
   }, true, input.negativeEvidence === true);
