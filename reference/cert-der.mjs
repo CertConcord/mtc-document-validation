@@ -15,13 +15,14 @@ const OID = {
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-// MTC CA and cosigner algorithms: the key type, its signature AlgorithmIdentifier
-// without parameters (RFC 8410, RFC 9881) and the exact signature length
-// (RFC 8032, FIPS 204 pure with the empty context).
+// MTC CA, cosigner and document-signer algorithms: the key type, its signature
+// AlgorithmIdentifier without parameters (RFC 8410, RFC 9881), its JOSE alg
+// (RFC 9864, RFC 9964) and the exact signature length (RFC 8032, FIPS 204 pure
+// with the empty context).
 export const MTC_ALGORITHMS = Object.freeze({
-  'ed25519': Object.freeze({oid: '1.3.101.112', identifierHex: '300506032b6570', signatureLength: 64}),
-  'ml-dsa-44': Object.freeze({oid: '2.16.840.1.101.3.4.3.17', identifierHex: '300b0609608648016503040311', signatureLength: 2420}),
-  'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', signatureLength: 4627})
+  'ed25519': Object.freeze({oid: '1.3.101.112', identifierHex: '300506032b6570', joseAlg: 'Ed25519', signatureLength: 64}),
+  'ml-dsa-44': Object.freeze({oid: '2.16.840.1.101.3.4.3.17', identifierHex: '300b0609608648016503040311', joseAlg: 'ML-DSA-44', signatureLength: 2420}),
+  'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', joseAlg: 'ML-DSA-87', signatureLength: 4627})
 });
 
 export function certificate(bytes) {

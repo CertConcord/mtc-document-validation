@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {certificate} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
@@ -138,8 +138,17 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     // RFC 7515 4.1.11 forbids listing JWS-defined names, and clause 5.1.9 needs crit only with sigD.
     if (Object.hasOwn(header, 'crit')) fail('JADES_CRIT');
     for (const key of Object.keys(header)) if (!PROTECTED.has(key)) fail('JADES_HEADER_UNSUPPORTED');
-    // RFC 9864 section 2.2: the fully specified Ed25519; the polymorphic EdDSA is deprecated.
-    if (header.alg !== 'Ed25519') fail('JADES_ALGORITHM');
+    // alg follows the signing certificate's key: the fully specified Ed25519 (RFC 9864
+    // section 2.2; the polymorphic EdDSA is deprecated) or ML-DSA-44/87 (RFC 9964).
+    const cert = certificate(certificateDer);
+    // A key the platform cannot parse is outside the algorithm table.
+    let key;
+    try { key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'}); }
+    catch { fail('JADES_ALGORITHM'); }
+    // alg is mandatory (RFC 7515 section 4.1.1) and the key must be in the table.
+    if (typeof header.alg !== 'string') fail('JADES_ALGORITHM');
+    const entry = MTC_ALGORITHMS[key.asymmetricKeyType];
+    if (!entry || header.alg !== entry.joseAlg) fail('JADES_ALGORITHM');
     if (header['x5t#S256'] !== digest(certificateDer).toString('base64url')) fail('JADES_SIGNING_CERTIFICATE');
     if (Object.hasOwn(header, 'x5c') && (!Array.isArray(header.x5c) || header.x5c.length !== 1 ||
         !base64(header.x5c[0], 'JADES_SIGNING_CERTIFICATE').equals(certificateDer))) fail('JADES_SIGNING_CERTIFICATE');
@@ -148,10 +157,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     if (Object.hasOwn(header, 'cty') && typeof header.cty !== 'string') fail('JADES_HEADER_UNSUPPORTED');
     base64url(jws.payload, 'JADES_PAYLOAD');
     const signature = base64url(jws.signature, 'JADES_SIGNATURE');
-    const cert = certificate(certificateDer);
-    const key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'});
-    if (key.asymmetricKeyType !== 'ed25519' || signature.length !== 64 ||
-        !verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
+    // Pure signature over the JWS Signing Input; the empty context for ML-DSA (RFC 9964).
+    if (!verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
 
     const {found: etsiU, items, archives} = unsigned(jws.header);
     let stamp = null, longTerm = null, archiveTimestamps = [];

@@ -1106,6 +1106,22 @@
     {"id":"cades-mldsa87-signer-hash-mldsa-algorithm","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
     {"id":"cades-ed25519-certificate-mldsa87-signer-algorithm","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa"},
     {"id":"pades-mldsa87-signer","expected":"PADES_BOUND_CLAIMS","component":"raw-cades-mldsa-pades"},
-    {"id":"pades-mldsa87-signer-algorithm-mldsa44","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa-pades"}
+    {"id":"pades-mldsa87-signer-algorithm-mldsa44","expected":"CADES_ALGORITHM","component":"raw-cades-mldsa-pades"},
+    {"id":"jades-mldsa87-signer","expected":"JADES_BOUND_CLAIMS","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa44-signer","expected":"JADES_BOUND_CLAIMS","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-alg-ed25519","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-alg-mldsa44","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa65-signer-unsupported","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-ed25519-certificate-alg-mldsa87","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-signature-one-byte-short","expected":"JADES_SIGNATURE","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-signature-by-other-key","expected":"JADES_SIGNATURE","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-signature-with-context","expected":"JADES_SIGNATURE","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-alg-lowercase","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa87-signer-b-t","expected":"JADES_BOUND_CLAIMS","component":"raw-jades-mldsa"},
+    {"id":"jades-ed25519-certificate-no-alg","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa65-certificate-no-alg","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"cades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
+    {"id":"pades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
+    {"id":"jades-signer-key-unparsable","expected":"JADES_ALGORITHM","component":"raw-unknown-signer-key"}
   ]
 }

@@ -600,6 +600,31 @@ for(const item of [cadesMlDsa.document,...Object.values(cadesMlDsa.certificates)
 }
 for(const v of cadesMlDsaCases.cases)assert(Object.hasOwn(cadesMlDsa.signedData,v.signedData)&&Object.hasOwn(cadesMlDsa.certificates,v.certificate),v.id);
 for(const v of cadesMlDsaCases.padesCases)assert(Object.hasOwn(cadesMlDsa.pdfs,v.pdf)&&Object.hasOwn(cadesMlDsa.certificates,v.certificate),v.id);
+const jadesMlDsa=json('vectors/raw-jades-mldsa.json');
+const jadesMlDsaCases=json('vectors/raw-jades-mldsa-cases.json');
+assert.equal(jadesMlDsa.format,'original-jades-mldsa-signer-corpus-v1');
+assert.equal(jadesMlDsaCases.format,'original-jades-mldsa-signer-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-jades-mldsa')
+  .map(x=>[x.id,x.expected]),jadesMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(jadesMlDsa.jws)){
+  assert.equal(Buffer.byteLength(item.json),item.bytes,id);
+  assert.equal(createHash('sha256').update(item.json,'utf8').digest('hex'),item.sha256,id);
+}
+const jadesMlDsaCerts=json('vectors/'+jadesMlDsa.certificateCorpus).certificates;
+for(const v of jadesMlDsaCases.cases)assert(Object.hasOwn(jadesMlDsa.jws,v.jws)&&Object.hasOwn(jadesMlDsaCerts,v.certificate),v.id);
+const unknownKey=json('vectors/raw-unknown-signer-key.json');
+const unknownKeyCases=json('vectors/raw-unknown-signer-key-cases.json');
+assert.equal(unknownKey.format,'original-unknown-signer-key-corpus-v1');
+assert.equal(unknownKeyCases.format,'original-unknown-signer-key-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-unknown-signer-key')
+  .map(x=>[x.id,x.expected]),unknownKeyCases.cases.map(x=>[x.id,x.expected]));
+for(const item of [unknownKey.document,unknownKey.certificate,unknownKey.signedData,unknownKey.pdf]){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
+assert.equal(createHash('sha256').update(unknownKey.jws.json,'utf8').digest('hex'),unknownKey.jws.sha256);
+for(const v of unknownKeyCases.cases)assert(['cades','pades','jades'].includes(v.format),v.id);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
