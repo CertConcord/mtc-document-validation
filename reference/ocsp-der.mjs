@@ -119,8 +119,10 @@ function responderMatches(value, signer) {
   bad('OCSP_RESPONDER_ID_UNSUPPORTED');
 }
 
+// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signing directly, with its
+// own algorithm and no parameters, verified as pure ML-DSA (as for parseCrl).
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
-  directMtcCa = false}) {
+  directMtcCa = false, mlDsaIssuer = false}) {
   if (directMtcCa && responderDer) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -142,9 +144,12 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const direct = directMtcCa ?
     MTC_ALGORITHMS[(responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType] : null;
   if (directMtcCa && !direct) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  const expectedAlgorithm = directMtcCa ? direct.oid : OID.rsaSha256;
+  const keyType = (responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType;
+  const ml = !directMtcCa && mlDsaIssuer && !responderDer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
+  const pure = directMtcCa || ml !== null;
+  const expectedAlgorithm = directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256;
   if (signedAlgorithm !== expectedAlgorithm ||
-      (directMtcCa && children(basic[1]).length !== 1))
+      (pure && children(basic[1]).length !== 1))
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
   const signature = bitString(basic[2]);
@@ -169,10 +174,10 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
   if (responderDer) admittedResponder(signer, issuer, producedAt);
-  if (!directMtcCa && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
+  if (!pure && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   try {
-    if (!verify(directMtcCa ? null : 'RSA-SHA256', signed,
+    if (!verify(pure ? null : 'RSA-SHA256', signed,
       signer.x509.publicKey, signature.bytes))
       bad('OCSP_SIGNATURE_INVALID');
   } catch (error) {

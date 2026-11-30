@@ -181,8 +181,7 @@
     {
       "id": "ers-crypto-infos-ocsp-values",
       "record": "ers-crypto-infos-ocsp-values",
-      "expected": "UNSUPPORTED",
-      "reason": "ERS_CRYPTO_INFOS_UNSUPPORTED",
+      "expected": "BOUND_CLAIMS",
       "tsas": [
         [
           "rsa"
@@ -190,6 +189,10 @@
         [
           "ml"
         ]
+      ],
+      "tsaStatus": [
+        "NOT_REVOKED_IN_EVIDENCE",
+        "NOT_REVOKED_IN_EVIDENCE"
       ]
     },
     {

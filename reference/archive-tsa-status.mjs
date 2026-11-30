@@ -1,5 +1,6 @@
 import {certificate} from './cert-der.mjs';
 import {parseCrl} from './crl-der.mjs';
+import {parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
@@ -7,7 +8,9 @@ import {DerError} from './der.mjs';
 // protected or not, and is used only negatively; trust still comes from admission.
 // A CRL that does not verify, or that lists a revocation after its own issue,
 // is ignored.
-function revocations(admitted, crls) {
+// An OCSP response the TSA's issuer signs directly counts the same way; one whose
+// revocation time follows its producedAt is ignored.
+function revocations(admitted, crls, ocsps) {
   return admitted.map(a => {
     let target, issuer;
     try {
@@ -26,6 +29,14 @@ function revocations(admitted, crls) {
         throw error;
       }
     });
+    for (const der of ocsps) {
+      try {
+        const r = parseOcsp({recordDer: der, target, issuer, mlDsaIssuer: true});
+        if (r.status === 'REVOKED' && r.revocationTime <= r.producedAt) found.push(r);
+      } catch (error) {
+        if (!(error instanceof DerError)) throw error;
+      }
+    }
     if (!found.length) return null;
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
       throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
@@ -47,8 +58,8 @@ function revocations(admitted, crls) {
 // a cover must come from a later position.
 // Returns per-stamp tsaStatus, the failure (code and decision) if any, and the
 // newest position whose existence claims stay supported.
-export function archiveTsaStatus({stamps, admitted, crls}) {
-  const status = revocations(admitted, crls);
+export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
+  const status = revocations(admitted, crls, ocsps);
   const n = stamps.length;
   const pos = k => stamps[k].position ?? k;
   const lastPosition = n ? pos(n - 1) : -1;
