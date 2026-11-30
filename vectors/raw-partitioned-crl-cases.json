@@ -49,7 +49,7 @@
    "id": "partitioned-crl-idp-only-some-reasons",
    "format": "classic",
    "crl": "crl-idp-reasons",
-   "expected": "CRL_PARTITION_UNSUPPORTED"
+   "expected": "REVOKED"
   },
   {
    "id": "partitioned-crl-idp-user-certificates-without-point",

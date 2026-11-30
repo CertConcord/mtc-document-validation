@@ -1,7 +1,8 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
 import {DerError} from './der.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage} from './ocsp-der.mjs';
-import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer} from './crl-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer,
+  ALL_REASON_FLAGS, distributionReasons} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -22,13 +23,17 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
 // policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer, crlIssuerSignerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer, crlIssuerSignerDer,
+  reasonCrlDers, admittedReasonReceipts}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       (crlIssuerDer !== undefined && (!Buffer.isBuffer(crlIssuerDer) || kind !== 'CRL' || !hash(policy?.crlIssuerSha256))) ||
       (ocspSignerDer !== undefined && (!Buffer.isBuffer(ocspSignerDer) || kind !== 'OCSP' || !hash(policy?.ocspSignerSha256))) ||
       (crlSignerDer !== undefined && (!Buffer.isBuffer(crlSignerDer) || kind !== 'CRL' || !hash(policy?.crlSignerSha256))) ||
+      (reasonCrlDers !== undefined && (!Array.isArray(reasonCrlDers) || !reasonCrlDers.length || !reasonCrlDers.every(Buffer.isBuffer) ||
+        kind !== 'CRL' || negativeEvidence || (admittedReasonReceipts !== undefined && (!Array.isArray(admittedReasonReceipts) ||
+        admittedReasonReceipts.length !== reasonCrlDers.length)))) ||
       (crlIssuerSignerDer !== undefined && (!Buffer.isBuffer(crlIssuerSignerDer) || kind !== 'CRL' || crlIssuerDer === undefined ||
         !hash(policy?.crlIssuerSignerSha256))) ||
       (responderCrlDer !== undefined && (!Buffer.isBuffer(responderCrlDer) || kind !== 'OCSP' || responderDer === undefined ||
@@ -42,7 +47,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     fail('RAW_STATUS_INPUT');
 
   const recordSha256 = digest(recordDer);
-  let observation, baseThisUpdate = null;
+  let observation, baseThisUpdate = null, reasonParts = [];
   try {
     const target = certificate(targetDer);
     const issuer = certificate(issuerDer);
@@ -86,6 +91,9 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     }
     const crlKey = der => crlIssuer ? crlReadKey(der, crlIssuer, crlIssuerSigner, {directMtcCa}) : crlReadKey(der, issuer, crlSigner);
     const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;
+    // Reason partitions (draft-97) are read for ordinary direct targets only.
+    const reasonsPath = kind === 'CRL' && !negativeEvidence && !directMtcCa && !crlIssuer;
+    if (reasonCrlDers !== undefined && (!reasonsPath || deltaDer !== undefined)) throw new DerError('CRL_PARTITION_UNSUPPORTED');
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
     // another key and allows digitalSignature; the CertID still names the target's issuer and its key.
@@ -103,7 +111,8 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         mtcResponder: admission?.mtcResponder === true, ...(ocspSigner ? {ocspSigner} : {}),
         responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
-      : parseCrl({recordDer, target, issuer: crlIssuer ? issuer : baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer: baseKey} : {}), ...(negativeEvidence
+      : parseCrl({recordDer, target, issuer: crlIssuer ? issuer : baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer: baseKey} : {}),
+        ...(reasonsPath ? {pointReasons: true} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
@@ -131,6 +140,33 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
           throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
         observation = {...combined, distributionPoint: policy.crlDistributionPoint,
           deltaDistributionPoint: policy.deltaDistributionPoint};
+      }
+      // RFC 5280 section 6.3.3 (draft-97): further CRLs of the same issuer and point, each limited to some reasons; a
+      // listing in any of them decides, and otherwise the union of their reasons, within the reasons the target's
+      // distribution point admits the URI for, must cover every reason. Their window is the intersection.
+      if (reasonCrlDers !== undefined) {
+        reasonParts = reasonCrlDers.map(der => {
+          const part = parseCrl({recordDer: der, target, issuer: crlKey(der), directMtcCa, pointReasons: true});
+          if (!part.distributionPoints.includes(policy.crlDistributionPoint) ||
+              (part.partitionDistributionPoints && !part.partitionDistributionPoints.includes(policy.crlDistributionPoint)))
+            throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+          return part;
+        });
+        const all = [observation, ...reasonParts];
+        const union = new Set(all.flatMap(o => o.reasonsMask ?? ALL_REASON_FLAGS));
+        const listed = all.find(o => o.status === 'REVOKED');
+        baseThisUpdate = observation.thisUpdate;
+        observation = {...(listed ?? observation), recordSha256: observation.recordSha256, distributionPoint: policy.crlDistributionPoint,
+          distributionPoints: observation.distributionPoints, reasonCrlSha256s: reasonParts.map(p => p.recordSha256),
+          reasonsMask: [...union].sort((a, b) => a - b),
+          thisUpdate: Math.max(...all.map(o => o.thisUpdate)), nextUpdate: Math.min(...all.map(o => o.nextUpdate)),
+          hasFutureRevocation: all.some(o => o.hasFutureRevocation)};
+      }
+      // A distribution point limited by reasons admits its URI for those reasons only.
+      if (reasonsPath) {
+        const pointMask = distributionReasons(target, policy.crlDistributionPoint);
+        if (pointMask) observation = {...observation,
+          reasonsMask: (observation.reasonsMask ?? ALL_REASON_FLAGS).filter(f => pointMask.includes(f))};
       }
     }
   } catch (error) {
@@ -178,6 +214,16 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (admittedDeltaReceipt.observedAt > knownAt)
       return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
   }
+  // Each reason partition's own receipt, under the same rules (draft-97).
+  for (let i = 0; i < reasonParts.length; i++) {
+    const receipt = admittedReasonReceipts?.[i];
+    if (receipt === undefined || receipt === null) return decision('INDETERMINATE', 'RECEIPT_MISSING', observed);
+    if (!hash(receipt.recordSha256) || !time(receipt.observedAt) || !name(receipt.sourceId)) fail('RAW_STATUS_RECEIPT');
+    if (receipt.recordSha256 !== reasonParts[i].recordSha256) return decision('REJECTED', 'RECEIPT_RECORD_MISMATCH', observed);
+    if (receipt.sourceId !== policy.sourceId) return decision('INDETERMINATE', 'SOURCE_NOT_ADMITTED', observed);
+    if (receipt.observedAt < reasonParts[i].thisUpdate) return decision('REJECTED', 'RECEIPT_BEFORE_RECORD', observed);
+    if (receipt.observedAt > knownAt) return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
+  }
 
   if (observation.status === 'REVOKED') {
     const effective = policy.compromiseMode === 'use-invalidity-date' &&
@@ -192,6 +238,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);
   }
+  // A listed entry decides whatever its reason (RFC 5280 section 6.3.3); the absence of one shows no revocation only
+  // when the reasons covered reach every reason (interim_reasons_mask), draft-97.
+  if (kind === 'CRL' && observation.reasonsMask && !ALL_REASON_FLAGS.every(f => observation.reasonsMask.includes(f)))
+    return decision('INDETERMINATE', 'CRL_REASONS_NOT_COVERED', observed);
   if (observation.nextUpdate === null || stateAt < observation.thisUpdate ||
       stateAt > observation.nextUpdate)
     return decision('INDETERMINATE', 'STATUS_INTERVAL_NOT_COVERED', observed);
@@ -354,6 +404,7 @@ export function assessRawMtcStatus(input) {
     issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
     crlIssuerDer: copy(input.crlIssuerDer), responderCrlDer: copy(input.responderCrlDer),
     crlIssuerSignerDer: copy(input.crlIssuerSignerDer), crlSignerDer: copy(input.crlSignerDer), ocspSignerDer: copy(input.ocspSignerDer),
+    reasonCrlDers: Array.isArray(input.reasonCrlDers) ? input.reasonCrlDers.map(x => copy(x)) : input.reasonCrlDers,
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
