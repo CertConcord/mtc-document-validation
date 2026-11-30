@@ -22,13 +22,15 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
 // policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer, crlIssuerSignerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       (crlIssuerDer !== undefined && (!Buffer.isBuffer(crlIssuerDer) || kind !== 'CRL' || !hash(policy?.crlIssuerSha256))) ||
       (ocspSignerDer !== undefined && (!Buffer.isBuffer(ocspSignerDer) || kind !== 'OCSP' || !hash(policy?.ocspSignerSha256))) ||
       (crlSignerDer !== undefined && (!Buffer.isBuffer(crlSignerDer) || kind !== 'CRL' || !hash(policy?.crlSignerSha256))) ||
+      (crlIssuerSignerDer !== undefined && (!Buffer.isBuffer(crlIssuerSignerDer) || kind !== 'CRL' || crlIssuerDer === undefined ||
+        !hash(policy?.crlIssuerSignerSha256))) ||
       (responderCrlDer !== undefined && (!Buffer.isBuffer(responderCrlDer) || kind !== 'OCSP' || responderDer === undefined ||
         !hash(policy?.responderCrlSha256) || !name(policy?.responderCrlDistributionPoint))) ||
       (deltaDer !== undefined && (!Buffer.isBuffer(deltaDer) || kind !== 'CRL' || negativeEvidence ||
@@ -73,7 +75,15 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     // Each CRL, base and delta, is read under the old key when that key's signature verifies and otherwise under the
     // new one (draft-91); a CRL read under the new key that names its key by authorityKeyIdentifier must name the
     // signer's (subjectKeyIdentifier), so a CRL of one key is never read as the other's.
-    const crlKey = der => crlReadKey(der, issuer, crlSigner);
+    // An indirect CRL issuer's new key after its own rollover (draft-94): crlIssuerSignerDer, admitted by
+    // crlIssuerSignerSha256 under the draft-88 rules applied to that issuer (its name, another key); the issuer's own
+    // one-level authorization is unchanged, and admission is the premise for the link to its old key.
+    let crlIssuerSigner = null;
+    if (crlIssuerSignerDer !== undefined) {
+      if (directMtcCa || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+      crlIssuerSigner = admitCrlSigner(certificate(crlIssuerSignerDer), crlIssuer, policy.crlIssuerSignerSha256);
+    }
+    const crlKey = der => crlIssuer ? crlReadKey(der, crlIssuer, crlIssuerSigner) : crlReadKey(der, issuer, crlSigner);
     const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
@@ -92,7 +102,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         mtcResponder: admission?.mtcResponder === true, ...(ocspSigner ? {ocspSigner} : {}),
         responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
-      : parseCrl({recordDer, target, issuer: baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
+      : parseCrl({recordDer, target, issuer: crlIssuer ? issuer : baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer: baseKey} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
