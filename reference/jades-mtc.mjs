@@ -4,7 +4,7 @@ import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
-import {archiveTsaStatus} from './archive-tsa-status.mjs';
+import {chainTsaStatus} from './archive-tsa-status.mjs';
 
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest();
@@ -270,7 +270,9 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       });
       // Archive TSA revocation evidence among the carried CRLs, used only negatively;
       // the parallel tokens of one arcTst share a position.
-      tsaCheck = archiveTsaStatus({stamps: timing, admitted, crls: crlEvidence, ocsps: ocspEvidence});
+      tsaCheck = chainTsaStatus({stamps: timing, admitted, crls: crlEvidence, ocsps: ocspEvidence,
+        signature: {...timestamp, lowerMicros: BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros),
+          upperMicros: BigInt(stamp.claimedUpperBoundMicros)}});
       if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
       archiveTimestamps.flatMap(a => a.tokens).forEach((token, k) => Object.assign(token, tsaCheck.statuses[k]));
     }
@@ -279,7 +281,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
-      timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros},
+      timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),
       ...(archiveTimestamps.length ? {archiveTimestamps,
         // Elements after the last arcTst are allowed and unprotected.

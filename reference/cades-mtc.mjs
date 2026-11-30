@@ -5,7 +5,7 @@ import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawErs} from './raw-ers.mjs';
-import {archiveTsaStatus} from './archive-tsa-status.mjs';
+import {chainTsaStatus} from './archive-tsa-status.mjs';
 
 const OID = {
   signedData: '1.2.840.113549.1.7.2', data: '1.2.840.113549.1.7.1',
@@ -513,7 +513,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     // Pure signature over the DER SignedAttributes; no context for ML-DSA.
     if (!verify(null, signed, key, signature)) fail('CADES_SIGNATURE');
 
-    let timestampResult = null, longTermResult = null, archiveResult = null, recordResult = null;
+    let timestampResult = null, longTermResult = null, archiveResult = null, recordResult = null, signatureTsaStatus = null;
     if (lt !== undefined) {
       const {token, values} = longTermUnsigned(unsigned, archive !== undefined, evidence !== undefined);
       timestampResult = assessRawTimestampToken({tokenDer: token, coveredDer: signature,
@@ -539,11 +539,15 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
           signatureStamp: timestampResult});
         longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
           stamp: timestampResult, first: archiveResult.first});
-        // Archive TSA revocation evidence among the CRLs, used only negatively.
-        const tsaCheck = archiveTsaStatus({stamps: archiveResult.timing, admitted,
+        // TSA revocation evidence among the CRLs and OCSP responses, used only negatively:
+        // the signature timestamp heads the chain, the archive timestamps follow.
+        const tsaCheck = chainTsaStatus({admitted, stamps: archiveResult.timing,
+          signature: {...timestamp, lowerMicros: BigInt(timestampResult.genTimeMicros) - BigInt(timestampResult.accuracyMicros),
+            upperMicros: BigInt(timestampResult.claimedUpperBoundMicros)},
           crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes),
           ocsps: revocationRecords(crlsNode).filter(r => r.kind === 'OCSP').map(r => r.bytes)});
         if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
+        signatureTsaStatus = tsaCheck.signatureStatus;
         archiveResult.stamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
         archiveResult.tsaCheck = tsaCheck;
       }
@@ -579,7 +583,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
         genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,
-        claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros},
+        claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros, ...(signatureTsaStatus ?? {})},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult.stamps, unprotectedValidationData: archiveResult.trailing,
         ...(newest >= 0 ? {existenceAtMicros: archiveResult.stamps[newest].claimedUpperBoundMicros} : {})} : {}),

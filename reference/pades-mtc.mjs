@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
-import {archiveTsaStatus} from './archive-tsa-status.mjs';
+import {chainTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -422,15 +422,19 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
       return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256};
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
-    // Archive TSA revocation evidence among the DSS CRLs, used only negatively.
-    const tsaCheck = documentTimestamps.length ? archiveTsaStatus({stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps}) : null;
+    // TSA revocation evidence among the DSS CRLs and OCSP responses, used only negatively;
+    // the signature timestamp heads the chain.
+    const tsaCheck = documentTimestamps.length ? chainTsaStatus({stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps,
+      signature: {...timestamp, lowerMicros: BigInt(cades.timestamp.genTimeMicros) - BigInt(cades.timestamp.accuracyMicros),
+        upperMicros: BigInt(cades.timestamp.claimedUpperBoundMicros)}}) : null;
     if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
     documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
-      mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256, timestamp: cades.timestamp,
+      mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256,
+      timestamp: cades.timestamp && {...cades.timestamp, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),
       ...(documentTimestamps.length ? {documentTimestamps,
         unprotectedValidationData: {certificates: dss.certificates.length - atLast.certificates.length,
