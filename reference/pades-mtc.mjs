@@ -288,7 +288,7 @@ function dssLists(revs, at, dss, isNew) {
 // redefined, each equal to its previous version apart from one appended entry;
 // every other object it defines uses a new object number.
 function laterRevisions(bytes, revs, signed, admitArchive) {
-  let catalog = signed.catalog.dict, dss = null, dssSinceStamp = false;
+  let catalog = signed.catalog.dict, dss = null, dssSinceStamp = false, atFirst = null, atLast = null;
   const stamps = [];
   for (let i = 1; i < revs.length; i++) {
     const defined = [...revs[i].objects.keys()];
@@ -307,10 +307,11 @@ function laterRevisions(bytes, revs, signed, admitArchive) {
       const allowed = new Set([signed.root.ref, dssRef.ref, ...numbers]);
       // The DSS dictionary and streams are checked as new objects above and in dssLists.
       for (const n of defined) if (!allowed.has(n)) fail('PADES_LATER_REVISION');
-      // Requirement x): a DSS update keeps the certificate set and appends status records.
+      // Requirement x): a DSS update keeps every earlier certificate and status record
+      // in its place and may append more.
       const prefix = (old, now) => old.length <= now.length && old.every((b, k) => b.equals(now[k]));
-      if (dss && (!(dss.Certs.length === lists.Certs.length && prefix(dss.Certs, lists.Certs)) ||
-          !prefix(dss.CRLs, lists.CRLs) || !prefix(dss.OCSPs, lists.OCSPs))) fail('PADES_DSS');
+      if (dss && (!prefix(dss.Certs, lists.Certs) || !prefix(dss.CRLs, lists.CRLs) || !prefix(dss.OCSPs, lists.OCSPs)))
+        fail('PADES_DSS');
       dss = lists;
       dssSinceStamp = true;
       catalog = next.dict;
@@ -345,10 +346,13 @@ function laterRevisions(bytes, revs, signed, admitArchive) {
     if (stamp.has('V') && integer(stamp.get('V')) !== 0) fail('PADES_DOC_TIMESTAMP_KEY');
     const {der, covered} = rangeAndContents(bytes, stamp, revs[i].end);
     stamps.push({token: der, covered});
+    atFirst ??= dss;
+    atLast = dss;
     dssSinceStamp = false;
     catalog = next.dict;
   }
-  return {dss: dss && {certificates: dss.Certs, crls: dss.CRLs, ocsps: dss.OCSPs}, stamps};
+  const lists = d => d && {certificates: d.Certs, crls: d.CRLs, ocsps: d.OCSPs};
+  return {dss: lists(dss), atFirst: lists(atFirst), atLast: lists(atLast), stamps};
 }
 
 function signingCertificatePresent(signedData, certificateDer) {
@@ -374,7 +378,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
   try {
     const revs = revisions(pdfBytes);
     const signed = signedRevision(pdfBytes, revs);
-    const {dss, stamps} = laterRevisions(pdfBytes, revs, signed, archive !== undefined);
+    const {dss, atFirst, atLast, stamps} = laterRevisions(pdfBytes, revs, signed, archive !== undefined);
     const cades = assessCadesMtcSignature({signedDataDer: signed.signedData, documentDer: signed.signedBytes,
       certificateDer, mtcPolicy, ...(timestamp ? {timestamp} : {})});
     if (cades.decision !== 'CADES_BOUND_CLAIMS') return {decision: cades.decision, reason: cades.reason, pdfSha256};
@@ -382,8 +386,16 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
     let longTerm = null;
     if (lt !== undefined) {
       if (!dss) fail('PADES_DSS_MISSING');
-      longTerm = assessLongTermValues({carried: dss.certificates,
-        records: [...dss.crls.map(bytes => ({kind: 'CRL', bytes})), ...dss.ocsps.map(bytes => ({kind: 'OCSP', bytes}))],
+      // Every DSS certificate appears once. (A status record may repeat, as in an
+      // update that appends the same response again.)
+      if (dss.certificates.some((b, i) => dss.certificates.findIndex(c => c.equals(b)) !== i)) fail('PADES_DSS');
+      // With document timestamps, the section 6.2 certificate set is the DSS at the
+      // first one; a status record added later is checked when the MTC CA issued it.
+      const base = atFirst ?? dss;
+      const records = d => [...d.crls.map(bytes => ({kind: 'CRL', bytes})), ...d.ocsps.map(bytes => ({kind: 'OCSP', bytes}))];
+      const initial = records(base);
+      longTerm = assessLongTermValues({carried: base.certificates, records: initial,
+        laterRecords: records(dss).filter(r => !initial.some(i => i.bytes.equals(r.bytes))),
         lt, timestamp, certificateDer, stamp: cades.timestamp});
     } else if (dss) fail('PADES_DSS_UNADMITTED');
     // Document timestamps run forward from the signature timestamp's upper bound.
@@ -412,6 +424,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
       mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256, timestamp: cades.timestamp,
       ...(longTerm ? {longTerm} : {}),
       ...(documentTimestamps.length ? {documentTimestamps,
+        unprotectedValidationData: {certificates: dss.certificates.length - atLast.certificates.length,
+          statusRecords: dss.crls.length + dss.ocsps.length - atLast.crls.length - atLast.ocsps.length},
         existenceAtMicros: documentTimestamps[documentTimestamps.length - 1].claimedUpperBoundMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;

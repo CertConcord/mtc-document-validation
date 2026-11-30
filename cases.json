@@ -770,8 +770,8 @@
     {"id":"cades-lta-one-archive","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-cades-lta"},
     {"id":"cades-lta-two-archives","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-cades-lta"},
     {"id":"cades-lta-index-names-absent-certificate","expected":"CADES_LTA_INDEX_UNKNOWN","component":"raw-cades-lta"},
-    {"id":"cades-lta-index-omits-certificate","expected":"CADES_LTA_UNPROTECTED","component":"raw-cades-lta"},
-    {"id":"cades-lta-index-omits-status-record","expected":"CADES_LTA_UNPROTECTED","component":"raw-cades-lta"},
+    {"id":"cades-lta-index-omits-certificate","expected":"CADES_LT_CERTIFICATES","component":"raw-cades-lta"},
+    {"id":"cades-lta-index-omits-status-record","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-cades-lta"},
     {"id":"cades-lta-index-omits-signature-timestamp","expected":"CADES_LTA_UNPROTECTED","component":"raw-cades-lta"},
     {"id":"cades-lta-index-order","expected":"CADES_LTA_INDEX_ORDER","component":"raw-cades-lta"},
     {"id":"cades-lta-index-algorithm-mismatch","expected":"CADES_LTA_HASH_ALGORITHM","component":"raw-cades-lta"},
@@ -1213,6 +1213,18 @@
     {"id":"archive-rotation-pades-five-tsas-admitted","expected":"PADES_INPUT","component":"raw-archive-tsa-rotation"},
     {"id":"archive-rotation-jades-same-issuer-and-serial-admitted","expected":"JADES_INPUT","component":"raw-archive-tsa-rotation"},
     {"id":"archive-rotation-jades-sha384-rsa-admitted-first","expected":"TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED","component":"raw-archive-tsa-rotation"},
-    {"id":"archive-rotation-jades-mldsa-arctst-only-rsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"}
+    {"id":"archive-rotation-jades-mldsa-arctst-only-rsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"},
+    {"id":"growth-cades-tsa-data-added-then-covered","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-trailing-data-after-last","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-other-subject-certificate-added","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-second-index-drops-covered-certificate","expected":"CADES_LTA_INDEX_SHRINKS","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-second-index-out-of-order","expected":"CADES_LTA_INDEX_ORDER","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-revoked-signer-record-added","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-validation-data-growth"},
+    {"id":"growth-cades-certificate-added-twice","expected":"CADES_LT_CERTIFICATES","component":"raw-validation-data-growth"},
+    {"id":"growth-pades-tsa-data-appended-then-stamped","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-pades-trailing-data-after-last","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-pades-other-subject-certificate-appended","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-validation-data-growth"},
+    {"id":"growth-pades-dss-certificate-replaced","expected":"PADES_DSS","component":"raw-validation-data-growth"},
+    {"id":"growth-pades-dss-certificate-appended-twice","expected":"PADES_DSS","component":"raw-validation-data-growth"}
   ]
 }

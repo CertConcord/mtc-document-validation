@@ -136,6 +136,22 @@ function compareIndex(entries, present) {
   if (entries.some((e, i) => e !== present[i])) fail('CADES_LTA_INDEX_ORDER');
 }
 
+// Certificates and status records may be added between and after archive
+// timestamps (clause 5.5.2: an index lists the elements present when it was
+// made). Each index names present elements in their order and keeps every
+// element the index before it named. Returns the element positions.
+function grownIndex(entries, nodes, algorithm, previous) {
+  const hashes = nodes.map(n => digest(algorithm, raw(n)).toString('hex'));
+  const positions = entries.map(e => {
+    const at = hashes.indexOf(e);
+    if (at < 0) fail('CADES_LTA_INDEX_UNKNOWN');
+    return at;
+  });
+  if (positions.some((p, i) => i && p <= positions[i - 1])) fail('CADES_LTA_INDEX_ORDER');
+  if (previous && previous.some(p => !positions.includes(p))) fail('CADES_LTA_INDEX_SHRINKS');
+  return positions;
+}
+
 // Removes one node and re-encodes only the lengths of its ancestors, as RFC 4998
 // appendix A requires for the evidence-records attribute; all other bytes stay.
 function withoutNodes(ancestors, targets) {
@@ -237,6 +253,10 @@ function evidenceChain({entries, ancestors, documentDer, evidence}) {
 function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, documentDer, signerFields,
   admitted, signatureStamp}) {
   const h = (algorithm, bytes) => digest(algorithm, bytes).toString('hex');
+  // Added elements are SET OF members like the others: distinct and in DER order.
+  if (!certificatesNode) fail('CADES_LT_CERTIFICATES');
+  derSetMembers(children(certificatesNode), 'CADES_LT_CERTIFICATES', 'CADES_LT_CERTIFICATE_ORDER');
+  revocationRecords(crlsNode);
   const hashed = values.filter(v => !v.evidence);
   const archives = hashed.filter(v => v.archive);
   if (!archives.length) fail('CADES_LTA_ARCHIVE_MISSING');
@@ -261,13 +281,14 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
   const RANK = {sha256: 0, sha512: 1};
   // Ordered by how many other archive timestamps each covers; the unsigned index
   // comparison then requires every earlier one and none of the later ones.
-  return checked.map((item, position) => {
+  const stamps = checked.map((item, position) => {
     const algorithm = item.index.algorithm;
     if (position > 0 && RANK[algorithm] < RANK[checked[position - 1].index.algorithm])
       fail('CADES_LTA_ALGORITHM_DOWNGRADE');
     const later = new Set(checked.slice(position).map(x => x.entry));
-    compareIndex(item.index.certificates, children(certificatesNode).map(n => h(algorithm, raw(n))));
-    compareIndex(item.index.crls, children(crlsNode).map(n => h(algorithm, raw(n))));
+    item.certificates = grownIndex(item.index.certificates, children(certificatesNode), algorithm,
+      checked[position - 1]?.certificates);
+    item.crls = grownIndex(item.index.crls, children(crlsNode), algorithm, checked[position - 1]?.crls);
     compareIndex(item.index.unsigned, hashed.filter(v => !later.has(v)).map(v => h(algorithm, v.hashed)));
     const lower = BigInt(item.stamp.genTimeMicros) - BigInt(item.stamp.accuracyMicros);
     if (lower < previousUpper) fail('CADES_LTA_TIME_ORDER');
@@ -275,6 +296,11 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros,
       tsaSha256: item.stamp.tsaSha256};
   });
+  // Elements the last index does not name were added after it: allowed, unprotected.
+  const last = checked[checked.length - 1];
+  return {stamps, first: {certificates: checked[0].certificates, crls: checked[0].crls},
+    trailing: {certificates: children(certificatesNode).length - last.certificates.length,
+      statusRecords: children(crlsNode).length - last.crls.length}};
 }
 
 // RevocationInfoChoices: a CRL is a CertificateList; an OCSP response is
@@ -299,18 +325,54 @@ function revocationRecords(node) {
 // the admitted CA representation and the admitted TSA certificate and issuer;
 // each record in SignedData.crls goes through the section 3.2 MTC target
 // path. The state time is the timestamp upper bound and no record may be
-// issued before the timestamp lower bound.
-function longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer, stamp}) {
+// issued before the timestamp lower bound. With section 6.3, first holds the
+// positions the first archive index names: the certificate set is checked on
+// those, and a record added later goes through these checks only when the MTC
+// CA issued it; other added data is outside section 6.2.
+function longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer, stamp, first}) {
   if (!certificatesNode) fail('CADES_LT_CERTIFICATES');
-  const carried = derSetMembers(children(certificatesNode), 'CADES_LT_CERTIFICATES',
+  const all = derSetMembers(children(certificatesNode), 'CADES_LT_CERTIFICATES',
     'CADES_LT_CERTIFICATE_ORDER');
-  return longTermValues({carried, records: revocationRecords(crlsNode), lt, timestamp, certificateDer, stamp});
+  const records = revocationRecords(crlsNode);
+  const result = longTermValues({carried: first ? first.certificates.map(i => all[i]) : all,
+    records: first ? records.filter((_, i) => first.crls.includes(i)) : records,
+    laterRecords: first ? records.filter((_, i) => !first.crls.includes(i)) : [],
+    lt, timestamp, certificateDer, stamp});
+  // RFC 5652 section 5.1 counts every entry of crls.
+  return {...result, otherRevocationInfo: records.some(r => r.kind === 'OCSP')};
+}
+
+// Whether the MTC CA issued a status record: a CRL by its issuer name, an OCSP
+// response by its CertID issuerNameHash. A record that does not parse counts as
+// the CA's, so that the section 6.2 checks report it.
+function issuedByCa({kind, bytes}, caDer) {
+  try {
+    const subject = certificate(caDer).subject;
+    if (kind === 'CRL') {
+      const tbs = children(expect(children(one(bytes, 0x30))[0], 0x30));
+      const at = raw(tbs[0])[0] === 0x02 ? 1 : 0;
+      return Buffer.from(raw(expect(tbs[at + 1], 0x30))).equals(subject);
+    }
+    const response = children(one(bytes, 0x30));
+    const responseBytes = children(expect(children(expect(response[1], 0xa0))[0], 0x30));
+    const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+    const tbs = children(expect(basic[0], 0x30));
+    const at = raw(tbs[0])[0] === 0xa0 ? 1 : 0;
+    const single = children(expect(children(expect(tbs[at + 2], 0x30))[0], 0x30));
+    const certId = children(expect(single[0], 0x30));
+    const name = {[OID.sha256]: 'sha256', [OID.sha512]: 'sha512', [OID.sha1]: 'sha1'}[oid(children(certId[0])[0])];
+    return !name || Buffer.from(content(expect(certId[1], 0x04))).equals(digest(name, subject));
+  } catch (error) {
+    if (error instanceof DerError) return true;
+    throw error;
+  }
 }
 
 // The section 6.2 checks on carried certificates and status records, shared
 // with the section 6.5 DSS. stamp is the admitted signature timestamp result.
-function longTermValues({carried, records: carriedRecords, lt, timestamp, certificateDer, stamp}) {
+function longTermValues({carried, records: initialRecords, laterRecords = [], lt, timestamp, certificateDer, stamp}) {
   const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer];
+  const carriedRecords = [...initialRecords, ...laterRecords.filter(r => issuedByCa(r, lt.issuerDer))];
   // Equal length and every required certificate present also excludes duplicates.
   if (carried.length !== required.length || !required.every(r => carried.some(c => c.equals(r))))
     fail('CADES_LT_CERTIFICATES');
@@ -439,23 +501,29 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         tsaDer: timestamp.tsaDer, issuerDer: timestamp.issuerDer, policy: timestamp.policy});
       if (timestampResult.decision !== 'SIGNED_CLAIM')
         fail(timestampResult.reasons[0] ?? 'CADES_TIMESTAMP');
-      longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
+      // Without section 6.3 the section 6.2 checks come first, as before.
+      if (archive === undefined) longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
         stamp: timestampResult});
-      // RFC 5652 section 5.1: version 5 exactly when crls holds an other entry.
-      if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
-      delete longTermResult.otherRevocationInfo;
       const recordEntries = values.filter(v => v.evidence);
       if (evidence !== undefined && !recordEntries.length) fail('CADES_ERS_MISSING');
       // The evidence records bind before the section 6.3 chain, so an archive timestamp
       // added after a record rejects as unprotected.
       const evidenceResults = recordEntries.length ? evidenceChain({entries: recordEntries,
         ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence}) : null;
-      if (archive !== undefined)
+      // The section 6.3 chain names what was present at the first archive timestamp,
+      // which the section 6.2 checks then use.
+      if (archive !== undefined) {
         archiveResult = archiveChain({values, certificatesNode, crlsNode, contentTypeDer: Buffer.from(raw(encap[0])),
           documentDer, signerFields: si.slice(0, 6).map(f => Buffer.from(raw(f))), admitted,
           signatureStamp: timestampResult});
+        longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
+          stamp: timestampResult, first: archiveResult.first});
+      }
+      // RFC 5652 section 5.1: version 5 exactly when crls holds an other entry.
+      if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
+      delete longTermResult.otherRevocationInfo;
       if (recordEntries.length) {
-        const before = archiveResult ? archiveResult[archiveResult.length - 1].claimedUpperBoundMicros
+        const before = archiveResult ? archiveResult.stamps[archiveResult.stamps.length - 1].claimedUpperBoundMicros
           : timestampResult.claimedUpperBoundMicros;
         if (evidenceResults[0].lowerMicros < BigInt(before)) fail('CADES_ERS_TIME_ORDER');
         recordResult = evidenceResults;
@@ -481,8 +549,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,
         claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
-      ...(archiveResult ? {archiveTimestamps: archiveResult,
-        existenceAtMicros: archiveResult[archiveResult.length - 1].claimedUpperBoundMicros} : {}),
+      ...(archiveResult ? {archiveTimestamps: archiveResult.stamps, unprotectedValidationData: archiveResult.trailing,
+        existenceAtMicros: archiveResult.stamps[archiveResult.stamps.length - 1].claimedUpperBoundMicros} : {}),
       ...(recordResult ? {evidenceRecords: recordResult.map(r => ({evidenceSha256: r.evidenceSha256, stamps: r.stamps,
         firstLowerBoundMicros: r.lowerMicros.toString(), lastUpperBoundMicros: r.upperMicros,
         maxLastUpperBoundMicros: r.maxUpperMicros, values: r.values.map(v => ({evidenceSha256: v.evidenceSha256,
@@ -497,8 +565,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
 
 // Section 6.5 applies the section 6.2 value checks to DSS certificates and
 // status records. Returns the long-term result or throws a DerError.
-export function assessLongTermValues({carried, records, lt, timestamp, certificateDer, stamp}) {
-  const result = longTermValues({carried, records, lt, timestamp, certificateDer, stamp});
+export function assessLongTermValues({carried, records, laterRecords, lt, timestamp, certificateDer, stamp}) {
+  const result = longTermValues({carried, records, laterRecords, lt, timestamp, certificateDer, stamp});
   delete result.otherRevocationInfo;
   return result;
 }

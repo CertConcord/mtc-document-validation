@@ -672,6 +672,12 @@ for(const item of [timestampMlDsa.covered,timestampMlDsa.issuer,timestampMlDsa.c
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
 }
 for(const v of timestampMlDsaCases.cases)assert(Object.hasOwn(timestampMlDsa.tokens,v.token)&&Object.hasOwn(timestampMlDsa.policies,v.tsa),v.id);
+const growth=json('vectors/raw-validation-data-growth.json');
+const growthCases=json('vectors/raw-validation-data-growth-cases.json');
+assert.equal(growth.format,'original-validation-data-growth-corpus-v1');
+assert.equal(growthCases.format,'original-validation-data-growth-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-validation-data-growth')
+  .map(x=>[x.id,x.expected]),growthCases.cases.map(x=>[x.id,x.expected]));
 const tsaRotation=json('vectors/raw-archive-tsa-rotation.json');
 const tsaRotationCases=json('vectors/raw-archive-tsa-rotation-cases.json');
 assert.equal(tsaRotation.format,'original-archive-tsa-rotation-corpus-v1');
