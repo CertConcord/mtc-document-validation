@@ -47,7 +47,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
     timestamp, archive: [timestamp],
     lt: {issuerDer, evaluatedAt: status.status.evaluatedAt, statusPolicy: {issuerSha256: sha(issuerDer),
       sourceId: status.status.sourceId, crlDistributionPoint: status.status.crlDistributionPoint,
-      compromiseMode: status.status.compromiseMode},
+      compromiseMode: vector.compromiseMode ?? status.status.compromiseMode},
       ...(standalone ? {mtcPolicy: structuredClone(corpus.standalone.policy)} : {})}});
   assert.equal(result.reason ?? result.decision, vector.expected);
   assert.ok(!Object.hasOwn(result, 'VALID'));

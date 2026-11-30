@@ -1494,6 +1494,9 @@
     {"id":"later-records-jades-later-crl-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
     {"id":"later-records-jades-b-lta-no-later-record","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
     {"id":"later-records-pades-later-ocsp-before-timestamp-revoked","expected":"CADES_LT_STATUS_CONFLICT","component":"raw-later-records"},
-    {"id":"later-records-pades-b-lta-no-later-record","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-later-records"}
+    {"id":"later-records-pades-b-lta-no-later-record","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-later-records"},
+    {"id":"later-records-crl-later-entry-invalidity","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-ocsp-later-response-invalidity","expected":"CADES_LT_REVOKED","component":"raw-later-records"},
+    {"id":"later-records-crl-later-entry-invalidity-revocation-time-only","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-later-records"}
   ]
 }

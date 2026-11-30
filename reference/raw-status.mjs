@@ -40,7 +40,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence})
       : parseCrl({recordDer, target, issuer, directMtcCa, ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
-    if (negativeEvidence) observation = earliestRevocation(observation);
+    if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     if (kind === 'CRL' && !negativeEvidence && observation.distributionPoint !== policy.crlDistributionPoint)
       throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
   } catch (error) {
@@ -90,12 +90,16 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
   return decision('GOOD', null, observed);
 }
 
-// Under negative evidence a record may name the target more than once; the earliest
-// revocation it states stands for it (an OCSP one only if not after its own thisUpdate).
-function earliestRevocation(observation) {
+// Under negative evidence a record may name the target more than once; the entry with the
+// earliest effective revocation under the policy's compromiseMode (revocation time, or the
+// earlier invalidityDate) stands for it, so a later entry's compromise is never lost. An OCSP
+// SingleResponse counts only if its revocation is not after its own thisUpdate.
+function earliestRevocation(observation, mode) {
+  const effective = x => mode === 'use-invalidity-date' && x.invalidityDate !== null
+    ? Math.min(x.revocationTime, x.invalidityDate) : x.revocationTime;
   const revoked = (observation.targetEntries ?? observation.targetResponses ?? [])
     .filter(x => (x.status ?? 'REVOKED') === 'REVOKED' && (x.thisUpdate === undefined || x.revocationTime <= x.thisUpdate))
-    .sort((a, b) => a.revocationTime - b.revocationTime);
+    .sort((a, b) => effective(a) - effective(b));
   return revoked.length ? {...observation, status: 'REVOKED', revocationTime: revoked[0].revocationTime,
     reason: revoked[0].reason, invalidityDate: revoked[0].invalidityDate} : observation;
 }

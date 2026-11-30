@@ -75,6 +75,22 @@
       "format": "pades",
       "item": "pades-b-lta-no-later-record",
       "expected": "PADES_LTA_BOUND_CLAIMS"
+    },
+    {
+      "id": "later-records-crl-later-entry-invalidity",
+      "item": "later-crl-later-entry-invalidity",
+      "expected": "CADES_LT_REVOKED"
+    },
+    {
+      "id": "later-records-ocsp-later-response-invalidity",
+      "item": "later-ocsp-later-response-invalidity",
+      "expected": "CADES_LT_REVOKED"
+    },
+    {
+      "id": "later-records-crl-later-entry-invalidity-revocation-time-only",
+      "item": "later-crl-later-entry-invalidity",
+      "compromiseMode": "revocation-time-only",
+      "expected": "CADES_LTA_BOUND_CLAIMS"
     }
   ]
 }
