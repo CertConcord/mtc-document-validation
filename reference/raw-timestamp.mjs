@@ -347,6 +347,52 @@ export function tokenImprintAlgorithm(tokenDer) {
   }
 }
 
+// One admitted archive TSA or a list of one to four distinct ones, as a list;
+// null when the input is malformed (sections 6.3, 6.5 and 6.6). TSAs are distinct
+// by issuer and serial number, so that a sid selects at most one; a certificate
+// that does not parse counts by its bytes and is left to the token check.
+export function archiveAuthorities(archive) {
+  const list = Array.isArray(archive) ? archive : [archive];
+  if (!list.length || list.length > 4 ||
+      list.some(a => !a || !Buffer.isBuffer(a.tsaDer) || !Buffer.isBuffer(a.issuerDer) || !a.policy)) return null;
+  const names = list.map(a => {
+    try {
+      const tsa = certificate(a.tsaDer);
+      return `${tsa.issuer.toString('hex')}:${tsa.serial}`;
+    } catch (error) {
+      if (error instanceof DerError) return `bytes:${digest(a.tsaDer)}`;
+      throw error;
+    }
+  });
+  return new Set(names).size === list.length ? list : null;
+}
+
+// The index of the admitted TSA that the token's SignerInfo sid (issuer and
+// serial, RFC 5652 section 5.3) names, or -1 when it names none of them. A token
+// whose sid cannot be read selects the first TSA, whose check then reports it.
+export function selectTimestampAuthority(tokenDer, admitted) {
+  let issuer, serial;
+  try {
+    const contentInfo = children(expect(one(Buffer.from(tokenDer), 0x30), 0x30));
+    const signed = children(expect(children(expect(contentInfo[1], 0xa0))[0], 0x30));
+    const sid = children(expect(children(expect(children(expect(signed.at(-1), 0x31))[0], 0x30))[1], 0x30));
+    issuer = raw(expect(sid[0], 0x30));
+    serial = positiveInteger(sid[1]);
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return 0;
+    throw error;
+  }
+  return admitted.findIndex(a => {
+    try {
+      const tsa = certificate(a.tsaDer);
+      return tsa.issuer.equals(issuer) && tsa.serial === serial;
+    } catch (error) {
+      if (error instanceof DerError) return false;
+      throw error;
+    }
+  });
+}
+
 // ERS embeds the original CMS ContentInfo, not a TimeStampResp. The request is
 // checked when retained; no response status is inferred from a bare token.
 // imprintAlgorithm: 'sha512' admits a SHA-512 imprint instead of SHA-256, for section

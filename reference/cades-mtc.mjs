@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
-import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
+import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawErs} from './raw-ers.mjs';
 
@@ -235,7 +235,7 @@ function evidenceChain({entries, ancestors, documentDer, evidence}) {
 // hashes with its imprint algorithm, SHA-256 or SHA-512, and is not weaker than
 // the one before it.
 function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, documentDer, signerFields,
-  archive, signatureStamp}) {
+  admitted, signatureStamp}) {
   const h = (algorithm, bytes) => digest(algorithm, bytes).toString('hex');
   const hashed = values.filter(v => !v.evidence);
   const archives = hashed.filter(v => v.archive);
@@ -244,6 +244,10 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     const algorithm = tokenImprintAlgorithm(entry.token) ?? 'sha256';
     const indexDer = carriedHashIndex(entry.token);
     const prefix = Buffer.concat([contentTypeDer, digest(algorithm, documentDer), ...signerFields]);
+    // The token verifies only under the admitted TSA its sid names.
+    const at = selectTimestampAuthority(entry.token, admitted);
+    if (at < 0) fail('TIMESTAMP_SIGNER_MISMATCH');
+    const archive = admitted[at];
     const stamp = assessRawTimestampToken({tokenDer: entry.token, coveredDer: Buffer.concat([prefix, indexDer]),
       tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy, admitAtsHashIndex: true,
       imprintAlgorithm: algorithm});
@@ -268,7 +272,8 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     const lower = BigInt(item.stamp.genTimeMicros) - BigInt(item.stamp.accuracyMicros);
     if (lower < previousUpper) fail('CADES_LTA_TIME_ORDER');
     previousUpper = BigInt(item.stamp.claimedUpperBoundMicros);
-    return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros};
+    return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros,
+      tsaSha256: item.stamp.tsaSha256};
   });
 }
 
@@ -349,8 +354,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('CADES_INPUT');
-  if (archive !== undefined && (lt === undefined || !archive || !Buffer.isBuffer(archive.tsaDer) ||
-      !Buffer.isBuffer(archive.issuerDer) || !archive.policy)) fail('CADES_INPUT');
+  // The archive admission is one TSA or an array of one to four distinct TSAs.
+  const admitted = archive === undefined ? null : archiveAuthorities(archive);
+  if (archive !== undefined && (lt === undefined || !admitted)) fail('CADES_INPUT');
   if (evidence !== undefined && (lt === undefined || !evidence || !Buffer.isBuffer(evidence.tsaDer) ||
       !Buffer.isBuffer(evidence.issuerDer) || !evidence.policy)) fail('CADES_INPUT');
   const signedDataSha256 = digest('sha256', signedDataDer).toString('hex');
@@ -446,7 +452,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence}) : null;
       if (archive !== undefined)
         archiveResult = archiveChain({values, certificatesNode, crlsNode, contentTypeDer: Buffer.from(raw(encap[0])),
-          documentDer, signerFields: si.slice(0, 6).map(f => Buffer.from(raw(f))), archive,
+          documentDer, signerFields: si.slice(0, 6).map(f => Buffer.from(raw(f))), admitted,
           signatureStamp: timestampResult});
       if (recordEntries.length) {
         const before = archiveResult ? archiveResult[archiveResult.length - 1].claimedUpperBoundMicros

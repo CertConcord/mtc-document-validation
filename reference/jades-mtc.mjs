@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
-import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
+import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -118,10 +118,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
   // The archive admission is one TSA or an array of one to four distinct TSAs.
-  const admitted = archive === undefined ? [] : Array.isArray(archive) ? archive : [archive];
-  if (archive !== undefined && (lt === undefined || !admitted.length || admitted.length > 4 ||
-      admitted.some(a => !a || !Buffer.isBuffer(a.tsaDer) || !Buffer.isBuffer(a.issuerDer) || !a.policy) ||
-      new Set(admitted.map(a => digest(a.tsaDer).toString('hex'))).size !== admitted.length)) fail('JADES_INPUT');
+  const admitted = archive === undefined ? [] : archiveAuthorities(archive);
+  if (archive !== undefined && (lt === undefined || !admitted)) fail('JADES_INPUT');
   const jwsSha256 = digest(Buffer.from(jwsJson, 'utf8')).toString('hex');
   const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
   try {
@@ -217,15 +215,15 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
         if (algorithm === 'sha256' && previousAlgorithm === 'sha512') fail('JADES_ARCHIVE_ALGORITHM_DOWNGRADE');
         previousAlgorithm = algorithm;
         const claims = tokens.map(tokenDer => {
-          const attempts = admitted.map(a => assessRawTimestampToken({tokenDer, coveredDer: covered,
-            tsaDer: a.tsaDer, issuerDer: a.issuerDer, policy: a.policy, imprintAlgorithm: algorithm}));
-          const at = attempts.findIndex(c => c.decision === 'SIGNED_CLAIM');
-          // Report the attempt under the TSA that signed the token, if any did.
-          const signer = attempts.find(c => c.reasons[0] !== 'TIMESTAMP_SIGNER_MISMATCH') ?? attempts[0];
-          if (at < 0) fail(signer.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
+          // The token verifies only under the admitted TSA its sid names.
+          const at = selectTimestampAuthority(tokenDer, admitted);
+          if (at < 0) fail('TIMESTAMP_SIGNER_MISMATCH');
+          const a = admitted[at];
+          const claim = assessRawTimestampToken({tokenDer, coveredDer: covered,
+            tsaDer: a.tsaDer, issuerDer: a.issuerDer, policy: a.policy, imprintAlgorithm: algorithm});
+          if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_ARCHIVE_TIMESTAMP');
           if (used.has(at)) fail('JADES_ARCHIVE_TSA_REPEATED');
           used.add(at);
-          const claim = attempts[at];
           if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('JADES_LTA_TIME_ORDER');
           return claim;
         });
