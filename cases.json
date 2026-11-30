@@ -1164,6 +1164,17 @@
     {"id":"timestamp-mldsa87-signature-with-context","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-timestamp-mldsa"},
     {"id":"timestamp-rsa-certificate-mldsa87-algorithm","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
     {"id":"timestamp-ed25519-tsa-unsupported","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
-    {"id":"timestamp-mldsa87-cades-b-t","expected":"CADES_BOUND_CLAIMS","component":"raw-timestamp-mldsa-cades"}
+    {"id":"timestamp-mldsa87-cades-b-t","expected":"CADES_BOUND_CLAIMS","component":"raw-timestamp-mldsa-cades"},
+    {"id":"ers-renewal-to-sha512-with-mldsa-tsa","expected":"BOUND_CLAIMS","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-renewal-first-level-sha256","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-renewal-history-hash-sha256","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-renewal-imprint-sha256","expected":"ERS_TIMESTAMP_IMPRINT_ALGORITHM","component":"raw-ers-sha512"},
+    {"id":"ers-initial-chain-sha512","expected":"ERS_INITIAL_ALGORITHM","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-renewal-tree-omits-history-hash","expected":"ERS_TREE_BINDING","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-chain-mixed-algorithms","expected":"ERS_CHAIN_ALGORITHM_MIXED","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-then-sha256-downgrade","expected":"ERS_ALGORITHM_DOWNGRADE","component":"raw-ers-sha512"},
+    {"id":"ers-sha384-renewal-unsupported","expected":"ERS_ALGORITHM_UNSUPPORTED","component":"raw-ers-sha512"},
+    {"id":"ers-sha512-algorithm-list-incomplete","expected":"ERS_ALGORITHM_UNSUPPORTED","component":"raw-ers-sha512"},
+    {"id":"timestamp-sha512-imprint-outside-ers","expected":"TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED","component":"raw-ers-sha512-timestamp"}
   ]
 }
