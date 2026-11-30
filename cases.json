@@ -1957,6 +1957,19 @@
     {"id":"later-rotation-later-rotation-by-retired-key","expected":"AUTHORITY_CHAIN","component":"raw-later-rotation"},
     {"id":"later-rotation-later-record-before-effective","expected":"AUTHORITY_SIGNATURE","component":"raw-later-rotation"},
     {"id":"later-rotation-later-record-of-key-retired-later","expected":"AUTHORITY_SIGNATURE","component":"raw-later-rotation"},
-    {"id":"later-rotation-stream-rotates-back","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-later-rotation"}
+    {"id":"later-rotation-stream-rotates-back","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-later-rotation"},
+    {"id":"later-head-chain-three-chained-heads-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-third-anchored-at-first","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-second-anchored-at-resolution","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-second-same-tree-size","expected":"PUBLICATION_INPUT","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-second-issued-earlier","expected":"HISTORY_LATER_HEAD_ORDER","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-second-adds-late-arrival","expected":"HISTORY_BACKDATED_RECORD","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-heads-in-reverse-order","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-later-rotation-algorithm-not-allowed","expected":"AUTHORITY_ROTATION_ALGORITHM","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-status-three-chained-heads-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-status-third-anchored-at-first","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-status-second-same-tree-size","expected":"PUBLICATION_INPUT","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-status-second-issued-earlier","expected":"HISTORY_LATER_HEAD_ORDER","component":"raw-later-head-chain"},
+    {"id":"later-head-chain-status-second-adds-late-arrival","expected":"HISTORY_BACKDATED_RECORD","component":"raw-later-head-chain"}
   ]
 }
