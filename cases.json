@@ -1016,11 +1016,11 @@
     {"id":"custody-successor-pending-resolution","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-later-switch","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-later-switch-after-required-handoff","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
-    {"id":"custody-successor-pending-switch-across-later-heads","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-across-later-heads","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-later-switch-before-selection","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-required-handoff-after-selection","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-switch-then-required-set","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
-    {"id":"custody-successor-pending-return-in-next-later-head","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-return-in-next-later-head","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-switch-observation-other-items","expected":"TRANSFER_OBSERVATION","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-later-head-not-extending-previous","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-without-successor-set-raw","expected":"TRANSFER_POLICY","component":"raw-custody-successor-later"},
@@ -1970,6 +1970,15 @@
     {"id":"later-head-chain-status-third-anchored-at-first","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-later-head-chain"},
     {"id":"later-head-chain-status-second-same-tree-size","expected":"PUBLICATION_INPUT","component":"raw-later-head-chain"},
     {"id":"later-head-chain-status-second-issued-earlier","expected":"HISTORY_LATER_HEAD_ORDER","component":"raw-later-head-chain"},
-    {"id":"later-head-chain-status-second-adds-late-arrival","expected":"HISTORY_BACKDATED_RECORD","component":"raw-later-head-chain"}
+    {"id":"later-head-chain-status-second-adds-late-arrival","expected":"HISTORY_BACKDATED_RECORD","component":"raw-later-head-chain"},
+    {"id":"custody-chained-switch-across-later-heads","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-chained"},
+    {"id":"custody-chained-return-in-next-later-head","expected":"TRANSFER_SET_GAP","component":"raw-custody-chained"},
+    {"id":"custody-chained-second-issued-same-time","expected":"HISTORY_LATER_HEAD_ORDER","component":"raw-custody-chained"},
+    {"id":"custody-chained-handoff-at-not-after","expected":"HISTORY_BACKDATED_RECORD","component":"raw-custody-chained"},
+    {"id":"custody-chained-handoff-after-not-after","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-chained"},
+    {"id":"deadline-window-record-at-not-after","expected":"HISTORY_BACKDATED_RECORD","component":"raw-deadline-window"},
+    {"id":"deadline-window-record-after-not-after","expected":"HISTORY_FACTS_RESOLVED","component":"raw-deadline-window"},
+    {"id":"deadline-window-status-record-at-not-after","expected":"HISTORY_BACKDATED_RECORD","component":"raw-deadline-window"},
+    {"id":"deadline-window-status-record-after-not-after","expected":"HISTORY_FACTS_RESOLVED","component":"raw-deadline-window"}
   ]
 }

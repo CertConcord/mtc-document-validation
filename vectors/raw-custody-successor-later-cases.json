@@ -111,9 +111,7 @@
         "pending-mid",
         "pending-mid-switch"
       ],
-      "expected": "HISTORY_FACTS_RESOLVED",
-      "knowledgeThrough": 1795910411,
-      "lastCustodianId": "archive-A"
+      "expected": "HISTORY_LATER_HEAD_NOT_EXTENDING"
     },
     {
       "id": "custody-successor-pending-later-switch-before-selection",
@@ -150,7 +148,7 @@
         "pending-switch",
         "pending-switch-then-return"
       ],
-      "expected": "TRANSFER_SET_GAP"
+      "expected": "HISTORY_LATER_HEAD_NOT_EXTENDING"
     },
     {
       "id": "custody-successor-pending-switch-observation-other-items",
