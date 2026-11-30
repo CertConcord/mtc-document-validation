@@ -101,8 +101,9 @@ export function assessRawTsaRetirement(input) {
     crlThisUpdate: crl.thisUpdate, crlNextUpdate: crl.nextUpdate,
     revocationTime: crl.revocationTime, reasonCode: crl.reason,
     invalidityDate: crl.invalidityDate, targetSerial: crl.targetSerial,
-    ...(crl.distributionPoint === null ? {} : {distributionPoint: crl.distributionPoint})};
-  if (crl.distributionPoint !== null && crl.distributionPoint !== sourcePolicy.crlDistributionPoint)
+    ...(crl.distributionPoint === null ? {} : {distributionPoint: crl.distributionPoints.includes(sourcePolicy.crlDistributionPoint)
+      ? sourcePolicy.crlDistributionPoint : crl.distributionPoint})};
+  if (crl.distributionPoint !== null && !crl.distributionPoints.includes(sourcePolicy.crlDistributionPoint))
     return result('INDETERMINATE', 'TSA_CRL_DISTRIBUTION_POINT_MISMATCH', observed);
   if (crl.hasFutureRevocation)
     return result('REJECTED', 'TSA_CRL_REVOCATION_AFTER_ISSUE', observed);

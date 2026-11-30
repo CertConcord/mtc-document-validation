@@ -51,6 +51,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
 });
 
 test('ignoreTargetDistributionPoint defaults off: other callers keep the CDP scope rule', () => {
+  // draft-63: two mirror distribution points are in scope; the rule still lists them for matching.
   const cms = b64(corpus.cades.signedData['lta-cdp-two-points-revoked'].base64);
   const sd = children(children(children(one(cms, 0x30))[1])[0]);
   const target = certificate(b64(corpus.tsas.cdp.twouri.base64)), issuer = certificate(rsaIssuer);
@@ -59,6 +60,9 @@ test('ignoreTargetDistributionPoint defaults off: other callers keep the CDP sco
       ignoreTargetDistributionPoint: true}).status === 'REVOKED'; } catch { return false; }
   });
   assert.equal(crls.length, 1);
-  assert.throws(() => parseCrl({recordDer: crls[0], target, issuer, allowNoDistributionPoint: true}),
+  assert.deepEqual(parseCrl({recordDer: crls[0], target, issuer, allowNoDistributionPoint: true}).distributionPoints,
+    ['http://crl.tsa.example/fixture-tsa-ca.crl', 'http://crl2.tsa.example/fixture-tsa-ca.crl']);
+  const reasons = certificate(b64(corpus.tsas.cdp.reasons.base64));
+  assert.throws(() => parseCrl({recordDer: crls[0], target: reasons, issuer, allowNoDistributionPoint: true}),
     {code: 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'});
 });

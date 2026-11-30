@@ -44,6 +44,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
     scope: 'DIRECT_ISSUER_COMPLETE_CDP', crlDistributionPoint: corpus.distributionPoint};
   switch (vector.mutation) {
     case 'other-uri': sourcePolicy.crlDistributionPoint = 'http://crl.tsa.example/other.crl'; break;
+    // draft-63: the second mirror the certificate lists.
+    case 'second-uri': sourcePolicy.crlDistributionPoint = 'http://crl2.tsa.example/fixture-tsa-ca.crl'; break;
     case 'no-cdp-scope': sourcePolicy.scope = 'DIRECT_ISSUER_COMPLETE_NO_CDP'; delete sourcePolicy.crlDistributionPoint; break;
     case 'no-policy-uri': delete sourcePolicy.crlDistributionPoint; break;
     case 'ocsp':
@@ -60,7 +62,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
     code = result.reasons[0] ?? result.decision;
     assert.ok(!Object.hasOwn(result, 'VALID'));
     if (vector.mutation !== 'ocsp' && result.revocationTime !== undefined)
-      assert.equal(result.distributionPoint, corpus.distributionPoint);
+      // The admitted mirror is the one reported (draft-63).
+      assert.equal(result.distributionPoint, vector.mutation === 'second-uri' ? sourcePolicy.crlDistributionPoint : corpus.distributionPoint);
   } catch (error) {
     if (!error.code) throw error;
     code = error.code;

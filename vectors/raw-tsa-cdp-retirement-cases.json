@@ -49,19 +49,40 @@
    "id": "tsa-cdp-two-distribution-points",
    "tsa": "twouri",
    "crl": "twouri-cessation",
-   "expected": "TSA_CRL_SCOPE_UNSUPPORTED"
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM"
   },
   {
    "id": "tsa-cdp-two-uris",
    "tsa": "twoinone",
    "crl": "twoinone-cessation",
-   "expected": "TSA_CRL_SCOPE_UNSUPPORTED"
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM"
+  },
+  {
+   "id": "tsa-cdp-two-distribution-points-second-admitted",
+   "tsa": "twouri",
+   "crl": "twouri-cessation",
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM",
+   "mutation": "second-uri"
+  },
+  {
+   "id": "tsa-cdp-two-uris-second-admitted",
+   "tsa": "twoinone",
+   "crl": "twoinone-cessation",
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM",
+   "mutation": "second-uri"
+  },
+  {
+   "id": "tsa-cdp-two-distribution-points-unlisted-admitted",
+   "tsa": "twouri",
+   "crl": "twouri-cessation",
+   "expected": "TSA_CRL_DISTRIBUTION_POINT_MISMATCH",
+   "mutation": "other-uri"
   },
   {
    "id": "tsa-cdp-uri-and-email",
    "tsa": "names",
    "crl": "names-cessation",
-   "expected": "TSA_CRL_SCOPE_UNSUPPORTED"
+   "expected": "BOUNDED_PRE_REVOCATION_CLAIM"
   },
   {
    "id": "tsa-cdp-ldap-uri",

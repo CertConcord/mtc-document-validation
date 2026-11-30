@@ -41,8 +41,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       : parseCrl({recordDer, target, issuer, directMtcCa, ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
-    if (kind === 'CRL' && !negativeEvidence && observation.distributionPoint !== policy.crlDistributionPoint)
-      throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+    // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
+    if (kind === 'CRL' && !negativeEvidence) {
+      if (!observation.distributionPoints.includes(policy.crlDistributionPoint)) throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
+      observation = {...observation, distributionPoint: policy.crlDistributionPoint};
+    }
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const unresolved = ['OCSP_TARGET_NOT_FOUND', 'OCSP_NONCE_REQUEST_MISSING',
