@@ -23,11 +23,12 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
 // policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       (crlIssuerDer !== undefined && (!Buffer.isBuffer(crlIssuerDer) || kind !== 'CRL' || !hash(policy?.crlIssuerSha256))) ||
+      (ocspSignerDer !== undefined && (!Buffer.isBuffer(ocspSignerDer) || kind !== 'OCSP' || !hash(policy?.ocspSignerSha256))) ||
       (crlSignerDer !== undefined && (!Buffer.isBuffer(crlSignerDer) || kind !== 'CRL' || !hash(policy?.crlSignerSha256))) ||
       (responderCrlDer !== undefined && (!Buffer.isBuffer(responderCrlDer) || kind !== 'OCSP' || responderDer === undefined ||
         !hash(policy?.responderCrlSha256) || !name(policy?.responderCrlDistributionPoint))) ||
@@ -80,12 +81,26 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       const ski = crlSigner.extensions.get('2.5.29.14');
       if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) throw new DerError('CRL_SIGNER_AKI');
     }
+    // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
+    // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
+    // another key and allows digitalSignature; the CertID still names the target's issuer and its key.
+    let ocspSigner = null;
+    if (ocspSignerDer !== undefined) {
+      if (directMtcCa || responderDer !== undefined || negativeEvidence) throw new DerError('OCSP_SIGNER_UNSUPPORTED');
+      ocspSigner = certificate(ocspSignerDer);
+      if (ocspSigner.sha256 !== policy.ocspSignerSha256) throw new DerError('OCSP_SIGNER_NOT_ADMITTED');
+      if (!sameDirectoryName(ocspSigner.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
+        throw new DerError('OCSP_SIGNER_NAME');
+      if (ocspSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('OCSP_SIGNER_SAME_KEY');
+      const usage = ocspSigner.extensions.get('2.5.29.15');
+      if (!usage || !(Buffer.from(content(one(usage.value, 0x03))).at(1) & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
+    }
     // The responder's own status through an admitted complete CA CRL (draft-86).
     if (responderCrlDer !== undefined && digest(responderCrlDer) !== policy.responderCrlSha256)
       throw new DerError('RESPONDER_CRL_NOT_ADMITTED');
     observation = kind === 'OCSP'
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence,
-        mtcResponder: admission?.mtcResponder === true,
+        mtcResponder: admission?.mtcResponder === true, ...(ocspSigner ? {ocspSigner} : {}),
         responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
       : parseCrl({recordDer, target, issuer: crlSigner ?? issuer, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence

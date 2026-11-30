@@ -2188,6 +2188,23 @@
     {"id":"rollover-crl-aki-of-old-key","expected":"CRL_SIGNER_AKI","component":"raw-rollover-crl"},
     {"id":"rollover-crl-history-two-keys","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-crl"},
     {"id":"rollover-crl-history-new-key","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-crl"},
-    {"id":"rollover-crl-history-without-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-crl"}
+    {"id":"rollover-crl-history-without-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-crl"},
+    {"id":"rollover-ocsp-good","expected":"GOOD","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-revoked","expected":"REVOKED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-responder-key-hash","expected":"GOOD","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-without-signer","expected":"OCSP_SIGNATURE_INVALID","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-cert-id-by-new-key","expected":"OCSP_TARGET_NOT_FOUND","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-signer-other-name","expected":"OCSP_SIGNER_NAME","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-signer-same-key","expected":"OCSP_SIGNER_SAME_KEY","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-signer-without-digital-signature","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-signer-not-admitted","expected":"OCSP_SIGNER_NOT_ADMITTED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-with-delegated-responder","expected":"OCSP_SIGNER_UNSUPPORTED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-two-keys","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-new-key","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-without-signer","expected":"OCSP_SIGNATURE_INVALID","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-new-key-carrying-its-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-new-key-without-digital-signature","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-new-key-without-digital-signature-carrying-certificate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-rollover-ocsp"},
+    {"id":"rollover-ocsp-history-delegate-on-rollover-stream","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-ocsp"}
   ]
 }
