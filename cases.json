@@ -2550,6 +2550,24 @@
     {"id":"no-rev-avail-tsa-crl-revoking","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-no-rev-avail"},
     {"id":"no-rev-avail-tsa-with-cdp","expected":"TSA_NO_REVOCATION_CONFLICT","component":"raw-no-rev-avail"},
     {"id":"no-rev-avail-history-good","expected":"TARGET_NO_REVOCATION_AVAILABLE","component":"raw-no-rev-avail"},
-    {"id":"no-rev-avail-history-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-no-rev-avail"}
+    {"id":"no-rev-avail-history-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-no-rev-avail"},
+    {"id":"wrapper-cades-revoked-groups-upper-bound","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-wrapper-mapping"},
+    {"id":"wrapper-cades-no-rev-avail-ocsp-good","expected":"TARGET_NO_REVOCATION_AVAILABLE","component":"raw-wrapper-mapping"},
+    {"id":"wrapper-jades-revoked-groups-upper-bound","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-wrapper-mapping"},
+    {"id":"wrapper-jades-no-rev-avail-ocsp-good","expected":"TARGET_NO_REVOCATION_AVAILABLE","component":"raw-wrapper-mapping"},
+    {"id":"wrapper-pades-revoked-groups-upper-bound","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-wrapper-mapping"},
+    {"id":"wrapper-pades-no-rev-avail-ocsp-good","expected":"TARGET_NO_REVOCATION_AVAILABLE","component":"raw-wrapper-mapping"},
+    {"id":"critical-freshest-base-only","expected":"CRL_FRESHEST_REQUIRED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-base-and-delta","expected":"GOOD","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-base-listing","expected":"REVOKED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-ocsp-good","expected":"CRL_FRESHEST_REQUIRED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-ocsp-revoked","expected":"REVOKED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-non-critical-base-only","expected":"GOOD","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-responder-crl-route","expected":"RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-mtc-base-only","expected":"CRL_FRESHEST_REQUIRED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-mtc-negative-evidence-base-only","expected":"GOOD","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-tsa-crl-complete","expected":"TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-tsa-ocsp-good","expected":"TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-critical-freshest"},
+    {"id":"critical-freshest-tsa-crl-revoking","expected":"TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-critical-freshest"}
   ]
 }
