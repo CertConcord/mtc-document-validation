@@ -1,7 +1,7 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
-import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
+import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawErs} from './raw-ers.mjs';
@@ -429,9 +429,12 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
 // optional signature timestamp to one retained standalone MTC certificate.
 // MTC issuance comes from section 3.4; status, authority, history and
 // preservation stay with their own sections.
-export function assessCadesMtcSignature({signedDataDer, documentDer, certificateDer, mtcPolicy,
+export function assessCadesMtcSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, relative,
   timestamp, lt, archive, evidence}) {
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
+  // A landmark-relative signing certificate is admitted at B-B and B-T.
+  if (relative !== undefined && (lt !== undefined || archive !== undefined || evidence !== undefined))
+    fail('CADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('CADES_INPUT');
@@ -441,9 +444,11 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
   if (evidence !== undefined && (lt === undefined || !evidence || !Buffer.isBuffer(evidence.tsaDer) ||
       !Buffer.isBuffer(evidence.issuerDer) || !evidence.policy)) fail('CADES_INPUT');
   const signedDataSha256 = digest('sha256', signedDataDer).toString('hex');
-  const issuance = assessRawMtcIssuance({certificateDer, policy: mtcPolicy});
+  const signer = assessMtcSignerIssuance({certificateDer, mtcPolicy, relative});
+  if (!signer) fail('CADES_INPUT');
+  const issuance = signer.result;
   try {
-    if (issuance.decision !== 'ISSUANCE_PROVEN') fail(issuance.reason);
+    if (!signer.proven) fail(issuance.reason);
     const cert = certificate(certificateDer);
     const info0 = one(signedDataDer, 0x30);
     const info = children(info0);
@@ -579,7 +584,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       : archiveResult ? 'CADES_LTA_BOUND_CLAIMS' : longTermResult ? 'CADES_LT_BOUND_CLAIMS'
       : 'CADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null,
       signedDataSha256,
-      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision,
+      certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details,
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
         genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,

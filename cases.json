@@ -1396,6 +1396,25 @@
     {"id":"archive-tsa-idp-ca-certs-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
     {"id":"archive-tsa-idp-attribute-certs-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
     {"id":"archive-tsa-delta-remove-from-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
-    {"id":"archive-tsa-idp-other-issuer-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"}
+    {"id":"archive-tsa-idp-other-issuer-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"relative-signer-cades","expected":"CADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-timestamp","expected":"CADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-pades","expected":"PADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades","expected":"JADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades-timestamp","expected":"JADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-mldsa87","expected":"CADES_BOUND_CLAIMS","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-relative-and-policy","expected":"CADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-pades-relative-and-policy","expected":"PADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades-relative-and-policy","expected":"JADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-relative-with-lt","expected":"CADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-pades-relative-with-lt","expected":"PADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades-relative-with-lt","expected":"JADES_INPUT","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-standalone-policy","expected":"MTC_COSIGNER_QUORUM","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-publication-digest","expected":"MTC_LANDMARK_SOURCE","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-mirror-missing","expected":"MTC_CHECKPOINT_QUORUM","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades-mirror-missing","expected":"MTC_CHECKPOINT_QUORUM","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-ess-other-relative","expected":"CADES_SIGNING_CERTIFICATE","component":"raw-relative-signer"},
+    {"id":"relative-signer-cades-other-key","expected":"CADES_SIGNATURE","component":"raw-relative-signer"},
+    {"id":"relative-signer-jades-other-key","expected":"JADES_SIGNATURE","component":"raw-relative-signer"}
   ]
 }
