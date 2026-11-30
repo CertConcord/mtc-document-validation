@@ -315,6 +315,37 @@ export function crlSignedBy(recordDer, cert, path = {}) {
   }
 }
 
+// A CA's new-key CRL signer after a key rollover (draft-88; shared by the ordinary and TSA paths, draft-93): admitted
+// by its certificate hash, naming the target's issuer under the RFC 4518 comparison, and holding another key. It has
+// no link to the old key that the inputs could check; its admission is the premise.
+export function admitCrlSigner(signer, issuer, admittedSha256) {
+  if (signer.sha256 !== admittedSha256) bad('CRL_SIGNER_NOT_ADMITTED');
+  if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('CRL_SIGNER_NAME');
+  if (signer.spkiDer.equals(issuer.spkiDer)) bad('CRL_SIGNER_SAME_KEY');
+  return signer;
+}
+
+// The key a CRL, base or delta, is read under (draft-91): the target's issuer when its signature verifies with the
+// path's profile, otherwise the admitted new-key signer, whose subjectKeyIdentifier a CRL that names its key by
+// authorityKeyIdentifier must name (CRL_SIGNER_AKI).
+export function crlReadKey(recordDer, issuer, signer, path = {}) {
+  if (!signer || crlSignedBy(recordDer, issuer, path)) return issuer;
+  assertCrlSignerAki(recordDer, signer);
+  return signer;
+}
+
+// A base and a delta across a rollover (draft-91): an old-key delta after a new-key base would let the retired key
+// extend a newer base (CRL_SIGNER_UNSUPPORTED); checked before the delta is parsed.
+export function assertRolloverOrder(baseKey, deltaKey, issuer, signer) {
+  if (signer && baseKey === signer && deltaKey === issuer) bad('CRL_SIGNER_UNSUPPORTED');
+}
+
+// One CRL issuer for a base and its delta (RFC 5280 section 5.2.4): each issuer field equals its key's certificate
+// subject, and the two are compared under the RFC 4518 rule (CRL_DELTA_UNSUPPORTED).
+export function assertSameCrlIssuer(baseKey, deltaKey) {
+  if (!sameDirectoryName(deltaKey.subject, baseKey.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('CRL_DELTA_UNSUPPORTED');
+}
+
 // The keyIdentifier of a CRL's authorityKeyIdentifier (RFC 5280 section 5.2.1), or null when it has none.
 export function crlAuthorityKeyId(recordDer) {
   const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
