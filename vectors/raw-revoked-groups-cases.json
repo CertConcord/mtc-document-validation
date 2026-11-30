@@ -301,6 +301,29 @@
       "reason": "CRL_REVOKED_GROUP_TIME_UNKNOWN"
     },
     {
+      "id": "revoked-groups-long-term-subtree",
+      "record": "mtc-crl-subtree",
+      "form": "long-term",
+      "expected": "FAILED",
+      "reason": "CRL_REVOKED_GROUPS_UNSUPPORTED"
+    },
+    {
+      "id": "revoked-groups-long-term-later-record-subtree",
+      "record": "mtc-crl-plain",
+      "form": "long-term",
+      "later": "mtc-crl-subtree",
+      "expected": "FAILED",
+      "reason": "CRL_REVOKED_GROUPS_UNSUPPORTED"
+    },
+    {
+      "id": "revoked-groups-long-term-later-record-to-be-revoked-subtree",
+      "record": "mtc-crl-plain",
+      "form": "long-term",
+      "later": "mtc-crl-to-be-revoked-subtree",
+      "expected": "FAILED",
+      "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+    },
+    {
       "id": "revoked-groups-long-term-plain",
       "record": "mtc-crl-plain",
       "form": "long-term",

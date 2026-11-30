@@ -2488,6 +2488,9 @@
     {"id":"revoked-groups-long-term-no-invalidity","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-revoked-groups"},
     {"id":"revoked-groups-long-term-hold-no-invalidity","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-revoked-groups"},
     {"id":"revoked-groups-long-term-later-record-no-invalidity","expected":"CRL_REVOKED_GROUP_TIME_UNKNOWN","component":"raw-revoked-groups"},
+    {"id":"revoked-groups-long-term-subtree","expected":"CRL_REVOKED_GROUPS_UNSUPPORTED","component":"raw-revoked-groups"},
+    {"id":"revoked-groups-long-term-later-record-subtree","expected":"CRL_REVOKED_GROUPS_UNSUPPORTED","component":"raw-revoked-groups"},
+    {"id":"revoked-groups-long-term-later-record-to-be-revoked-subtree","expected":"CRL_TO_BE_REVOKED_UNSUPPORTED","component":"raw-revoked-groups"},
     {"id":"revoked-groups-long-term-plain","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-revoked-groups"},
     {"id":"revoked-groups-history-invalidity-date","expected":"HISTORY_FACTS_RESOLVED","component":"raw-revoked-groups"},
     {"id":"revoked-groups-history-this-update","expected":"HISTORY_FACTS_RESOLVED","component":"raw-revoked-groups"}

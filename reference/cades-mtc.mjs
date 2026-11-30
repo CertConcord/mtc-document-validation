@@ -437,7 +437,9 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
         return statement.status === 'REVOKED' ? [statement] : [];
       } catch (again) {
         // A hold at or before the upper bound counts on the re-read too (draft-67).
-        if (again instanceof DerError && !['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN'].includes(again.code)) return [];
+        // So does a revocation group it cannot evaluate, or an upper-bound group time (draft 103).
+        if (again instanceof DerError && !['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN',
+          'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_TO_BE_REVOKED_UNSUPPORTED'].includes(again.code)) return [];
         throw again;
       }
     }
