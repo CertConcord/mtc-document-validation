@@ -872,6 +872,12 @@ assert.equal(json('vectors/raw-cades-hold.json').format,'original-cades-hold-cor
 assert.equal(json('vectors/raw-later-hold.json').format,'original-later-hold-corpus-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-hold-crl')
   .map(x=>[x.id,x.expected]),holdCrlCases.cases.map(x=>[x.id,x.expected]));
+const archiveTsaHold=json('vectors/raw-archive-tsa-hold.json');
+const archiveTsaHoldCases=json('vectors/raw-archive-tsa-hold-cases.json');
+assert.equal(archiveTsaHold.format,'original-archive-tsa-hold-corpus-v1');
+assert.equal(archiveTsaHoldCases.format,'original-archive-tsa-hold-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-tsa-hold')
+  .map(x=>[x.id,x.expected]),archiveTsaHoldCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

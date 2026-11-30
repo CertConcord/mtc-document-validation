@@ -20,7 +20,7 @@ function revocations(admitted, crls, ocsps) {
       if (error instanceof DerError) return null;
       throw error;
     }
-    const found = crls.flatMap(der => {
+    let found = crls.flatMap(der => {
       try {
         const crl = parseCrl({recordDer: der, target, issuer, allowNoDistributionPoint: true,
           ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true});
@@ -56,8 +56,14 @@ function revocations(admitted, crls, ocsps) {
             single.revocationTime <= single.thisUpdate) found.push(single);
     }
     if (!found.length) return null;
+    // draft-69 candidate: certificateHold suspends the TSA from its date (RFC 5280 section 5.3.1);
+    // it is not a revocation, and its release cannot be shown here.
+    const holds = found.filter(r => r.reason === 6).map(r => r.revocationTime);
+    const holdMicros = holds.length ? BigInt(Math.min(...holds)) * 1000000n : null;
+    found = found.filter(r => r.reason !== 6);
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
       throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
+    if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, holdMicros};
     // Verified CRLs may disagree; a later CRL may change the reason to keyCompromise
     // (RFC 5280 section 5.3.1). The revocation time is the earliest any of them
     // reports; any of them showing compromise (keyCompromise or an invalidityDate)
@@ -67,7 +73,7 @@ function revocations(admitted, crls, ocsps) {
       .map(r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity));
     const compromise = compromised.length > 0;
     return {revokedMicros: BigInt(revoked) * 1000000n, compromise,
-      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null};
+      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null, holdMicros};
   });
 }
 
@@ -90,12 +96,21 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
     const {tsa, lowerMicros, upperMicros} = stamps[k];
     const r = status[tsa];
     if (!r) { result[k] = {tsaStatus: 'NOT_REVOKED_IN_EVIDENCE', supported: true}; continue; }
-    if (lowerMicros >= r.revokedMicros) { result[k] = {tsaStatus: 'REVOKED', supported: false, fail: 'ARCHIVE_TSA_REVOKED'}; continue; }
-    if (upperMicros >= r.revokedMicros) {
+    if (r.revokedMicros !== null && lowerMicros >= r.revokedMicros) { result[k] = {tsaStatus: 'REVOKED', supported: false, fail: 'ARCHIVE_TSA_REVOKED'}; continue; }
+    if (r.revokedMicros !== null && upperMicros >= r.revokedMicros) {
       result[k] = {tsaStatus: 'REVOCATION_OVERLAP', supported: false, fail: 'ARCHIVE_TSA_REVOCATION_OVERLAP', indeterminate: true};
       continue;
     }
-    if (!r.compromise) { result[k] = {tsaStatus: 'REVOKED_AFTER', supported: true}; continue; }
+    // A hold at or before the upper bound may cover the timestamp, released or not.
+    if (r.holdMicros !== null && lowerMicros >= r.holdMicros) {
+      result[k] = {tsaStatus: 'HELD', supported: false, fail: 'ARCHIVE_TSA_ON_HOLD', indeterminate: true};
+      continue;
+    }
+    if (r.holdMicros !== null && upperMicros >= r.holdMicros) {
+      result[k] = {tsaStatus: 'HOLD_OVERLAP', supported: false, fail: 'ARCHIVE_TSA_HOLD_OVERLAP', indeterminate: true};
+      continue;
+    }
+    if (!r.compromise) { result[k] = {tsaStatus: r.revokedMicros === null ? 'HELD_AFTER' : 'REVOKED_AFTER', supported: true}; continue; }
     const cover = stamps.findIndex((s, j) => pos(j) > pos(k) && s.tsa !== tsa && result[j].supported &&
       s.upperMicros < r.compromiseMicros);
     if (cover >= 0) { result[k] = {tsaStatus: 'COMPROMISED_COVERED', coveredBy: pos(cover), supported: true}; continue; }
