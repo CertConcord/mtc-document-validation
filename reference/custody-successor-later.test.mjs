@@ -42,8 +42,10 @@ function head(name) {
 
 function input(vector) {
   const d = vectors.defaults;
+  const resolution = vector.head ?? d.head;
+  const premises = {...d.premises, ...(vector.headObservedAt ? {headObservedAt: vector.headObservedAt} : {})};
   const supplied = [];
-  for (const id of corpus.heads[d.head].entryIds) {
+  for (const id of corpus.heads[resolution].entryIds) {
     const row = JSON.parse(decode(corpus.signedRecords[id].raw).toString('utf8'));
     if (!row.observerId) continue;
     for (const item of row.items) supplied.push({handoffId: row.handoffId, itemId: item.id, bytes: originals[item.id]});
@@ -55,12 +57,14 @@ function input(vector) {
       custodianKeys: ['mtc-issuer', 'archive-A', 'archive-B', 'archive-C'].map(id =>
         ({id, publicKeySpkiBase64: corpus.policyKeys[id]})),
       observerPublicKeySpkiBase64: corpus.policyKeys.observer,
-      successorSet: {selectedAt: newSet.selectedAt, requiredSetSha256: evolution.newSet.sha256,
+      ...(vector.successorPolicy === false ? {} : {successorSet: {selectedAt: newSet.selectedAt, requiredSetSha256: evolution.newSet.sha256,
         admittedNewItems: [{id: newItem.id, sha256: newItem.sha256,
-          admittedAt: evolution.claimedTimes.manifestDeclaration}]}},
-    requiredSetRaw: oldSetRaw, successorSetRaw: newSetRaw, supplied,
-    publicationPolicy: corpus.publicationPolicy, premises: d.premises,
-    resolutionHead: head(d.head), laterHeads: (vector.laterHeads ?? []).map(name => head(name))};
+          admittedAt: vector.admittedAt ?? evolution.claimedTimes.manifestDeclaration}]}})},
+    requiredSetRaw: oldSetRaw, supplied,
+    ...(vector.successorSetRaw === 'omitted' ? {} :
+      {successorSetRaw: vector.successorSetRaw === 'required' ? oldSetRaw : newSetRaw}),
+    publicationPolicy: corpus.publicationPolicy, premises,
+    resolutionHead: head(resolution), laterHeads: (vector.laterHeads ?? []).map(name => head(name))};
 }
 
 test('retained-key successor corpus re-signs the frozen section 5.4 raws and records its public keys', () => {
@@ -84,5 +88,5 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.decision, vector.expected);
   assert.equal(result.reason, vector.reason ?? null);
   assert.equal(result.custody.knowledgeThrough, vector.knowledgeThrough);
-  assert.equal(result.custody.lastCustodianId, 'archive-B');
+  assert.equal(result.custody.lastCustodianId, vector.lastCustodianId ?? 'archive-B');
 });

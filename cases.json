@@ -996,7 +996,7 @@
     {"id":"jades-arctst-before-previous-max","expected":"JADES_LTA_TIME_ORDER","component":"raw-jades"},
     {"id":"jades-archive-admission-same-tsa-twice","expected":"JADES_INPUT","component":"raw-jades"},
     {"id":"custody-successor-two-handoffs-resolve","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-resolution"},
-    {"id":"custody-successor-selected-after-observed-head","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-resolution"},
+    {"id":"custody-successor-selected-after-observed-head","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-resolution"},
     {"id":"custody-successor-old-set-after-selection","expected":"BOUNDED","component":"raw-custody-successor-resolution"},
     {"id":"custody-successor-raw-set-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"raw-custody-successor-resolution"},
     {"id":"custody-successor-later-resolution-only","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
@@ -1006,6 +1006,23 @@
     {"id":"custody-successor-later-head-backdated","expected":"HISTORY_BACKDATED_RECORD","component":"raw-custody-successor-later"},
     {"id":"custody-successor-later-head-unadmitted-key","expected":"TRANSFER_SIGNATURE","component":"raw-custody-successor-later"},
     {"id":"custody-successor-later-head-old-set-after-successor","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
-    {"id":"custody-successor-later-head-shorter","expected":"PUBLICATION_INPUT","component":"raw-custody-successor-later"}
+    {"id":"custody-successor-later-head-shorter","expected":"PUBLICATION_INPUT","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-resolution","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-later-switch","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-later-switch-after-required-handoff","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-across-later-heads","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-later-switch-before-selection","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-required-handoff-after-selection","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-then-required-set","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-return-in-next-later-head","expected":"TRANSFER_SET_GAP","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-observation-other-items","expected":"TRANSFER_OBSERVATION","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-later-head-not-extending-previous","expected":"HISTORY_LATER_HEAD_NOT_EXTENDING","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-without-successor-set-raw","expected":"TRANSFER_POLICY","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-successor-raw-is-required-set","expected":"TRANSFER_SET_ANCHOR","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-required-only-head-observed-at-selection","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-unlisted-item","expected":"TRANSFER_HANDOFF","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-admission-before-handoff","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-pending-switch-after-required-handoff-at-admission","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
+    {"id":"custody-successor-switch-without-successor-policy-ignored","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"}
   ]
 }

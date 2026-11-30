@@ -475,7 +475,8 @@ for(const [id,spki] of Object.entries(custodyLater.policyKeys))
 for(const [name,head] of Object.entries(custodyLater.heads))
   for(const id of head.entryIds)assert(Object.hasOwn(custodyLater.signedRecords,id),name+': '+id);
 for(const vector of custodyLaterCases.cases)
-  for(const name of vector.laterHeads??[])assert(Object.hasOwn(custodyLater.heads,name),vector.id);
+  for(const name of [vector.head??custodyLaterCases.defaults.head,...vector.laterHeads??[]])
+    assert(Object.hasOwn(custodyLater.heads,name),vector.id);
 const custodySuccessor=json('vectors/raw-custody-successor-resolution.json');
 const custodySuccessorCases=json('vectors/raw-custody-successor-resolution-cases.json');
 assert.equal(custodySuccessor.format,'original-custody-successor-resolution-corpus-v1');
