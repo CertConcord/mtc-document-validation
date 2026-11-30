@@ -427,14 +427,14 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
       return [assess(r)];
     } catch (error) {
       if (!(error instanceof DerError)) throw error;
-      if (error.code === 'CADES_LT_CERTIFICATE_ON_HOLD') throw error;
       // A revocation statement still counts when only rules that protect a positive
       // conclusion failed; a GOOD record must pass every rule.
       try {
         const statement = assess(r, {negative: true});
         return statement.status === 'REVOKED' ? [statement] : [];
       } catch (again) {
-        if (again instanceof DerError) return [];
+        // A hold at or before the upper bound counts on the re-read too (draft-67).
+        if (again instanceof DerError && again.code !== 'CADES_LT_CERTIFICATE_ON_HOLD') return [];
         throw again;
       }
     }

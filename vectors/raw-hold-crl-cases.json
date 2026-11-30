@@ -114,6 +114,24 @@
    "format": "later",
    "item": "later-crl-hold-after-upper-bound",
    "expected": "CADES_LTA_BOUND_CLAIMS"
+  },
+  {
+   "id": "hold-later-ocsp-nonce-hold-at-upper-bound",
+   "format": "later",
+   "item": "later-ocsp-nonce-hold-at-upper-bound",
+   "expected": "CADES_LT_CERTIFICATE_ON_HOLD"
+  },
+  {
+   "id": "hold-later-crl-without-next-update-hold-at-upper-bound",
+   "format": "later",
+   "item": "later-crl-without-next-update-hold-at-upper-bound",
+   "expected": "CADES_LT_CERTIFICATE_ON_HOLD"
+  },
+  {
+   "id": "hold-later-crl-other-distribution-point-hold-at-upper-bound",
+   "format": "later",
+   "item": "later-crl-other-distribution-point-hold-at-upper-bound",
+   "expected": "CADES_LT_CERTIFICATE_ON_HOLD"
   }
  ]
 }

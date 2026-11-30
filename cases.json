@@ -1812,6 +1812,9 @@
     {"id":"hold-cades-ocsp-good","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-hold-crl"},
     {"id":"hold-later-crl-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
     {"id":"hold-later-ocsp-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
-    {"id":"hold-later-crl-hold-after-upper-bound","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-hold-crl"}
+    {"id":"hold-later-crl-hold-after-upper-bound","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-hold-crl"},
+    {"id":"hold-later-ocsp-nonce-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-later-crl-without-next-update-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-later-crl-other-distribution-point-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"}
   ]
 }
