@@ -106,6 +106,48 @@ export function verifyAuthorityEntry({raw, signature}, publicKeySpkiBase64) {
     error('AUTHORITY_SIGNATURE');
 }
 
+// The next-key map of a policy's rotationKeys, by SHA-256 of the canonical SubjectPublicKeyInfo.
+export function rotationKeyMap(policy) {
+  const rotationKeys = new Map();
+  if (policy.rotationKeys !== undefined) {
+    if (!Array.isArray(policy.rotationKeys)) error('AUTHORITY_INPUT');
+    for (let index = 0, count = policy.rotationKeys.length; index < count; index++) {
+      const key = admittedKey(policy.rotationKeys[index]);
+      rotationKeys.set(sha(key.export({format:'der', type:'spki'})), key);
+    }
+  }
+  return rotationKeys;
+}
+
+// One record of a stream under its current key state {key, retired, effectiveFrom, rotationAllowed,
+// rotationKeySha256s, allowedAlgorithms}; a rotate record moves the state to the next key. Shared by
+// section 3.3 and the section 3.3.2 later heads (draft-77 candidate), so both apply one rule.
+export function applyAuthorityRecord(stream, {raw, signature, record}, rotationKeys) {
+  const der = key => key.export({format:'der', type:'spki'});
+  const signedBy = key => signature.length === MTC_ALGORITHMS[key.asymmetricKeyType].signatureLength &&
+    verify(null, Buffer.concat([DOMAIN,raw]), key, signature);
+  if (!signedBy(stream.key)) {
+    // A rotation signed by a key the stream has already retired breaks the chain.
+    if (record.kind === 'rotate' && stream.retired.some(signedBy)) error('AUTHORITY_CHAIN');
+    error('AUTHORITY_SIGNATURE');
+  }
+  // A record signed with the next key is announced no earlier than the rotation takes effect.
+  if (stream.effectiveFrom != null && record.announcedAt < stream.effectiveFrom) error('AUTHORITY_SIGNATURE');
+  if (record.kind !== 'rotate') return;
+  if (stream.rotationAllowed !== true) error('AUTHORITY_ROTATION_UNSUPPORTED');
+  const next = rotationKeys.get(record.nextKeySpkiSha256);
+  // Without a pinned list, any supplied key the current key names is admitted; a retired key never is.
+  if (!next || (stream.rotationKeySha256s !== undefined &&
+      !stream.rotationKeySha256s.includes(record.nextKeySpkiSha256)) ||
+      stream.retired.some(old => der(old).equals(der(next)))) error('AUTHORITY_ROTATION_KEY_UNKNOWN');
+  if (stream.allowedAlgorithms !== undefined && !stream.allowedAlgorithms.includes(next.asymmetricKeyType))
+    error('AUTHORITY_ROTATION_ALGORITHM');
+  if (der(next).equals(der(stream.key))) error('AUTHORITY_RECORD');
+  stream.retired.push(stream.key);
+  stream.key = next;
+  stream.effectiveFrom = record.effectiveFrom;
+}
+
 // Authenticity and internal continuity of source claims only. External source
 // admission, clock evidence, actual completeness and document coverage remain separate.
 export function assessRawAuthorityHistory(input) {
@@ -150,15 +192,7 @@ export function assessRawAuthorityHistory(input) {
   if (!['issuer-authorization','document-action'].every(role =>
     roles.has(role))) error('AUTHORITY_INPUT');
   // Next keys are supplied by the caller and matched only by digest; none appoints itself.
-  const rotationKeys = new Map();
-  if (policy.rotationKeys !== undefined) {
-    if (!Array.isArray(policy.rotationKeys)) error('AUTHORITY_INPUT');
-    const count = policy.rotationKeys.length;
-    for (let index = 0; index < count; index++) {
-      const key = admittedKey(policy.rotationKeys[index]);
-      rotationKeys.set(sha(key.export({format:'der', type:'spki'})), key);
-    }
-  }
+  const rotationKeys = rotationKeyMap(policy);
   for (const envelope of records) {
     if (!envelope || typeof envelope !== 'object') error('AUTHORITY_INPUT');
     const raw = strictBase64(envelope.rawBase64);
@@ -168,29 +202,7 @@ export function assessRawAuthorityHistory(input) {
       record.scope,record.sourceId]);
     const stream = requirements.get(id);
     if (!stream) continue;
-    const signedBy = key => signature.length === MTC_ALGORITHMS[key.asymmetricKeyType].signatureLength &&
-      verify(null, Buffer.concat([DOMAIN,raw]), key, signature);
-    if (!signedBy(stream.key)) {
-      // A rotation signed by a key the stream has already retired breaks the chain.
-      if (record.kind === 'rotate' && stream.retired.some(signedBy)) error('AUTHORITY_CHAIN');
-      error('AUTHORITY_SIGNATURE');
-    }
-    // A record signed with the next key is announced no earlier than the rotation takes effect.
-    if (stream.effectiveFrom !== undefined && record.announcedAt < stream.effectiveFrom) error('AUTHORITY_SIGNATURE');
-    if (record.kind === 'rotate') {
-      if (stream.rotationAllowed !== true) error('AUTHORITY_ROTATION_UNSUPPORTED');
-      const next = rotationKeys.get(record.nextKeySpkiSha256);
-      // Without a pinned list, any supplied key the current key names is admitted.
-      if (!next || (stream.rotationKeySha256s !== undefined &&
-          !stream.rotationKeySha256s.includes(record.nextKeySpkiSha256))) error('AUTHORITY_ROTATION_KEY_UNKNOWN');
-      if (stream.allowedAlgorithms !== undefined && !stream.allowedAlgorithms.includes(next.asymmetricKeyType))
-        error('AUTHORITY_ROTATION_ALGORITHM');
-      if (next.export({format:'der', type:'spki'}).equals(stream.key.export({format:'der', type:'spki'})))
-        error('AUTHORITY_RECORD');
-      stream.retired.push(stream.key);
-      stream.key = next;
-      stream.effectiveFrom = record.effectiveFrom;
-    }
+    applyAuthorityRecord(stream, {raw, signature, record}, rotationKeys);
     stream.chain.push({record, digest:link(raw,signature)});
   }
   const claims = [], reasons = [];

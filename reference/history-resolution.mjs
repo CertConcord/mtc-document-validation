@@ -1,6 +1,7 @@
 import {TextDecoder} from 'node:util';
-import {assessRawAuthorityHistory, parseAuthorityEntry,
-  verifyAuthorityEntry} from './raw-authority-history.mjs';
+import {createPublicKey} from 'node:crypto';
+import {applyAuthorityRecord, assessRawAuthorityHistory, parseAuthorityEntry,
+  rotationKeyMap} from './raw-authority-history.mjs';
 import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 
@@ -130,11 +131,16 @@ export function resolveAuthorityHistory(input) {
     stream.knowledgeThrough = Math.min(seal.record.through, observedLimit);
     stream.lastSequence = stream.chain.at(-1).record.sequence;
     // A stream that rotated in the resolution head continues under its current key (draft-71).
-    stream.publicKeySpkiBase64 = claim.currentKeySpkiBase64;
-    stream.effectiveFrom = claim.effectiveFrom;
-    stream.retired = claim.retiredKeySpkiBase64s;
+    // A stream continues under its key state at the end of the resolution head, and later heads
+    // follow rotations under the same rule as section 3.3 (draft-77 candidate).
+    const requirement = authorityPolicy.requirements.find(r => streamKey({profileId: authorityPolicy.profileId, ...r}) === streamKey(stream));
+    const spki = value => createPublicKey({key: Buffer.from(value, 'base64'), format: 'der', type: 'spki'});
+    stream.state = {key: spki(claim.currentKeySpkiBase64), retired: claim.retiredKeySpkiBase64s.map(spki),
+      effectiveFrom: claim.effectiveFrom, rotationAllowed: requirement.rotationAllowed,
+      rotationKeySha256s: requirement.rotationKeySha256s, allowedAlgorithms: requirement.allowedAlgorithms};
   }
 
+  const rotationKeys = rotationKeyMap(authorityPolicy);
   for (const later of laterHeads) {
     if (!later.anchor || later.anchor.treeSize !== logged.result.treeSize ||
         later.anchor.rootSha256 !== logged.result.rootSha256)
@@ -144,17 +150,7 @@ export function resolveAuthorityHistory(input) {
       const item = parseAuthorityEntry(entry);
       const stream = streams.get(streamKey(item.record));
       if (!stream) continue;
-      try {
-        verifyAuthorityEntry(item, stream.publicKeySpkiBase64);
-      } catch (error) {
-        // A record of a key the stream has retired is a signature failure, whatever its length.
-        if (stream.retired.some(old => { try { verifyAuthorityEntry(item, old); return true; } catch { return false; } }))
-          fail('AUTHORITY_SIGNATURE');
-        throw error;
-      }
-      if (stream.effectiveFrom !== null && item.record.announcedAt < stream.effectiveFrom) fail('AUTHORITY_SIGNATURE');
-      // A rotation in a later head is not followed here; it needs a new resolution head.
-      if (item.record.kind === 'rotate') fail('HISTORY_LATER_ROTATION_UNSUPPORTED');
+      applyAuthorityRecord(stream.state, item, rotationKeys);
       if (item.record.sequence <= stream.lastSequence) fail('HISTORY_FORK');
       if (item.record.sequence !== stream.lastSequence + 1) fail('HISTORY_SEQUENCE_GAP');
       if (item.record.announcedAt <= stream.knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
