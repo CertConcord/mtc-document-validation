@@ -215,7 +215,11 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
 // certificate the caller has already proven under the admitted issuance policy.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
-  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null}) {
+  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
+  ocspSigner = null}) {
+  // ocspSigner (draft-89): the CA's new key after a key rollover signs in place of the target's issuer; the
+  // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
+  const caSigner = ocspSigner ?? issuer;
   if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -232,7 +236,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     bad('OCSP_RESPONSE_TYPE_UNSUPPORTED');
   const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
   if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
-  const profile = ocspSignatureProfile((responderDer ? certificate(responderDer) : issuer).x509.publicKey, basic[1],
+  const profile = ocspSignatureProfile((responderDer ? certificate(responderDer) : caSigner).x509.publicKey, basic[1],
     {directMtcCa, mlDsaIssuer});
   if (!profile) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
@@ -253,7 +257,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const responseList = expect(data[at++], 0x30);
   const responseExtensions = data[at]?.tag === 0xa1 ? data[at++] : null;
   if (at !== data.length) bad('DER_MALFORMED');
-  const signer = responderDer ? certificate(responderDer) : issuer;
+  const signer = responderDer ? certificate(responderDer) : caSigner;
   if (!responderMatches(responderId, signer)) bad('OCSP_RESPONDER_ID_MISMATCH');
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
