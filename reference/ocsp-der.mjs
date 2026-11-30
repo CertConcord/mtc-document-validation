@@ -137,19 +137,35 @@ export function ocspCertificates(recordDer) {
   }
 }
 
-// Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under the pure
-// algorithm its key fixes (Ed25519 or ML-DSA, no parameters); false for anything else. It decides only which
+// The OCSP signature profiles a path admits, shared by parseOcsp and ocspSignedBy (draft-87), for the signer key
+// and the BasicOCSPResponse signatureAlgorithm: a direct MTC CA or its responder signs with its key's algorithm,
+// pure and without parameters; a TSA path (mlDsaIssuer) also admits ML-DSA and the section 4.1 RSA and ECDSA
+// profiles; otherwise sha256WithRSAEncryption with an RSA key (rsaKey, checked by parseOcsp after the responder
+// checks). Returns {digest, ecdsa, rsaKey} for verify, or null when the path does not admit it.
+export function ocspSignatureProfile(key, algorithmNode, {directMtcCa = false, mlDsaIssuer = false} = {}) {
+  const keyType = key.asymmetricKeyType;
+  const pureFor = profile => profile && algorithm(algorithmNode) === profile.oid && children(algorithmNode).length === 1
+    ? {digest: null, ecdsa: false, rsaKey: false} : null;
+  if (directMtcCa) return pureFor(MTC_ALGORITHMS[keyType]);
+  if (mlDsaIssuer && keyType.startsWith('ml-dsa-')) return pureFor(MTC_ALGORITHMS[keyType] ?? null);
+  const classic = mlDsaIssuer ? classicSignatureProfile(key, algorithmNode) : null;
+  if (classic) return {digest: classic.digest, ecdsa: classic.ecdsa === true, rsaKey: false};
+  return algorithm(algorithmNode) === OID.rsaSha256 ? {digest: 'RSA-SHA256', ecdsa: false, rsaKey: true} : null;
+}
+
+// Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under a profile that
+// ocspSignatureProfile admits on that path; false for anything else. It decides only which
 // carried certificate signed the record; every other rule is checked when that certificate is used.
-export function ocspSignedBy(recordDer, certificateDer) {
+export function ocspSignedBy(recordDer, certificateDer, path = {}) {
   try {
     const outer = children(one(Buffer.from(recordDer), 0x30));
     const responseBytes = children(explicit(outer[1], 0xa0));
     const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
     const signer = certificate(certificateDer);
-    const profile = MTC_ALGORITHMS[signer.x509.publicKey.asymmetricKeyType];
-    if (!profile || algorithm(basic[1]) !== profile.oid || children(basic[1]).length !== 1) return false;
     const signature = bitString(basic[2]);
-    return signature.unused === 0 && verify(null, raw(basic[0]), signer.x509.publicKey, signature.bytes);
+    const profile = ocspSignatureProfile(signer.x509.publicKey, basic[1], path);
+    if (signature.unused !== 0 || !profile || (profile.rsaKey && signer.x509.publicKey.asymmetricKeyType !== 'rsa')) return false;
+    return verify(profile.digest, raw(basic[0]), signer.x509.publicKey, signature.bytes);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;
@@ -216,21 +232,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     bad('OCSP_RESPONSE_TYPE_UNSUPPORTED');
   const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
   if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
-  const signedAlgorithm = algorithm(basic[1]);
-  // A direct MTC CA (or its responder) signs with the algorithm of its key.
-  const direct = directMtcCa ?
-    MTC_ALGORITHMS[(responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType] : null;
-  if (directMtcCa && !direct) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  const keyType = (responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType;
-  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
-  const pure = directMtcCa || ml !== null;
-  const expectedAlgorithm = directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256;
-  // TSA paths also admit the section 4.1 RSA and ECDSA profiles.
-  const classic = !pure && mlDsaIssuer
-    ? classicSignatureProfile((responderDer ? certificate(responderDer) : issuer).x509.publicKey, basic[1]) : null;
-  if ((classic === null && signedAlgorithm !== expectedAlgorithm) ||
-      (pure && children(basic[1]).length !== 1))
-    bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const profile = ocspSignatureProfile((responderDer ? certificate(responderDer) : issuer).x509.publicKey, basic[1],
+    {directMtcCa, mlDsaIssuer});
+  if (!profile) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
   const signature = bitString(basic[2]);
   if (signature.unused !== 0) bad('DER_MALFORMED');
@@ -256,11 +260,11 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
   if (responderDer && responderCrl) responderStatusByCrl({crl: responderCrl, responder: signer, issuer, producedAt, directMtcCa});
   if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, issuer, producedAt, responderCrl !== null);
-  if (!pure && !classic && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
+  if (profile.rsaKey && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
+  if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(pure ? null : classic ? classic.digest : 'RSA-SHA256', signed,
+    if (!verify(profile.digest, signed,
       signer.x509.publicKey, signature.bytes))
       bad('OCSP_SIGNATURE_INVALID');
   } catch (error) {

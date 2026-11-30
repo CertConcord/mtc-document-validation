@@ -2161,6 +2161,17 @@
     {"id":"responder-crl-mtc-without-crl-keeps-unsupported","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-responder-crl"},
     {"id":"responder-crl-history-mtc-good","expected":"HISTORY_FACTS_RESOLVED","component":"raw-responder-crl"},
     {"id":"responder-crl-history-mtc-revoked","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
-    {"id":"responder-crl-history-mtc-without-crl","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-responder-crl"}
+    {"id":"responder-crl-history-mtc-without-crl","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-responder-crl"},
+    {"id":"ordinary-history-delegate-with-nocheck","expected":"HISTORY_FACTS_RESOLVED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-crl-checked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-without-nocheck-or-crl","expected":"RESPONDER_REVOCATION_UNRESOLVED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-ca-signed-with-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-two-delegates","expected":"OCSP_RESPONDER_AMBIGUOUS","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-delegate-without-ocsp-signing","expected":"RESPONDER_EKU","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-delegate-with-unadmitted-profile","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-ca-key-record-carrying-ca-certificate","expected":"OCSP_RESPONDER_ID_MISMATCH","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-mtc-stream-rsa-delegate-not-selected","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-responder-revoked-at-produced-at","expected":"RESPONDER_REVOKED","component":"raw-ordinary-history-delegate"},
+    {"id":"ordinary-history-delegate-responder-held-at-produced-at","expected":"RESPONDER_HELD","component":"raw-ordinary-history-delegate"}
   ]
 }
