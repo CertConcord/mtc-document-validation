@@ -2,8 +2,8 @@ import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAl
 import {DerError} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
-import {admittedPolicy, assessRawMtcIssuance, mtcCaName} from './raw-mtc-issuance.mjs';
-import {assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
+import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
+import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const time = value => Number.isSafeInteger(value) && value >= 0;
@@ -179,22 +179,35 @@ function captureMtcPolicy(value) {
 // relative policy, and the status record is still signed by the CA's X.509 representation.
 const MTC_PROOF_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
 
-// Section 3.2 delegated responder certificate: an MTC certificate of the same CA proven under the admitted
-// issuance policy, with a key distinct from every admitted cosigner key (MTC -08 section 5.4). A certificate
-// in MTC form that is not proven fails with the issuance reason. A conventionally signed certificate whose
-// signature verifies under an admitted cosigner key is evidence that the CA broke section 5.4
-// (MTC_STATUS_DELEGATION_DIRECT_SIGNATURE); any other is unsupported.
-function admitMtcResponder(responderDer, mtcPolicy, admitted) {
+// Section 3.2 delegated responder certificate: an MTC certificate of the same CA in either form, independent
+// of the target's form since a CA may issue both, proven by the input for its form (a standalone policy, or
+// section 3.5 relative inputs), with a key distinct from every admitted cosigner key (MTC -08 section 5.4).
+// A form without a supplied input is unsupported; an input that does not prove the certificate fails with
+// the issuance reason. A conventionally signed certificate whose signature verifies under an admitted
+// cosigner key is evidence that the CA broke section 5.4 (MTC_STATUS_DELEGATION_DIRECT_SIGNATURE); any other
+// is unsupported.
+function admitMtcResponder(responderDer, proofs, admitted) {
   const responder = certificate(responderDer);
   const cosignerKeys = [...admitted.cosigners.values()].map(x => x.key);
   if (!outerSignatureAlgorithm(responderDer).equals(MTC_PROOF_ALGORITHM)) {
     const direct = cosignerKeys.some(k => { try { return responder.x509.verify(k); } catch { return false; } });
     throw new DerError(direct ? 'MTC_STATUS_DELEGATION_DIRECT_SIGNATURE' : 'OCSP_RESPONDER_CERT_UNSUPPORTED');
   }
-  const issuance = assessRawMtcIssuance({certificateDer: responderDer, policy: mtcPolicy});
-  if (issuance.decision !== 'ISSUANCE_PROVEN') throw new DerError(issuance.reason);
+  const form = mtcProofForm(responderDer);
+  const proof = form === 'standalone' ? proofs.mtcPolicy : form === 'relative' ? proofs.relative : undefined;
+  if (proof === undefined) throw new DerError('OCSP_RESPONDER_CERT_UNSUPPORTED');
+  const issuance = assessMtcSignerIssuance({certificateDer: responderDer,
+    ...(form === 'standalone' ? {mtcPolicy: proof} : {relative: proof})});
+  if (!issuance?.proven) throw new DerError(issuance?.result.reason ?? 'OCSP_RESPONDER_CERT_UNSUPPORTED');
   if (cosignerKeys.some(k => k.export({format: 'der', type: 'spki'}).equals(responder.spkiDer)))
     throw new DerError('MTC_STATUS_RESPONDER_COSIGNER_KEY');
+}
+
+// Two MTC policies name the same CA: the same CA ID and the same cosigner IDs, roles and keys.
+function sameCa(a, b) {
+  const rows = p => JSON.stringify((Array.isArray(p?.cosigners) ? p.cosigners : [])
+    .map(c => [c?.idHex, c?.role, c?.publicKeySpkiBase64]).sort());
+  return a?.caIdHex === b?.caIdHex && rows(a) === rows(b);
 }
 
 export function assessRawMtcStatus(input) {
@@ -215,6 +228,18 @@ export function assessRawMtcStatus(input) {
     checkpointSignatures: rel.checkpointSignatures.map(x => x && {idHex: x.idHex,
       message: copy(x.message), signature: copy(x.signature)}),
     subtreeConsistencyProof: copy(rel.subtreeConsistencyProof)};
+  // Section 3.2 delegated responder proof inputs (see admitMtcResponder).
+  const responderMtcPolicy = input.responderMtcPolicy === undefined ? undefined : captureMtcPolicy(input.responderMtcPolicy);
+  const rr = input.responderRelative;
+  if (rr !== undefined && (!rr || typeof rr !== 'object' || !Array.isArray(rr.checkpointSignatures))) fail('RAW_STATUS_INPUT');
+  const responderRelative = rr && {
+    ...(rr.policy === undefined ? {} : {policy: {...captureMtcPolicy(rr.policy),
+      landmarkPublicationSha256: rr.policy.landmarkPublicationSha256, landmarkAdmittedAt: rr.policy.landmarkAdmittedAt,
+      minimumTrustedTreeSize: rr.policy.minimumTrustedTreeSize, landmarkLogOrigin: rr.policy.landmarkLogOrigin}}),
+    ...(rr.landmarkPublication === undefined ? {} : {landmarkPublication: copy(rr.landmarkPublication)}),
+    referenceCheckpoint: rr.referenceCheckpoint,
+    checkpointSignatures: rr.checkpointSignatures.map(x => x && {idHex: x.idHex, message: copy(x.message), signature: copy(x.signature)}),
+    subtreeConsistencyProof: copy(rr.subtreeConsistencyProof)};
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
@@ -250,11 +275,26 @@ export function assessRawMtcStatus(input) {
       stateAt, {caName: mtcCaName(admitted.caId),
         caSpki: caKey.export({format: 'der', type: 'spki'}),
         minSerial: admitted.minSerial, maxSerial: admitted.maxSerial});
-    // A delegated responder signs the OCSP record instead of the CA (landmark-relative responders are
-    // not admitted in this subset).
+    // A delegated responder signs the OCSP record instead of the CA. Its standalone proof is the target's
+    // policy, or responderMtcPolicy; its relative proof uses responderRelative's checkpoint inputs with the
+    // target's relative policy and landmark publication, or for a standalone target its own. Every proof
+    // input names the target's CA (MTC_POLICY).
     if (kind === 'OCSP' && captured.responderDer !== undefined) {
-      if (relative) throw new DerError('OCSP_RESPONDER_CERT_UNSUPPORTED');
-      admitMtcResponder(captured.responderDer, mtcPolicy, admitted);
+      const standalone = responderMtcPolicy ?? (relative ? undefined : mtcPolicy);
+      if (standalone !== undefined && !sameCa(standalone, mtcPolicy)) throw new DerError('MTC_POLICY');
+      let relativeProof;
+      if (responderRelative !== undefined) {
+        if (relative && ((responderRelative.policy !== undefined &&
+            JSON.stringify(responderRelative.policy) !== JSON.stringify(relative.policy)) ||
+            (responderRelative.landmarkPublication !== undefined &&
+            !responderRelative.landmarkPublication.equals(relative.landmarkPublication))))
+          throw new DerError('MTC_POLICY');
+        relativeProof = relative ? {...relative, referenceCheckpoint: responderRelative.referenceCheckpoint,
+          checkpointSignatures: responderRelative.checkpointSignatures,
+          subtreeConsistencyProof: responderRelative.subtreeConsistencyProof} : responderRelative;
+        if (!sameCa(relativeProof.policy, mtcPolicy)) throw new DerError('MTC_POLICY');
+      }
+      admitMtcResponder(captured.responderDer, {mtcPolicy: standalone, relative: relativeProof}, admitted);
       return {mtcResponder: true};
     }
     // Explicit application restriction for direct OCSP ResponseData signing.

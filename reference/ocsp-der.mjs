@@ -135,6 +135,25 @@ export function ocspCertificates(recordDer) {
   }
 }
 
+// Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under the pure
+// algorithm its key fixes (Ed25519 or ML-DSA, no parameters); false for anything else. It decides only which
+// carried certificate signed the record; every other rule is checked when that certificate is used.
+export function ocspSignedBy(recordDer, certificateDer) {
+  try {
+    const outer = children(one(Buffer.from(recordDer), 0x30));
+    const responseBytes = children(explicit(outer[1], 0xa0));
+    const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+    const signer = certificate(certificateDer);
+    const profile = MTC_ALGORITHMS[signer.x509.publicKey.asymmetricKeyType];
+    if (!profile || algorithm(basic[1]) !== profile.oid || children(basic[1]).length !== 1) return false;
+    const signature = bitString(basic[2]);
+    return signature.unused === 0 && verify(null, raw(basic[0]), signer.x509.publicKey, signature.bytes);
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return false;
+    throw error;
+  }
+}
+
 // RFC 6960 section 4.2.1 lets any signer, the issuer included, carry certificates in certs. A caller first
 // tries the record as signed by the issuer and only then each carried certificate as its delegate:
 // attempt(der) tries one certificate, and verified(outcome) says that the certificate signed the record,
