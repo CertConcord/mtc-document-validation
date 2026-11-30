@@ -2146,7 +2146,7 @@
     {"id":"responder-crl-without-crl-keeps-unresolved","expected":"RESPONDER_REVOCATION_UNRESOLVED","component":"raw-responder-crl"},
     {"id":"responder-crl-crl-before-produced-at","expected":"RESPONDER_CRL_TIME","component":"raw-responder-crl"},
     {"id":"responder-crl-crl-after-responder-not-after","expected":"RESPONDER_CRL_TIME","component":"raw-responder-crl"},
-    {"id":"responder-crl-crl-after-not-after-with-expired-certs","expected":"RESPONDER_CRL_EXPIRED_CERTS_UNSUPPORTED","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-after-not-after-with-expired-certs","expected":"GOOD","component":"raw-responder-crl"},
     {"id":"responder-crl-revoked-before-produced-at","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
     {"id":"responder-crl-revoked-after-produced-at","expected":"GOOD","component":"raw-responder-crl"},
     {"id":"responder-crl-key-compromise-invalidity-before-use-invalidity-date","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
@@ -2369,6 +2369,23 @@
     {"id":"ca-partition-both-kinds","expected":"DER_MALFORMED","component":"raw-ca-partition"},
     {"id":"ca-partition-ca-target-other-point","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-ca-partition"},
     {"id":"ca-partition-attribute-only","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-ca-partition"},
-    {"id":"ca-partition-indirect-arl","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-ca-partition"}
+    {"id":"ca-partition-indirect-arl","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-ca-partition"},
+    {"id":"expired-certs-responder-t-equal-not-after","expected":"GOOD","component":"raw-expired-certs"},
+    {"id":"expired-certs-responder-t-one-second-late","expected":"RESPONDER_CRL_TIME","component":"raw-expired-certs"},
+    {"id":"expired-certs-responder-listed","expected":"RESPONDER_REVOKED","component":"raw-expired-certs"},
+    {"id":"expired-certs-responder-utc-time","expected":"DER_MALFORMED","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-without-extension","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-t-early","expected":"STATUS_INTERVAL_NOT_COVERED","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-t-equal-not-after","expected":"STATUS_INTERVAL_NOT_COVERED","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-t-one-second-late","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-listed-without-extension","expected":"REVOKED","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-critical-extension","expected":"CRL_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-expired-certs"},
+    {"id":"expired-certs-record-indirect","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-complete","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-t-equal","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-without-extension","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-t-one-second-late","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-listed","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"},
+    {"id":"expired-certs-history-earlier-record-kept","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"}
   ]
 }

@@ -259,7 +259,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
-  let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null;
+  let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null,
+    expiredCertsOnCrl = null;
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null));
   // Each entry's issuer: the certificateIssuer it or an earlier entry names, else the CRL issuer.
   let entryIssuer = issuer.subject;
@@ -281,6 +282,12 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     // allowDelta: a caller that pairs this delta with its base reads it.
     if (delta && !negativeEvidence && !allowDelta) bad('CRL_DELTA_UNSUPPORTED');
     if (delta) baseCrlNumber = positiveInteger(one(delta.value, 0x02));
+    // expiredCertsOnCRL (ITU-T X.509 (10/2019) CertificateExtensions, id-ce 60, draft-99): a GeneralizedTime T; revoked
+    // certificates whose notAfter is at or after T stay listed after they expire. T differs per issuer, so an
+    // indirect CRL carrying it is not read.
+    const expired = ext.get('2.5.29.60');
+    if (expired && crlIssuer) bad('CRL_INDIRECT_UNSUPPORTED');
+    if (expired) expiredCertsOnCrl = encodedTime(one(expired.value, 0x18));
     const number = ext.get(OID.crlNumber);
     if (number) crlNumber = positiveInteger(one(number.value, 0x02));
     for (const [id, item] of ext) if (item.critical &&
@@ -315,27 +322,13 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (reasonsMask && (directMtcCa || mlDsaIssuer)) bad('CRL_PARTITION_UNSUPPORTED');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl,
     status: matches.length && matches[0].reason !== 8 ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
     invalidityDate: matches[0]?.invalidityDate ?? null,
     ...(negativeEvidence ? {targetEntries: matches.map(({revocationTime, reason, invalidityDate}) =>
       ({revocationTime, reason, invalidityDate}))} : {})};
-}
-
-// The OIDs of a CRL's crlExtensions, read by structure only; empty when it has none or does not parse.
-export function crlExtensionOids(recordDer) {
-  try {
-    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
-    const wrapper = fields[fields.length - 1];
-    if (wrapper?.tag !== 0xa0) return [];
-    const list = children(wrapper);
-    return list.length === 1 ? [...extensions(list[0]).keys()] : [];
-  } catch (error) {
-    if (error instanceof DerError) return [];
-    throw error;
-  }
 }
 
 // A CRL that names its key by authorityKeyIdentifier must name the signer's subjectKeyIdentifier, so a CRL of one CA

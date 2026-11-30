@@ -1107,6 +1107,12 @@ assert.equal(caPartition.format,'original-ca-partition-der-v1');
 assert.equal(caPartitionCases.format,'original-ca-partition-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ca-partition')
   .map(x=>[x.id,x.expected]),caPartitionCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const expiredCerts=json('vectors/raw-expired-certs.json');
+const expiredCertsCases=json('vectors/raw-expired-certs-cases.json');
+assert.equal(expiredCerts.format,'original-expired-certs-der-v1');
+assert.equal(expiredCertsCases.format,'original-expired-certs-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-expired-certs')
+  .map(x=>[x.id,x.expected]),[...expiredCertsCases.cases,...expiredCertsCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

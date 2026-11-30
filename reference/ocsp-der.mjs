@@ -4,7 +4,7 @@ import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, di
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
-import {assertCrlSignerAki, crlExtensionOids, parseCrl} from './crl-der.mjs';
+import {assertCrlSignerAki, parseCrl} from './crl-der.mjs';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
@@ -198,7 +198,7 @@ const keyUsageBit = (cert, mask) => {
 // that its issuer signs directly, one level, with no OCSP check of the responder. The CRL is issued at or
 // after producedAt, so that a revocation published only after the response but dated before it is shown,
 // and no later than the responder's notAfter, since RFC 5280 section 3.3 lets a CA drop an expired
-// certificate (RESPONDER_CRL_TIME; with ExpiredCertsOnCRL, unsupported here). An entry whose time, under the
+// certificate (RESPONDER_CRL_TIME), unless it keeps expired certificates under expiredCertsOnCRL (draft-99). An entry whose time, under the
 // compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; a
 // later one does not affect the response.
 function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa}) {
@@ -213,8 +213,10 @@ function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa})
   if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
   if (!observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
   if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
-  if (observed.thisUpdate > responder.validUntil)
-    bad(crlExtensionOids(crl.der).includes('2.5.29.60') ? 'RESPONDER_CRL_EXPIRED_CERTS_UNSUPPORTED' : 'RESPONDER_CRL_TIME');
+  // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
+  // before that notAfter (expiredCertsOnCRL, draft-99).
+  if (observed.thisUpdate > responder.validUntil &&
+      (observed.expiredCertsOnCrl === null || observed.expiredCertsOnCrl > responder.validUntil)) bad('RESPONDER_CRL_TIME');
   if (observed.status !== 'REVOKED') return;
   const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
     ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
