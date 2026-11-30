@@ -281,6 +281,14 @@ export function crlExtensionOids(recordDer) {
   }
 }
 
+// A CRL that names its key by authorityKeyIdentifier must name the signer's subjectKeyIdentifier, so a CRL of one CA
+// key is never read as another's; without one, the signature decides (draft-88, shared with draft-90).
+export function assertCrlSignerAki(recordDer, signer, code = 'CRL_SIGNER_AKI') {
+  const aki = crlAuthorityKeyId(recordDer);
+  const ski = signer.extensions.get('2.5.29.14');
+  if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) bad(code);
+}
+
 // The keyIdentifier of a CRL's authorityKeyIdentifier (RFC 5280 section 5.2.1), or null when it has none.
 export function crlAuthorityKeyId(recordDer) {
   const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));

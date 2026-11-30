@@ -1041,6 +1041,13 @@ assert.equal(rolloverOcspCases.format,'original-rollover-ocsp-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-rollover-ocsp')
   .map(x=>[x.id,x.expected]),[...rolloverOcspCases.cases,...rolloverOcspCases.historyCases]
   .map(x=>[x.id,x.reason??x.expected]));
+const rolloverDelegate=json('vectors/raw-rollover-delegate.json');
+const rolloverDelegateCases=json('vectors/raw-rollover-delegate-cases.json');
+assert.equal(rolloverDelegate.format,'original-rollover-delegate-der-v1');
+assert.equal(rolloverDelegateCases.format,'original-rollover-delegate-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-rollover-delegate')
+  .map(x=>[x.id,x.expected]),[...rolloverDelegateCases.cases,...rolloverDelegateCases.historyCases]
+  .map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

@@ -2,7 +2,7 @@ import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAl
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {DerError, content, one} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
-import {parseCrl, combineBaseAndDelta, freshestUris, crlAuthorityKeyId} from './crl-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris, assertCrlSignerAki} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -77,23 +77,24 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       if (crlSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('CRL_SIGNER_SAME_KEY');
       // A CRL that names its key by authorityKeyIdentifier must name the signer's (subjectKeyIdentifier), so a CRL
       // of one key is never read as the other's; without one, the signature decides.
-      const aki = crlAuthorityKeyId(recordDer);
-      const ski = crlSigner.extensions.get('2.5.29.14');
-      if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) throw new DerError('CRL_SIGNER_AKI');
+      assertCrlSignerAki(recordDer, crlSigner);
     }
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
     // another key and allows digitalSignature; the CertID still names the target's issuer and its key.
     let ocspSigner = null;
     if (ocspSignerDer !== undefined) {
-      if (directMtcCa || responderDer !== undefined || negativeEvidence) throw new DerError('OCSP_SIGNER_UNSUPPORTED');
+      if (directMtcCa || negativeEvidence) throw new DerError('OCSP_SIGNER_UNSUPPORTED');
       ocspSigner = certificate(ocspSignerDer);
       if (ocspSigner.sha256 !== policy.ocspSignerSha256) throw new DerError('OCSP_SIGNER_NOT_ADMITTED');
       if (!sameDirectoryName(ocspSigner.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
         throw new DerError('OCSP_SIGNER_NAME');
       if (ocspSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('OCSP_SIGNER_SAME_KEY');
       const usage = ocspSigner.extensions.get('2.5.29.15');
-      if (!usage || !(Buffer.from(content(one(usage.value, 0x03))).at(1) & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
+      // When it signs the response itself it needs digitalSignature; its other roles (issuing a delegate, signing
+      // the delegate's CRL, draft-90) are checked where they are used.
+      if (responderDer === undefined && (!usage || !(Buffer.from(content(one(usage.value, 0x03))).at(1) & 0x80)))
+        throw new DerError('OCSP_SIGNING_KEY_USAGE');
     }
     // The responder's own status through an admitted complete CA CRL (draft-86).
     if (responderCrlDer !== undefined && digest(responderCrlDer) !== policy.responderCrlSha256)
