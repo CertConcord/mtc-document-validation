@@ -183,6 +183,8 @@ export function assessRawTsaRetirement(input) {
   if (crl.invalidityDate !== null &&
       BigInt(timestamp.claimedUpperBoundMicros) >= BigInt(crl.invalidityDate) * 1_000_000n)
     return result('INDETERMINATE', 'TSA_TOKEN_AFTER_SIGNED_INVALIDITY', observed);
+  // An upper-bound revokedGroups time cannot show the token preceded the revocation (draft-103).
+  if (crl.revocationTimeBound) return result('INDETERMINATE', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', observed);
   return result('BOUNDED_PRE_REVOCATION_CLAIM', null, observed);
 }
 

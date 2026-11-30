@@ -27,7 +27,9 @@ function revocations(admitted, crls, ocsps) {
         // Every entry the CRL lists for the serial counts (targetEntries).
         return crl.hasFutureRevocation ? [] : crl.targetEntries;
       } catch (error) {
-        if (error instanceof DerError) return [];
+        // A revocation group the reference cannot evaluate is refused, never dropped with its CRL (draft-103).
+        if (error instanceof DerError && !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED'].includes(error.code))
+          return [];
         throw error;
       }
     });
@@ -55,6 +57,7 @@ function revocations(admitted, crls, ocsps) {
             single.revocationTime <= single.thisUpdate) found.push(single);
     }
     if (!found.length) return null;
+    const timeBound = found.some(r => r.timeBound === true);
     // CertificateHold suspends the TSA from its date (RFC 5280 section 5.3.1);
     // it is not a revocation, and its release cannot be shown here.
     const holds = found.filter(r => r.reason === 6).map(r => r.revocationTime);
@@ -62,7 +65,7 @@ function revocations(admitted, crls, ocsps) {
     found = found.filter(r => r.reason !== 6);
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
       throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
-    if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, holdMicros};
+    if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, holdMicros, timeBound};
     // Verified CRLs may disagree; a later CRL may change the reason to keyCompromise
     // (RFC 5280 section 5.3.1). The revocation time is the earliest any of them
     // reports; any of them showing compromise (keyCompromise or an invalidityDate)
@@ -72,7 +75,7 @@ function revocations(admitted, crls, ocsps) {
       .map(r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity));
     const compromise = compromised.length > 0;
     return {revokedMicros: BigInt(revoked) * 1000000n, compromise,
-      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null, holdMicros};
+      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null, holdMicros, timeBound};
   });
 }
 
@@ -107,6 +110,11 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
     }
     if (r.holdMicros !== null && upperMicros >= r.holdMicros) {
       result[k] = {tsaStatus: 'HOLD_OVERLAP', supported: false, fail: 'ARCHIVE_TSA_HOLD_OVERLAP', indeterminate: true};
+      continue;
+    }
+    // An upper-bound revokedGroups time cannot show the stamp preceded the revocation or hold (draft-103).
+    if (r.timeBound) {
+      result[k] = {tsaStatus: 'REVOCATION_TIME_UNKNOWN', supported: false, fail: 'CRL_REVOKED_GROUP_TIME_UNKNOWN', indeterminate: true};
       continue;
     }
     if (!r.compromise) { result[k] = {tsaStatus: r.revokedMicros === null ? 'HELD_AFTER' : 'REVOKED_AFTER', supported: true}; continue; }

@@ -1131,6 +1131,12 @@ assert.equal(toBeRevoked.format,'original-to-be-revoked-der-v1');
 assert.equal(toBeRevokedCases.format,'original-to-be-revoked-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-to-be-revoked')
   .map(x=>[x.id,x.expected]),[...toBeRevokedCases.cases,...toBeRevokedCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+const revokedGroups=json('vectors/raw-revoked-groups.json');
+const revokedGroupsCases=json('vectors/raw-revoked-groups-cases.json');
+assert.equal(revokedGroups.format,'original-revoked-groups-der-v1');
+assert.equal(revokedGroupsCases.format,'original-revoked-groups-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-revoked-groups')
+  .map(x=>[x.id,x.expected]),[...revokedGroupsCases.cases,...revokedGroupsCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
