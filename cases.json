@@ -1383,7 +1383,19 @@
     {"id":"archive-tsa-cdp-crl-issuer-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-cdp"},
     {"id":"archive-tsa-cdp-reasons-compromise-uncovered","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-cdp"},
     {"id":"archive-tsa-cdp-two-points-not-listed","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"},
-    {"id":"archive-tsa-cdp-idp-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"},
-    {"id":"archive-tsa-cdp-delta-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"}
+    {"id":"archive-tsa-cdp-idp-crl-ignored","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-delta-crl-ignored","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-idp-crl-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-user-certs-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-delta-crl-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-delta-compromise-covered","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-some-reasons-compromise-covered","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-delta-compromise-uncovered","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-crl-not-listed","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-indirect-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-ca-certs-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-attribute-certs-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-delta-remove-from-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"},
+    {"id":"archive-tsa-idp-other-issuer-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-idp-delta"}
   ]
 }
