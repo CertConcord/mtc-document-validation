@@ -80,10 +80,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     // one-level authorization is unchanged, and admission is the premise for the link to its old key.
     let crlIssuerSigner = null;
     if (crlIssuerSignerDer !== undefined) {
-      if (directMtcCa || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+      // For an MTC target the new key was proven as a delegate of the CA in the CRL-issuer role (draft-95).
+      if ((directMtcCa && admission?.mtcCrlIssuerSigner !== true) || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
       crlIssuerSigner = admitCrlSigner(certificate(crlIssuerSignerDer), crlIssuer, policy.crlIssuerSignerSha256);
     }
-    const crlKey = der => crlIssuer ? crlReadKey(der, crlIssuer, crlIssuerSigner) : crlReadKey(der, issuer, crlSigner);
+    const crlKey = der => crlIssuer ? crlReadKey(der, crlIssuer, crlIssuerSigner, {directMtcCa}) : crlReadKey(der, issuer, crlSigner);
     const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
@@ -337,6 +338,9 @@ export function assessRawMtcStatus(input) {
   // Section 3.2 indirect CRL issuer proof inputs (draft-85).
   const crlIssuerMtcPolicy = input.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(input.crlIssuerMtcPolicy);
   const crlIssuerRelative = captureDelegateRelative(input.crlIssuerRelative, copy);
+  // The indirect CRL issuer's new key and its own proof inputs (draft-95).
+  const crlIssuerSignerMtcPolicy = input.crlIssuerSignerMtcPolicy === undefined ? undefined : captureMtcPolicy(input.crlIssuerSignerMtcPolicy);
+  const crlIssuerSignerRelative = captureDelegateRelative(input.crlIssuerSignerRelative, copy);
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
@@ -344,6 +348,7 @@ export function assessRawMtcStatus(input) {
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
     issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
     crlIssuerDer: copy(input.crlIssuerDer), responderCrlDer: copy(input.responderCrlDer),
+    crlIssuerSignerDer: copy(input.crlIssuerSignerDer), crlSignerDer: copy(input.crlSignerDer),
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
@@ -351,6 +356,7 @@ export function assessRawMtcStatus(input) {
       crlDistributionPoint: statusPolicy.crlDistributionPoint,
       deltaDistributionPoint: statusPolicy.deltaDistributionPoint,
       compromiseMode: statusPolicy.compromiseMode, crlIssuerSha256: statusPolicy.crlIssuerSha256,
+      crlIssuerSignerSha256: statusPolicy.crlIssuerSignerSha256, crlSignerSha256: statusPolicy.crlSignerSha256,
       responderCrlSha256: statusPolicy.responderCrlSha256, responderCrlDistributionPoint: statusPolicy.responderCrlDistributionPoint},
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
       observedAt: receipt.observedAt, sourceId: receipt.sourceId},
@@ -384,7 +390,10 @@ export function assessRawMtcStatus(input) {
     if (kind === 'CRL' && captured.crlIssuerDer !== undefined) {
       admitMtcDelegate(captured.crlIssuerDer, delegateProofs(crlIssuerMtcPolicy, crlIssuerRelative, mtcPolicy, relative),
         admitted, CRL_ISSUER_ROLE);
-      return {mtcCrlIssuer: true};
+      if (captured.crlIssuerSignerDer === undefined) return {mtcCrlIssuer: true};
+      admitMtcDelegate(captured.crlIssuerSignerDer, delegateProofs(crlIssuerSignerMtcPolicy, crlIssuerSignerRelative, mtcPolicy, relative),
+        admitted, CRL_ISSUER_ROLE);
+      return {mtcCrlIssuer: true, mtcCrlIssuerSigner: true};
     }
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');

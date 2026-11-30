@@ -1072,6 +1072,17 @@ assert.equal(indirectRollover.format,'original-indirect-rollover-der-v1');
 assert.equal(indirectRolloverCases.format,'original-indirect-rollover-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-indirect-rollover')
   .map(x=>[x.id,x.expected]),indirectRolloverCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const mtcIndirectRollover=json('vectors/raw-mtc-indirect-rollover.json');
+const mtcIndirectRolloverCases=json('vectors/raw-mtc-indirect-rollover-cases.json');
+assert.equal(mtcIndirectRollover.format,'original-mtc-indirect-rollover-der-v1');
+assert.equal(mtcIndirectRolloverCases.format,'original-mtc-indirect-rollover-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-indirect-rollover')
+  .map(x=>[x.id,x.expected]),[...mtcIndirectRolloverCases.cases,...mtcIndirectRolloverCases.historyCases]
+  .map(x=>[x.id,x.reason??x.expected]));
+const historyIndirectRollover=json('vectors/raw-history-indirect-rollover.json');
+assert.equal(historyIndirectRollover.format,'original-history-indirect-rollover-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-history-indirect-rollover')
+  .map(x=>[x.id,x.expected]),historyIndirectRollover.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
