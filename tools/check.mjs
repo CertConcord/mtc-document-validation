@@ -890,6 +890,12 @@ assert.equal(authorityRotation.format,'original-authority-rotation-corpus-v1');
 assert.equal(authorityRotationCases.format,'original-authority-rotation-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-authority-rotation')
   .map(x=>[x.id,x.expected]),authorityRotationCases.cases.map(x=>[x.id,x.expected]));
+const historyRotation=json('vectors/raw-history-rotation.json');
+const historyRotationCases=json('vectors/raw-history-rotation-cases.json');
+assert.equal(historyRotation.format,'original-history-rotation-corpus-v1');
+assert.equal(historyRotationCases.format,'original-history-rotation-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-history-rotation')
+  .map(x=>[x.id,x.expected]),historyRotationCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

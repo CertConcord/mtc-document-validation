@@ -1866,6 +1866,13 @@
     {"id":"authority-rotation-two-rotations-pinned","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
     {"id":"authority-rotation-rotation-outside-pin","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-authority-rotation"},
     {"id":"authority-rotation-two-rotations-algorithms-allowed","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
-    {"id":"authority-rotation-rotation-algorithm-not-allowed","expected":"AUTHORITY_ROTATION_ALGORITHM","component":"raw-authority-rotation"}
+    {"id":"authority-rotation-rotation-algorithm-not-allowed","expected":"AUTHORITY_ROTATION_ALGORITHM","component":"raw-authority-rotation"},
+    {"id":"history-rotation-resolves-after-rotation","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"},
+    {"id":"history-rotation-later-record-of-new-key","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"},
+    {"id":"history-rotation-later-record-of-retired-key","expected":"AUTHORITY_SIGNATURE","component":"raw-history-rotation"},
+    {"id":"history-rotation-later-rotation","expected":"HISTORY_LATER_ROTATION_UNSUPPORTED","component":"raw-history-rotation"},
+    {"id":"history-rotation-rotation-after-seal-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"},
+    {"id":"history-rotation-later-record-before-effective","expected":"AUTHORITY_SIGNATURE","component":"raw-history-rotation"},
+    {"id":"history-rotation-later-record-at-effective","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-rotation"}
   ]
 }

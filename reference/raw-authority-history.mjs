@@ -229,7 +229,12 @@ export function assessRawAuthorityHistory(input) {
     else if (byCutoff.some(x => x.record.sequence > sealing.record.sequence))
       missing('AUTHORITY_UNSEALED_SUFFIX');
     else {
-      claims.push({...context,decision:'ALLOW',sealSha256:sealing.digest});
+      // The key current at the end of the chain, and the effective time of its rotation, for a
+      // consumer that extends the stream (section 3.3.2 later heads).
+      claims.push({...context,decision:'ALLOW',sealSha256:sealing.digest,
+        currentKeySpkiBase64:stream.key.export({format:'der', type:'spki'}).toString('base64'),
+        effectiveFrom:stream.effectiveFrom ?? null,
+        retiredKeySpkiBase64s:stream.retired.map(k => k.export({format:'der', type:'spki'}).toString('base64'))});
     }
   }
   return {decision:reasons.some(x => ['AUTHORITY_DENIED','AUTHORITY_CONFLICT'].includes(x.code))
