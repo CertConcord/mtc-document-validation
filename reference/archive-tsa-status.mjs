@@ -36,7 +36,7 @@ function revocations(admitted, crls, ocsps) {
     // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
     const attempt = (der, responderDer) => {
       try {
-        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true, allTargets: true});
+        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true});
       } catch (error) {
         if (!(error instanceof DerError)) throw error;
         return null;

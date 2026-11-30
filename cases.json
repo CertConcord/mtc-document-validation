@@ -1473,6 +1473,13 @@
     {"id":"archive-tsa-duplicate-ocsp-delegated-good-then-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
     {"id":"archive-tsa-duplicate-signature-tsa-crl-duplicate","expected":"SIGNATURE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
     {"id":"retirement-duplicate-crl-entries","expected":"CRL_DUPLICATE_TARGET","component":"raw-archive-tsa-duplicate"},
-    {"id":"retirement-duplicate-ocsp-responses","expected":"TSA_OCSP_DUPLICATE_TARGET","component":"raw-archive-tsa-duplicate"}
+    {"id":"retirement-duplicate-ocsp-responses","expected":"TSA_OCSP_DUPLICATE_TARGET","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-freshness-ocsp-with-nonce","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-freshness"},
+    {"id":"archive-tsa-freshness-ocsp-delegated-with-nonce","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-freshness"},
+    {"id":"archive-tsa-freshness-mldsa-ocsp-with-nonce","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-freshness"},
+    {"id":"archive-tsa-freshness-crl-without-next-update","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-freshness"},
+    {"id":"archive-tsa-freshness-crl-next-update-before-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-freshness"},
+    {"id":"retirement-freshness-crl-without-next-update","expected":"CRL_TIME_UNSUPPORTED","component":"raw-archive-tsa-freshness"},
+    {"id":"retirement-freshness-ocsp-nonce-without-request","expected":"OCSP_NONCE_REQUEST_MISSING","component":"raw-archive-tsa-freshness"}
   ]
 }
