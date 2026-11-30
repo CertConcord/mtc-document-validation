@@ -1122,6 +1122,19 @@
     {"id":"jades-mldsa65-certificate-no-alg","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
     {"id":"cades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
     {"id":"pades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
-    {"id":"jades-signer-key-unparsable","expected":"JADES_ALGORITHM","component":"raw-unknown-signer-key"}
+    {"id":"jades-signer-key-unparsable","expected":"JADES_ALGORITHM","component":"raw-unknown-signer-key"},
+    {"id":"custody-mldsa-mixed-resolution","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-handoff-mixed","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-resolution-handoff-from-outside-roster","expected":"HISTORY_ROSTER_MISMATCH","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-signature-other-algorithm-length","expected":"TRANSFER_ENTRY","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-signature-other-key","expected":"TRANSFER_SIGNATURE","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-signature-with-context","expected":"TRANSFER_SIGNATURE","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-trailing-byte","expected":"TRANSFER_ENTRY","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-later-non-canonical-json","expected":"TRANSFER_ENTRY","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-head-signature-other-algorithm-length","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-head-signature-other-key","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-head-signature-with-context","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-monitor-signature-other-key","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa"},
+    {"id":"custody-mldsa-monitor-signature-with-context","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa"}
   ]
 }
