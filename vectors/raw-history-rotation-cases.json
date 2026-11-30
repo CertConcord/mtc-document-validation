@@ -43,7 +43,7 @@
    "laterHeads": [
     "later-rotate"
    ],
-   "expected": "HISTORY_LATER_ROTATION_UNSUPPORTED"
+   "expected": "HISTORY_FACTS_RESOLVED"
   },
   {
    "id": "history-rotation-rotation-after-seal-resolves",

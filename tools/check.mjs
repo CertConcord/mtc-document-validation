@@ -926,6 +926,12 @@ assert.equal(preservationContinuity.format,'original-preservation-continuity-cor
 assert.equal(preservationContinuityCases.format,'original-preservation-continuity-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-preservation-continuity')
   .map(x=>[x.id,x.expected]),preservationContinuityCases.cases.map(x=>[x.id,x.expected]));
+const laterRotation=json('vectors/raw-later-rotation.json');
+const laterRotationCases=json('vectors/raw-later-rotation-cases.json');
+assert.equal(laterRotation.format,'original-later-rotation-corpus-v1');
+assert.equal(laterRotationCases.format,'original-later-rotation-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-later-rotation')
+  .map(x=>[x.id,x.expected]),laterRotationCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
