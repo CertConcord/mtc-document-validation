@@ -29,7 +29,7 @@
    "id": "mtc-link-lt-ca-policy-mappings",
    "format": "lt",
    "item": "lt-ca-policy-mappings",
-   "expected": "MTC_TARGET_POLICY_MAPPINGS_UNSUPPORTED"
+   "expected": "CADES_LT_BOUND_CLAIMS"
   },
   {
    "id": "mtc-link-lt-signer-critical-policies",
@@ -59,7 +59,7 @@
    "id": "mtc-link-lt-signer-own-require-explicit",
    "format": "lt",
    "item": "lt-signer-own-require-explicit",
-   "expected": "MTC_TARGET_POLICY_REQUIRED"
+   "expected": "SIGNER_POLICY_REQUIRED"
   },
   {
    "id": "mtc-link-lt-ca-require-explicit-not-applied",

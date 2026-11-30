@@ -87,9 +87,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
   if (vector.expected.endsWith('_UNSUPPORTED')) assert.equal(decision, 'UNSUPPORTED');
   else if (/_(NAME_CONSTRAINTS|POLICY_REQUIRED)$/.test(vector.expected)) assert.equal(decision, 'REJECTED');
   // OpenSSL with user-initial-policy-set {anyPolicy} accepts exactly the accepted pairs, except
-  // that it processes policyMappings, which this reference does not, and reads a TeletexString
-  // outside ASCII as Latin-1, which this reference leaves unsupported.
-  if (vector.format === 'response' && !['pinned-link-policy-mappings', 'pinned-link-dir-excluded-teletex-non-ascii'].includes(vector.id)) {
+  // that it reads a TeletexString outside ASCII as Latin-1, which this reference leaves unsupported.
+  if (vector.format === 'response' && vector.id !== 'pinned-link-dir-excluded-teletex-non-ascii') {
     const openssl = corpus.openssl[`${vector.issuer} ${vector.tsa ?? 'tsa'}`];
     assert.equal(/: OK$/.test(openssl), vector.expected === 'SIGNED_CLAIM', openssl);
   }

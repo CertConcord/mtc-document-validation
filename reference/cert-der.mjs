@@ -1,7 +1,7 @@
 import {X509Certificate, createHash} from 'node:crypto';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw} from './der.mjs';
-import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink} from './pinned-constraints.mjs';
+import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink, subjectPolicies} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -104,6 +104,7 @@ function issuerConstraints(target, issuer, stateAt) {
 export function signerConstraints(cert) {
   rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints, ...SUBJECT_EXTENSIONS],
     'SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
+  subjectPolicies(cert, 'SIGNER');
   const usage = cert.extensions.get(OID.keyUsage);
   if (usage) {
     const bits = bitString(one(usage.value, 0x03)).bytes;
