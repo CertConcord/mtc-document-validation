@@ -281,6 +281,17 @@ export function crlExtensionOids(recordDer) {
   }
 }
 
+// The keyIdentifier of a CRL's authorityKeyIdentifier (RFC 5280 section 5.2.1), or null when it has none.
+export function crlAuthorityKeyId(recordDer) {
+  const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+  const wrapper = fields[fields.length - 1];
+  if (wrapper?.tag !== 0xa0) return null;
+  const aki = extensions(children(wrapper)[0]).get('2.5.29.35');
+  if (!aki) return null;
+  const id = children(one(aki.value, 0x30)).find(x => x.tag === 0x80);
+  return id ? Buffer.from(content(id)) : null;
+}
+
 // Whether a CRL's crlExtensions carry deltaCRLIndicator (RFC 5280 section 5.2.4), read by structure
 // only; a record this cannot read is not a delta here and fails its own parse.
 export function isDeltaCrl(recordDer) {

@@ -2172,6 +2172,22 @@
     {"id":"ordinary-history-delegate-ca-key-record-carrying-ca-certificate","expected":"OCSP_RESPONDER_ID_MISMATCH","component":"raw-ordinary-history-delegate"},
     {"id":"ordinary-history-delegate-mtc-stream-rsa-delegate-not-selected","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-ordinary-history-delegate"},
     {"id":"ordinary-history-delegate-responder-revoked-at-produced-at","expected":"RESPONDER_REVOKED","component":"raw-ordinary-history-delegate"},
-    {"id":"ordinary-history-delegate-responder-held-at-produced-at","expected":"RESPONDER_HELD","component":"raw-ordinary-history-delegate"}
+    {"id":"ordinary-history-delegate-responder-held-at-produced-at","expected":"RESPONDER_HELD","component":"raw-ordinary-history-delegate"},
+    {"id":"rollover-crl-good","expected":"GOOD","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-revoked","expected":"REVOKED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-name-case","expected":"GOOD","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-without-signer-new-key-crl","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-other-name","expected":"CRL_SIGNER_NAME","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-same-key","expected":"CRL_SIGNER_SAME_KEY","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-without-crl-sign","expected":"CRL_SIGNING_KEY_USAGE","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-valid-after-crl","expected":"CRL_SIGNER_CERT_TIME","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-signer-not-admitted","expected":"CRL_SIGNER_NOT_ADMITTED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-delta","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-partition","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-aki-of-new-key","expected":"GOOD","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-aki-of-old-key","expected":"CRL_SIGNER_AKI","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-history-two-keys","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-history-new-key","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-history-without-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-crl"}
   ]
 }

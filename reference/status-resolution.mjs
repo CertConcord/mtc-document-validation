@@ -20,6 +20,8 @@ function captureStream(value) {
     compromiseMode: value.compromiseMode,
     // An indirect CRL stream names its admitted CRL issuer certificate.
     ...(value.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: value.crlIssuerSha256}),
+    // A stream may name the CA's new-key CRL signer after a key rollover (draft-88).
+    ...(value.crlSignerSha256 === undefined ? {} : {crlSignerSha256: value.crlSignerSha256}),
     // A stream may name the CA CRL that shows its delegated responder's own status (draft-86).
     ...(value.responderCrlSha256 === undefined ? {} : {responderCrlSha256: value.responderCrlSha256,
       responderCrlDistributionPoint: value.responderCrlDistributionPoint})};
@@ -56,7 +58,7 @@ function captureResponderProofs(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, responderCrlDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, responderCrlDer, crlSignerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
@@ -67,14 +69,16 @@ function observe(entry, context) {
     policy: {issuerSha256: stream.issuerSha256, sourceId: stream.sourceId,
       crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode,
       ...(stream.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: stream.crlIssuerSha256}),
+      ...(stream.crlSignerSha256 === undefined ? {} : {crlSignerSha256: stream.crlSignerSha256}),
       ...(stream.responderCrlSha256 === undefined ? {} : {responderCrlSha256: stream.responderCrlSha256,
         responderCrlDistributionPoint: stream.responderCrlDistributionPoint})},
     admittedReceipt: {recordSha256: createHash('sha256').update(entry).digest('hex'),
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
-  const assess = (responderDer, proof = {}) => {
-    const one = responderDer === undefined ? input : {...input, responderDer,
+  const assess = (responderDer, proof = {}, signerDer) => {
+    const base = signerDer === undefined ? input : {...input, crlSignerDer: signerDer};
+    const one = responderDer === undefined ? base : {...base, responderDer,
       ...(responderCrlDer === undefined ? {} : {responderCrlDer}),
       ...(proof.mtcPolicy === undefined ? {} : {responderMtcPolicy: proof.mtcPolicy}),
       ...(proof.relative === undefined ? {} : {responderRelative: proof.relative})};
@@ -82,6 +86,10 @@ function observe(entry, context) {
       : mtcPolicy === undefined ? assessRawStatus(one) : assessRawMtcStatus({...one, mtcPolicy});
   };
   let result = assess(undefined);
+  // A stream that names a rolled-over CA key (draft-88) reads each CRL under the target's issuer first and, when
+  // that key did not sign it, under the new-key signer, so CRLs of both keys in one stream each resolve.
+  if (stream.kind === 'CRL' && crlSignerDer !== undefined && result.reasons[0] === 'CRL_SIGNATURE_INVALID')
+    result = assess(undefined, {}, crlSignerDer);
   // An MTC OCSP record is tried as signed by the CA first. Only when the CA did not sign it, or may not sign
   // OCSP, is each certificate the record carries tried as its section 3.2 delegated responder: exactly one
   // whose key verifies the record's signature is selected (as on the section 4.3 TSA paths), two are
@@ -145,6 +153,7 @@ export function resolveStatusHistory(input) {
     ...(input.crlIssuerProof === undefined ? {} : {crlIssuerProof: {mtcPolicy: input.crlIssuerProof?.mtcPolicy,
       relative: input.crlIssuerProof?.relative}}),
     responderProofs: captureResponderProofs(input.responderProofs),
+    ...(stream.crlSignerSha256 === undefined || !Buffer.isBuffer(input.crlSignerDer) ? {} : {crlSignerDer: Buffer.from(input.crlSignerDer)}),
     ...(stream.responderCrlSha256 === undefined || !Buffer.isBuffer(input.responderCrlDer) ? {} : {responderCrlDer: Buffer.from(input.responderCrlDer)}),
     evaluatedAt};
 
