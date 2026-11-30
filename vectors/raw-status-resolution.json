@@ -1,6 +1,6 @@
 {
   "format": "original-status-resolution-corpus-v1",
-  "description": "Original CA-signed status DER as log entries under signed application-log heads with monitor records. Two CRLs re-sign the original crl-revoked TBSCertList with the test-only fixture CA key after changing only thisUpdate, nextUpdate and the target revocationDate; one GOOD CRL re-signs the original crl-good TBSCertList after shifting thisUpdate and nextUpdate by 50 seconds. Log and monitor test keys were generated for this corpus and their private parts discarded. One direct CA-signed OCSP response re-signs the original response-unknown ResponseData after removing only its nextUpdate field; it is logged under its own head whose publicationPolicy is given with that head.",
+  "description": "Original CA-signed status DER as log entries under signed application-log heads with monitor records. Two CRLs re-sign the original crl-revoked TBSCertList with the test-only fixture CA key after changing only thisUpdate, nextUpdate and the target revocationDate; one GOOD CRL re-signs the original crl-good TBSCertList after shifting thisUpdate and nextUpdate by 50 seconds. Log and monitor test keys were generated for this corpus and their private parts discarded. One direct CA-signed OCSP response re-signs the original response-unknown ResponseData after removing only its nextUpdate field; it is logged under its own head whose publicationPolicy is given with that head. One complete CRL of the fixture CA lists the fixture leaf with reason certificateHold; it is logged under its own head whose publicationPolicy is given with that head.",
   "publicationPolicy": {
     "logId": "status-log-S",
     "monitorId": "independent-monitor-S",
@@ -53,6 +53,12 @@
       "bytes": 1295,
       "sha256": "64e0ea453c67538f6a1d3f67a7d78528b2c768ef5accc109f411055471e92cc8",
       "derBase64": "MIIFCwoBAKCCBQQwggUABgkrBgEFBQcwAQEEggTxMIIE7TCBoaEeMBwxGjAYBgNVBAMMEUZpeHR1cmUtU3RhdHVzLUNBGA8yMDI2MTEyNjIyMTI1OFowbjBsMFcwDQYJYIZIAWUDBAIBBQAEIHZnpXLchmQ8amWkpx/IjakQp6wa3OcMuScn/07MmRvVBCAUB5vLdbndKlNVaJo9fqKX4qkVyuVb4+8vtlPaifgIbQICEACCABgPMjAyNjExMjYyMjEyNThaMA0GCSqGSIb3DQEBCwUAA4IBAQA979LzpddElu9+lWXi0o2XvXl6Jy17V0p84MzD1C7Ifc7EXM9YjQ3w9FPDL9DR30wjnFuuI6G3KUXVnuHzt+3LKChfMuaX0oe3Meje7GnBVLPghz/UBpoqfJqGuIIg2/UbO/ABKRbrI0/WySegaHQtNOAUCD3d6cUGuQXTl8MfKhQNKJ8VpCGE/SpAA/TZiZuiTVkb4dByIqgzdHuOgYodCZVSN4VeycfjEqnAjWeyJkGwqiSQVHU+iXGxhDVe+t9ie8pRlIgZYQMuxpGq3xeNShbV6rQS+y2fvtN2ngLxL2yRialL2HTjNHXXSu1wFXjag3elsuVcUlRzjBh3wn4koIIDMTCCAy0wggMpMIICEaADAgECAhRJ8vsDGIJy3oLGgXhjYFBWezJwpzANBgkqhkiG9w0BAQsFADAcMRowGAYDVQQDDBFGaXh0dXJlLVN0YXR1cy1DQTAeFw0yNjExMjYyMTM5MzZaFw0zNjExMjMyMTM5MzZaMBwxGjAYBgNVBAMMEUZpeHR1cmUtU3RhdHVzLUNBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsdE/Ontxi7OVbldcdXPIrEdyUWchYk3MWt0prkJcUXNTbMU9nbLyYyrbtgw/JgOt5bzPY0kuQ5n66G9Z9fhHpNfGfOytEBxJPxWStBw0KDbHeojZOQwHF7pyJJgL8kuCIwHMea/vvmrIEgh5753BqUcvFDAsr7CGJ7ROrNvnJMIm0odD52s9bkWB0sOlQXqX65uly89Sud6kOH2vmOTKC8cQ0cy0JeIX95C7aQbVfV47usie+K6JFbtd2Xsbqm2qKX/PusChMbEBY96O4s0O7nA06Jyz/y8Hut511efuoqFXRCBcCKAESx1ItYfxDBL5RGPrFRQmyrEueVixZ7EUVwIDAQABo2MwYTAdBgNVHQ4EFgQUz4fWbYxYhPa/mRatkthrkkILCrIwHwYDVR0jBBgwFoAUz4fWbYxYhPa/mRatkthrkkILCrIwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwDQYJKoZIhvcNAQELBQADggEBAFPX7PFKI8H0YSWKVojWc3yR+iOvuWsBw2Fsepq6XQ/p5U1wx0gcZR7RJbSqtDujD7l7LH7f5Ws1oFuHGnQMPSSH4YRaCnNPQx7B/UnnWJOmW/Hh3OocWbM/ewyiri0yO7vkNAmZiKX4MPCM0KYEqkbOzZ8GZlPCk/nFkKag3rNyqC8KVE5yJOQ1t1QkwU6Zn6DpNpr7AWY6jeHyHfjleqBrfMI3sk1AOxWiDyR2cr8lXvFQ+hqyK0X/WQXSapwfMo63BMWpywvZaO6YNw5uWGRsr31FBRryM9jiuJgFZYyaGEAHvIuOTtMIloMaNagfQb6tDBcPvFDS9rTetqBkkps="
+    },
+    "crl-held": {
+      "origin": "created",
+      "bytes": 522,
+      "sha256": "6cc4fe87b56528cd148d43bb8d24518dbe90f9e4597c804a465b6c2ce4ab0bc1",
+      "derBase64": "MIICBjCB7wIBATANBgkqhkiG9w0BAQsFADAcMRowGAYDVQQDDBFGaXh0dXJlLVN0YXR1cy1DQRcNMjYxMTMwMTM0MjU2WhcNMjYxMjAyMTM0MjU2WjCBjTAzAgIQABcNMjYxMTI2MjEzOTM4WjAeMAoGA1UdFQQDCgEGMBAGA1UdFwQJBgcqhkjOOAICMDMCAhAEFw0yNjExMzAxMzMxNTJaMB4wCgYDVR0VBAMKAQYwEAYDVR0XBAkGByqGSM44AgIwIQICEAUXDTI2MTEzMDEzMzE1MlowDDAKBgNVHRUEAwoBAaAPMA0wCwYDVR0UBAQCAhALMA0GCSqGSIb3DQEBCwUAA4IBAQBxGtjf+LOE6Ix/B7NHezAj2kk/gp7FlwuyCG0nzBNsfNNLvlCbkoZqcHGuqVYDa3MWNgJbdEUkgvatgErMKbdHocN6uGl2tLjOp/ZpUxswWZ92MGUpHUq2YaB2qDKpNiETNDvbDlv91W3J197yg4LmSnyzBH/1vy0HhZ1nKg/O56fhSOXttC+GhOQfbfj1lkHZ70o3nkf//comP6f9KykMggI3ZBJ3O2DepIYSdyxYMJWgajMbYrpiEq/h05sfJ28gq5SCSGFJmowewexncrtQTUVOVs81I+ZApKY9uLoCbLMDJmDaADlfQSAWfU/tG2oTFJVINZX6YTAkEN2UCsKC"
     }
   },
   "heads": {
@@ -307,6 +313,32 @@
         "monitorId": "independent-monitor-T",
         "logPublicKeySpkiBase64": "MCowBQYDK2VwAyEA24foNFExYg+HQ0FGkPJOIr116MlOMlge3vLOvQFLXmw=",
         "monitorPublicKeySpkiBase64": "MCowBQYDK2VwAyEAhxyrKgWYWX2uqinkvE1Y4DvBVFZWC5N1Bf4tVtZvwc4="
+      }
+    },
+    "crl-held": {
+      "entryIds": [
+        "crl-held"
+      ],
+      "head": {
+        "rawBase64": "eyJ2ZXJzaW9uIjoxLCJsb2dJZCI6InN0YXR1cy1sb2ctSCIsInRyZWVTaXplIjoxLCJyb290U2hhMjU2IjoiODIzOGI4YWZiZWNjNDIyZDc3NjgxODhiMDI5ZmJkNzE0N2M2MDcwYzY2ZTNmZDE5YWU2ZmI4NDRmMTIzNDdjMyIsImlzc3VlZEF0IjoxNzk2MDQ2MTk4fQ==",
+        "rawSha256": "f038b5ec9d6bd8cce819cbbedfb59eb2e0128b7fc4e4f69a6bfff39682451209",
+        "signatureBase64": "Kou/1/h9sM6QE6ZuejXMyNYjkZdZSEL3eQKCnFH6+rHq1/BuElW5fwAB6jxJhPN123zhY4XICdN4SyzvPrk7CQ=="
+      },
+      "monitor": {
+        "rawBase64": "eyJ2ZXJzaW9uIjoxLCJtb25pdG9ySWQiOiJpbmRlcGVuZGVudC1tb25pdG9yLUgiLCJsb2dJZCI6InN0YXR1cy1sb2ctSCIsImhlYWRTaGEyNTYiOiJmMDM4YjVlYzlkNmJkOGNjZTgxOWNiYmVkZmI1OWViMmUwMTI4YjdmYzRlNGY2OWE2YmZmZjM5NjgyNDUxMjA5Iiwib2JzZXJ2ZWRBdCI6MTc5NjA0NjIwOH0=",
+        "rawSha256": "b95635067226714b2b8c558461d9b04872270bb60287d8c4a0804bb57491e5db",
+        "signatureBase64": "yxHeQRbkuMt46EkjAlus+NxEH3kmUqlVRkS999ejCSCdHaBufAlUX5D2cusjaPivAs/mlee9ytmhkWC6UmHHBw=="
+      },
+      "anchor": {
+        "treeSize": 0,
+        "rootSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proofHex": "",
+      "publicationPolicy": {
+        "logId": "status-log-H",
+        "monitorId": "independent-monitor-H",
+        "logPublicKeySpkiBase64": "MCowBQYDK2VwAyEAEkrIUKwrVkiAFaRIm174kJED8XhYpIEBt+/ZvFewRo0=",
+        "monitorPublicKeySpkiBase64": "MCowBQYDK2VwAyEAQJTKxV4kRtEVLx0duEEyyzpbiY6LozLVZVsvgmtE2xQ="
       }
     }
   }

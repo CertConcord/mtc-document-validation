@@ -39,6 +39,8 @@ function observe(entry, context) {
   const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
     : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
+  // A held certificate (draft-67) has no suspended-interval fact here; the record is not used.
+  if (['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0])) fail('HISTORY_STATUS_RECORD');
   if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
   if (!['GOOD', 'REVOKED', 'UNKNOWN'].includes(result.status)) fail('HISTORY_STATUS_RECORD');
   const issuedAt = stream.kind === 'OCSP' ? result.producedAt : result.thisUpdate;

@@ -49,6 +49,7 @@ function signedAttributes(node) {
 }
 
 const TIME_ONLY = ['STATUS_INTERVAL_NOT_COVERED', 'REVOCATION_AFTER_STATE_TIME'];
+const HOLD = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'];
 const RI_OCSP_RESPONSE = '1.3.6.1.5.5.7.16.2';
 
 // DER SET OF members in ascending order; equal neighbours are duplicates.
@@ -403,7 +404,11 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   const assess = (record, {negative = false, evaluated} = {}) => {
     const {kind, bytes} = record;
     const result = evaluated ?? evaluate(record, negative);
-    if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
+    // A hold at or before the upper bound may cover the signing time, released or not.
+    const hold = HOLD.includes(result.reasons[0]) ? result.holdTime : result.releasedHold?.holdTime;
+    if (hold !== undefined && micros(hold) <= upper) fail('CADES_LT_CERTIFICATE_ON_HOLD');
+    if (HOLD.includes(result.reasons[0])) result.status = 'GOOD';
+    else if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
     const issuedAt = kind === 'OCSP' ? result.producedAt : result.baseThisUpdate ?? result.thisUpdate;
     if (micros(issuedAt) < lower && !negative) fail('CADES_LT_STATUS_BEFORE_TIMESTAMP');
     if (result.status !== 'GOOD' && result.status !== 'REVOKED') fail('CADES_LT_STATUS_UNKNOWN');
@@ -422,6 +427,7 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
       return [assess(r)];
     } catch (error) {
       if (!(error instanceof DerError)) throw error;
+      if (error.code === 'CADES_LT_CERTIFICATE_ON_HOLD') throw error;
       // A revocation statement still counts when only rules that protect a positive
       // conclusion failed; a GOOD record must pass every rule.
       try {
@@ -643,7 +649,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
-    const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP'].includes(error.code);
+    const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP',
+      'CADES_LT_CERTIFICATE_ON_HOLD'].includes(error.code);
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }

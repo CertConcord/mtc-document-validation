@@ -864,6 +864,14 @@ assert.equal(cadesDeltaCrl.format,'original-cades-delta-crl-corpus-v1');
 assert.equal(cadesDeltaCrlCases.format,'original-cades-delta-crl-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cades-delta-crl')
   .map(x=>[x.id,x.expected]),cadesDeltaCrlCases.cases.map(x=>[x.id,x.expected]));
+const holdCrl=json('vectors/raw-hold-crl.json');
+const holdCrlCases=json('vectors/raw-hold-crl-cases.json');
+assert.equal(holdCrl.format,'original-hold-crl-corpus-v1');
+assert.equal(holdCrlCases.format,'original-hold-crl-cases-v1');
+assert.equal(json('vectors/raw-cades-hold.json').format,'original-cades-hold-corpus-v1');
+assert.equal(json('vectors/raw-later-hold.json').format,'original-later-hold-corpus-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-hold-crl')
+  .map(x=>[x.id,x.expected]),holdCrlCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

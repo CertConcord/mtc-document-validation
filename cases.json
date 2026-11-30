@@ -686,6 +686,7 @@
     {"id":"status-mtc-crl-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
     {"id":"status-mtc-ocsp-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
     {"id":"status-log-clock-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-status-resolution"},
+    {"id":"status-crl-held","expected":"HISTORY_STATUS_RECORD","component":"raw-status-resolution"},
     {"id":"custody-first-handoff-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-resolution"},
     {"id":"custody-cutoff-equals-acceptance","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-resolution"},
     {"id":"custody-cutoff-before-acceptance","expected":"BOUNDED","component":"raw-custody-resolution"},
@@ -1794,6 +1795,23 @@
     {"id":"cades-delta-crl-delta-names-later-base","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-cades-delta-crl"},
     {"id":"cades-delta-crl-delta-not-newer-than-base","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-cades-delta-crl"},
     {"id":"cades-delta-crl-delta-without-policy-point","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-cades-delta-crl"},
-    {"id":"cades-delta-crl-delta-point-not-listed","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-cades-delta-crl"}
+    {"id":"cades-delta-crl-delta-point-not-listed","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-cades-delta-crl"},
+    {"id":"hold-crl-held","expected":"CRL_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-crl-released-by-delta","expected":"GOOD","component":"raw-hold-crl"},
+    {"id":"hold-crl-release-keeps-other-revocation","expected":"REVOKED","component":"raw-hold-crl"},
+    {"id":"hold-crl-release-in-complete-crl","expected":"CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED","component":"raw-hold-crl"},
+    {"id":"hold-crl-delta-releases-revoked-serial","expected":"CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED","component":"raw-hold-crl"},
+    {"id":"hold-crl-delta-releases-unlisted-serial","expected":"CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED","component":"raw-hold-crl"},
+    {"id":"hold-crl-delta-releases-held-and-unlisted-serial","expected":"CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED","component":"raw-hold-crl"},
+    {"id":"hold-cades-crl-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-cades-crl-hold-at-upper-bound-released","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-cades-crl-hold-after-upper-bound","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-hold-crl"},
+    {"id":"hold-cades-crl-hold-after-upper-bound-released","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-hold-crl"},
+    {"id":"hold-cades-ocsp-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-cades-ocsp-hold-after-upper-bound","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-hold-crl"},
+    {"id":"hold-cades-ocsp-good","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-hold-crl"},
+    {"id":"hold-later-crl-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-later-ocsp-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"hold-later-crl-hold-after-upper-bound","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-hold-crl"}
   ]
 }
