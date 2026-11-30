@@ -28,8 +28,8 @@ function algorithm(value) {
 // DistributionPoints, each only a fullName (mirrors of the same CRL, draft-63); reasons, cRLIssuer
 // or nameRelativeToCRLIssuer anywhere is out of scope. Names other than http(s) URIs are
 // ignored: listed by the certificate but never admitted.
-function distributionUris(target) {
-  const extension = target.extensions.get(certificateOid.crlDistributionPoints);
+function distributionUris(target, extensionOid = certificateOid.crlDistributionPoints) {
+  const extension = target.extensions.get(extensionOid);
   if (!extension) bad('CRL_TARGET_SCOPE_UNPROVEN');
   const points = children(one(extension.value, 0x30));
   if (!points.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
@@ -125,7 +125,7 @@ function positivePartition(value, target) {
 // own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
-  negativeEvidence = false}) {
+  negativeEvidence = false, allowDelta = false}) {
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
@@ -175,7 +175,7 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
-  let entries = [], partitionUris = null;
+  let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null;
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(revokedEntry);
   if (!hasVersion && entries.some(entry => entry.hasExtensions))
     bad('CRL_VERSION_REQUIRED');
@@ -186,14 +186,18 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     if (wrapper.length !== 1) bad('DER_MALFORMED');
     const ext = extensions(wrapper[0]);
     const partition = ext.get(OID.issuingDistributionPoint);
+    if (partition) partitionDer = Buffer.from(partition.value);
     if (partition && !negativeEvidence) partitionUris = positivePartition(partition.value, target);
     else if (partition) partitionScope(partition.value);
     const delta = ext.get(OID.deltaCrlIndicator);
-    if (delta && !negativeEvidence) bad('CRL_DELTA_UNSUPPORTED');
-    if (delta) positiveInteger(one(delta.value, 0x02));
+    // allowDelta (draft-66 candidate): a caller that pairs this delta with its base reads it.
+    if (delta && !negativeEvidence && !allowDelta) bad('CRL_DELTA_UNSUPPORTED');
+    if (delta) baseCrlNumber = positiveInteger(one(delta.value, 0x02));
+    const number = ext.get(OID.crlNumber);
+    if (number) crlNumber = positiveInteger(one(number.value, 0x02));
     for (const [id, item] of ext) if (item.critical &&
         !(id === OID.issuingDistributionPoint && partition) &&
-        !(negativeEvidence && id === OID.deltaCrlIndicator))
+        !((negativeEvidence || allowDelta) && id === OID.deltaCrlIndicator))
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
   if (at !== fields.length) bad('DER_MALFORMED');
@@ -212,11 +216,52 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
-    targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, thisUpdate, nextUpdate,
+    targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
     status: matches.length ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
     invalidityDate: matches[0]?.invalidityDate ?? null,
     ...(negativeEvidence ? {targetEntries: matches.map(({revocationTime, reason, invalidityDate}) =>
       ({revocationTime, reason, invalidityDate}))} : {})};
+}
+
+// Whether a CRL's crlExtensions carry deltaCRLIndicator (RFC 5280 section 5.2.4), read by structure
+// only; a record this cannot read is not a delta here and fails its own parse.
+export function isDeltaCrl(recordDer) {
+  try {
+    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+    const wrapper = fields[fields.length - 1];
+    if (wrapper?.tag !== 0xa0) return false;
+    const list = children(wrapper);
+    return list.length === 1 && extensions(list[0]).has(OID.deltaCrlIndicator);
+  } catch (error) {
+    if (error instanceof DerError) return false;
+    throw error;
+  }
+}
+
+// The http(s) URIs of the target's freshestCRL (RFC 5280 section 4.2.1.15), same syntax as the CDP.
+export function freshestUris(target) {
+  return distributionUris(target, certificateOid.freshestCrl);
+}
+
+// A complete base CRL and a delta CRL for it (draft-66, RFC 5280 sections 5.2.4 and 6.3.3): both
+// parsed for the same target and issuer; both carry cRLNumber, the delta's greater than the
+// base's, and the base's at least the delta's BaseCRLNumber; the delta is not older than the base
+// and has the byte-identical scope (no IDP on either, or the same IDP). Otherwise the delta is
+// unsupported and nothing is combined. An entry the delta lists for the target decides; otherwise
+// the base does. Freshness comes from the delta.
+export function combineBaseAndDelta(base, delta) {
+  const big = hex => BigInt(`0x${hex}`);
+  if (base.baseCrlNumber !== null || delta.baseCrlNumber === null || base.crlNumber === null ||
+      delta.crlNumber === null || big(delta.crlNumber) <= big(base.crlNumber) ||
+      big(base.crlNumber) < big(delta.baseCrlNumber) || delta.signerSha256 !== base.signerSha256 ||
+      delta.thisUpdate < base.thisUpdate ||
+      !(base.partitionDer === null ? delta.partitionDer === null : delta.partitionDer?.equals(base.partitionDer)))
+    bad('CRL_DELTA_UNSUPPORTED');
+  const decided = delta.status === 'REVOKED' ? delta : base;
+  return {...decided, recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
+    crlNumber: base.crlNumber, deltaCrlNumber: delta.crlNumber, baseCrlNumber: delta.baseCrlNumber,
+    baseThisUpdate: base.thisUpdate, thisUpdate: delta.thisUpdate, nextUpdate: delta.nextUpdate,
+    hasFutureRevocation: base.hasFutureRevocation || delta.hasFutureRevocation};
 }

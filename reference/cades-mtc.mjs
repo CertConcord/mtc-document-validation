@@ -4,6 +4,7 @@ import {MTC_ALGORITHMS, certificate, signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
+import {isDeltaCrl} from './crl-der.mjs';
 import {assessRawErs} from './raw-ers.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 
@@ -391,24 +392,31 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   const upper = BigInt(stamp.claimedUpperBoundMicros);
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
   // negative: a conflict record read as negative evidence (section 6.3 principle).
-  const assess = ({kind, bytes}, {negative = false} = {}) => {
-    const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer, negativeEvidence: negative,
-      issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
-      ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
-      admittedReceipt: {recordSha256: digest('sha256', bytes).toString('hex'),
-        observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId}});
+  // delta (draft-66): a carried delta CRL combined with this base CRL.
+  const receiptFor = bytes => ({recordSha256: digest('sha256', bytes).toString('hex'),
+    observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId});
+  const evaluate = ({kind, bytes, delta}, negative = false) => assessRawMtcStatus({kind, recordDer: bytes,
+    targetDer: certificateDer, negativeEvidence: negative,
+    issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
+    ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
+    admittedReceipt: receiptFor(bytes), ...(delta ? {deltaDer: delta, admittedDeltaReceipt: receiptFor(delta)} : {})});
+  const assess = (record, {negative = false, evaluated} = {}) => {
+    const {kind, bytes} = record;
+    const result = evaluated ?? evaluate(record, negative);
     if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
-    const issuedAt = kind === 'OCSP' ? result.producedAt : result.thisUpdate;
+    const issuedAt = kind === 'OCSP' ? result.producedAt : result.baseThisUpdate ?? result.thisUpdate;
     if (micros(issuedAt) < lower && !negative) fail('CADES_LT_STATUS_BEFORE_TIMESTAMP');
     if (result.status !== 'GOOD' && result.status !== 'REVOKED') fail('CADES_LT_STATUS_UNKNOWN');
     const effective = result.status !== 'REVOKED' ? null :
       lt.statusPolicy.compromiseMode === 'use-invalidity-date' && result.invalidityDate !== null
         ? Math.min(result.revocationTime, result.invalidityDate) : result.revocationTime;
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
-      effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex')};
+      effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex'),
+      ...(record.delta ? {deltaSha256: result.deltaSha256, crlNumber: result.crlNumber,
+        deltaCrlNumber: result.deltaCrlNumber, baseCrlNumber: result.baseCrlNumber} : {})};
   };
   // Protected records keep every rule; the flag is never taken from map's index argument.
-  const records = carriedRecords.map(r => assess(r));
+  const records = pairDeltas(carriedRecords, evaluate).map(r => assess(r, {evaluated: r.evaluated}));
   const conflicting = laterRecords.filter(r => issuedByCa(r, lt.issuerDer)).flatMap(r => {
     try {
       return [assess(r)];
@@ -434,6 +442,25 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   return {stateAtMicros: upper.toString(), statusRecords: records,
     ...(laterRecords.length ? {conflictCheckedRecords: conflicting.length} : {}),
     otherRevocationInfo: records.some(r => r.kind === 'OCSP')};
+}
+
+// Section 6.2 (draft-66): a carried delta CRL is used only with exactly one carried complete CRL
+// that pairs with it (RFC 5280 sections 5.2.4 and 6.3.3), the pair standing as one record; with no
+// such base, or more than one, the delta stays unsupported. A base that pairs and then fails a
+// rule of its own or of the pair counts as that one base, and its result stands.
+function pairDeltas(records, evaluate) {
+  const deltas = records.filter(r => r.kind === 'CRL' && isDeltaCrl(r.bytes));
+  if (!deltas.length) return records;
+  const bases = records.filter(r => r.kind === 'CRL' && !deltas.includes(r));
+  const used = new Set();
+  const paired = deltas.map(delta => {
+    const tried = bases.map(base => ({base, evaluated: evaluate({...base, delta: delta.bytes})}))
+      .filter(x => x.evaluated.reasons[0] !== 'CRL_DELTA_UNSUPPORTED');
+    if (tried.length !== 1) fail('CRL_DELTA_UNSUPPORTED');
+    used.add(tried[0].base);
+    return {...tried[0].base, delta: delta.bytes, evaluated: tried[0].evaluated};
+  });
+  return [...records.filter(r => !deltas.includes(r) && !used.has(r)), ...paired];
 }
 
 // Binds a detached CMS signature (RFC 5652; Ed25519 per RFC 8419 or ML-DSA per RFC 9882) and its
