@@ -828,6 +828,18 @@ assert.equal(policyMappings.format,'original-policy-mappings-corpus-v1');
 assert.equal(policyMappingsCases.format,'original-policy-mappings-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-policy-mappings')
   .map(x=>[x.id,x.expected]),policyMappingsCases.cases.map(x=>[x.id,x.expected]));
+const cdpMirrors=json('vectors/raw-cdp-mirrors.json');
+const cdpMirrorsCases=json('vectors/raw-cdp-mirrors-cases.json');
+assert.equal(cdpMirrors.format,'original-cdp-mirrors-corpus-v1');
+assert.equal(cdpMirrorsCases.format,'original-cdp-mirrors-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cdp-mirrors')
+  .map(x=>[x.id,x.expected]),cdpMirrorsCases.cases.map(x=>[x.id,x.expected]));
+const tsaCdpMirrors=json('vectors/raw-tsa-cdp-mirrors.json');
+const tsaCdpMirrorsCases=json('vectors/raw-tsa-cdp-mirrors-cases.json');
+assert.equal(tsaCdpMirrors.format,'original-tsa-cdp-mirrors-corpus-v1');
+assert.equal(tsaCdpMirrorsCases.format,'original-tsa-cdp-mirrors-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-tsa-cdp-mirrors')
+  .map(x=>[x.id,x.expected]),tsaCdpMirrorsCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

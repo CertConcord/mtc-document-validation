@@ -24,23 +24,32 @@ function algorithm(value) {
   return oid(fields[0]);
 }
 
-function distributionUri(target) {
+// The http(s) URIs of the target's cRLDistributionPoints (RFC 5280 section 4.2.1.13): one or more
+// DistributionPoints, each only a fullName (mirrors of the same CRL, draft-63); reasons, cRLIssuer
+// or nameRelativeToCRLIssuer anywhere is out of scope. Names other than http(s) URIs are
+// ignored: listed by the certificate but never admitted.
+function distributionUris(target) {
   const extension = target.extensions.get(certificateOid.crlDistributionPoints);
   if (!extension) bad('CRL_TARGET_SCOPE_UNPROVEN');
   const points = children(one(extension.value, 0x30));
-  if (points.length !== 1) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-  const fields = children(expect(points[0], 0x30));
-  if (fields.length !== 1 || fields[0].tag !== 0xa0)
-    bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-  const names = children(fields[0]);
-  if (names.length !== 1 || names[0].tag !== 0xa0)
-    bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-  const generalNames = children(names[0]);
-  if (generalNames.length !== 1 || generalNames[0].tag !== 0x86)
-    bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-  const uri = content(generalNames[0]).toString('ascii');
-  if (!/^https?:\/\/[^\s]+$/.test(uri)) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-  return uri;
+  if (!points.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+  const uris = [];
+  for (const point of points) {
+    const fields = children(expect(point, 0x30));
+    if (fields.length !== 1 || fields[0].tag !== 0xa0)
+      bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+    const names = children(fields[0]);
+    if (names.length !== 1 || names[0].tag !== 0xa0)
+      bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+    const generalNames = children(names[0]);
+    if (!generalNames.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+    for (const n of generalNames.filter(n => n.tag === 0x86)) {
+      const uri = content(n).toString('ascii');
+      if (/^https?:\/\/[^\s]+$/.test(uri)) uris.push(uri);
+    }
+  }
+  if (!uris.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+  return uris;
 }
 
 function revokedEntry(value) {
@@ -158,14 +167,15 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // above, and the caller must bind the target to this issuer independently.
   // ignoreTargetDistributionPoint (section 6.3 negative evidence only): a complete CRL covers every
   // certificate of its issuer (RFC 5280 section 5.2.5), whatever the target's CDP form.
-  const distributionPoint = ignoreTargetDistributionPoint || (allowNoDistributionPoint &&
+  const distributionPoints = ignoreTargetDistributionPoint || (allowNoDistributionPoint &&
     !target.extensions.has(certificateOid.crlDistributionPoints))
-    ? null : distributionUri(target);
+    ? null : distributionUris(target);
+  const distributionPoint = distributionPoints?.[0] ?? null;
   const matches = entries.filter(entry => entry.serial === target.serial);
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
-    targetSerial: target.serial, distributionPoint, thisUpdate, nextUpdate,
+    targetSerial: target.serial, distributionPoint, distributionPoints, thisUpdate, nextUpdate,
     status: matches.length ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
