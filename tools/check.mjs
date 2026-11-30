@@ -792,6 +792,30 @@ assert.equal(pinnedLinks.format,'original-pinned-links-corpus-v1');
 assert.equal(pinnedLinksCases.format,'original-pinned-links-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-pinned-links')
   .map(x=>[x.id,x.expected]),pinnedLinksCases.cases.map(x=>[x.id,x.expected]));
+const mtcMldsa65=json('vectors/raw-mtc-mldsa65.json');
+const mtcMldsa65Cases=json('vectors/raw-mtc-mldsa65-cases.json');
+assert.equal(mtcMldsa65.format,'original-mtc08-mldsa65-corpus-v1');
+assert.equal(mtcMldsa65Cases.format,'original-mtc08-mldsa65-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-mldsa65')
+  .map(x=>[x.id,x.expected]),mtcMldsa65Cases.cases.map(x=>[x.id,x.expected]));
+const mldsa65=json('vectors/raw-mldsa65.json');
+const mldsa65Cases=json('vectors/raw-mldsa65-cases.json');
+assert.equal(mldsa65.format,'original-mldsa65-corpus-v1');
+assert.equal(mldsa65Cases.format,'original-mldsa65-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mldsa65')
+  .map(x=>[x.id,x.expected]),mldsa65Cases.cases.map(x=>[x.id,x.expected]));
+const timestampMldsa65=json('vectors/raw-timestamp-mldsa65.json');
+const timestampMldsa65Cases=json('vectors/raw-timestamp-mldsa65-cases.json');
+assert.equal(timestampMldsa65.format,'original-timestamp-mldsa65-corpus-v1');
+assert.equal(timestampMldsa65Cases.format,'original-timestamp-mldsa65-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-timestamp-mldsa65')
+  .map(x=>[x.id,x.expected]),timestampMldsa65Cases.cases.map(x=>[x.id,x.expected]));
+const custodyMldsa65=json('vectors/raw-custody-mldsa65.json');
+const custodyMldsa65Cases=json('vectors/raw-custody-mldsa65-cases.json');
+assert.equal(custodyMldsa65.format,'original-custody-mldsa65-corpus-v1');
+assert.equal(custodyMldsa65Cases.format,'original-custody-mldsa65-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-mldsa65')
+  .map(x=>[x.id,x.expected]),custodyMldsa65Cases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

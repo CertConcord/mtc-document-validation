@@ -26,10 +26,10 @@
       "expected": "JADES_ALGORITHM"
     },
     {
-      "id": "jades-mldsa65-signer-unsupported",
+      "id": "jades-mldsa65-signer",
       "jws": "jades-mldsa65",
       "certificate": "ml-dsa-65",
-      "expected": "JADES_ALGORITHM"
+      "expected": "JADES_BOUND_CLAIMS"
     },
     {
       "id": "jades-ed25519-certificate-alg-mldsa87",
