@@ -1280,6 +1280,21 @@
     {"id":"mldsa-tsa-crl-retirement-inner-parameters","expected":"CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mldsa-tsa-crl"},
     {"id":"mldsa-tsa-crl-retirement-mldsa44-identifier","expected":"CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mldsa-tsa-crl"},
     {"id":"mldsa-tsa-crl-retirement-other-key","expected":"CRL_SIGNATURE_INVALID","component":"raw-mldsa-tsa-crl"},
-    {"id":"mldsa-tsa-crl-retirement-signature-broken","expected":"CRL_SIGNATURE_INVALID","component":"raw-mldsa-tsa-crl"}
+    {"id":"mldsa-tsa-crl-retirement-signature-broken","expected":"CRL_SIGNATURE_INVALID","component":"raw-mldsa-tsa-crl"},
+    {"id":"ers-rsa-compromise-covered-within-chain","expected":"BOUND_CLAIMS","component":"raw-ers-tsa-status"},
+    {"id":"ers-rsa-compromise-cover-from-same-tsa","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-two-revocation-values","expected":"ERS_CRYPTO_INFOS_DUPLICATE","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-crl-twice","expected":"ERS_CRYPTO_INFOS_DUPLICATE","component":"raw-ers-tsa-status"},
+    {"id":"ers-archive-timestamp-attributes","expected":"ERS_ATTRIBUTES_UNSUPPORTED","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-certificate-of-unadmitted-tsa","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-ers-tsa-status"},
+    {"id":"ers-rsa-compromise-covered-by-renewal","expected":"BOUND_CLAIMS","component":"raw-ers-tsa-status"},
+    {"id":"ers-rsa-compromise-before-renewal","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-ers-tsa-status"},
+    {"id":"ers-mldsa-renewal-after-revocation","expected":"ARCHIVE_TSA_REVOKED","component":"raw-ers-tsa-status"},
+    {"id":"ers-mldsa-last-chain-compromised","expected":"ARCHIVE_TSA_COMPROMISED","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-crl-not-verifying","expected":"BOUND_CLAIMS","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-certificates","expected":"BOUND_CLAIMS","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-ocsp-values","expected":"ERS_CRYPTO_INFOS_UNSUPPORTED","component":"raw-ers-tsa-status"},
+    {"id":"ers-crypto-infos-other-attribute","expected":"ERS_CRYPTO_INFOS_UNSUPPORTED","component":"raw-ers-tsa-status"},
+    {"id":"ers-cades-timestamp-after-tsa-revocation-in-cms-crls","expected":"ARCHIVE_TSA_REVOKED","component":"raw-ers-tsa-status"}
   ]
 }

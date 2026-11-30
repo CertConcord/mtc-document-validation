@@ -198,12 +198,13 @@ function firstGroup(token) {
 // Section 6.4. One external-evidence-records attribute (ETSI TS 119 122-3 V1.2.1
 // clause 5.3) holds a section 4.2 EvidenceRecord whose first data group holds
 // the SHA-256 of the ContentInfo without that attribute and of the document.
-function evidenceBinding({entry, contentInfo, documentDer, evidence}) {
+// crls: the CRLs of SignedData.crls, evidence about the record's TSAs beside cryptoInfos.
+function evidenceBinding({entry, contentInfo, documentDer, evidence, crls}) {
   const record = children(one(entry.token, 0x30));
   const chains = children(record[record.length - 1]);
   const timestampEvidence = chains.map(chain => children(chain).map(() => evidence));
   const result = assessRawErs({evidenceDer: entry.token, objectDer: contentInfo, timestampEvidence,
-    alsoBoundDer: [documentDer]});
+    alsoBoundDer: [documentDer], crls});
   if (result.decision !== 'BOUND_CLAIMS')
     fail(result.reasons[0] === 'ERS_TREE_BINDING' ? 'CADES_ERS_UNPROTECTED' : result.reasons[0]);
   const first = result.observations[0], last = result.observations[result.observations.length - 1];
@@ -216,7 +217,7 @@ function evidenceBinding({entry, contentInfo, documentDer, evidence}) {
 // appendix A). Step k: exactly one unordered attribute binds the ContentInfo that
 // keeps the k-1 attributes already ordered and removes the others. No binding
 // attribute rejects as unprotected; more than one rejects as ambiguous order.
-function evidenceChain({entries, ancestors, documentDer, evidence}) {
+function evidenceChain({entries, ancestors, documentDer, evidence, crls}) {
   if (entries.length > 8) fail('CADES_ERS_ATTRIBUTES_UNSUPPORTED');
   const results = [];
   let remaining = [...entries], previousUpper = null;
@@ -232,7 +233,7 @@ function evidenceChain({entries, ancestors, documentDer, evidence}) {
     // Every parallel value is verified; each starts no earlier than the latest
     // upper bound of the attribute before it.
     const values = binding[0].tokens.map(token =>
-      evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence}));
+      evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence, crls}));
     if (previousUpper !== null && values.some(v => v.lowerMicros < previousUpper)) fail('CADES_ERS_TIME_ORDER');
     const uppers = values.map(v => BigInt(v.upperMicros));
     const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
@@ -527,7 +528,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       // The evidence records bind before the section 6.3 chain, so an archive timestamp
       // added after a record rejects as unprotected.
       const evidenceResults = recordEntries.length ? evidenceChain({entries: recordEntries,
-        ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence}) : null;
+        ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence,
+        crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes)}) : null;
       // The section 6.3 chain names what was present at the first archive timestamp,
       // which the section 6.2 checks then use.
       if (archive !== undefined) {
@@ -586,7 +588,9 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         existenceAtMicros: recordResult[recordResult.length - 1].upperMicros} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
-    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',
+    // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
+    const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP'].includes(error.code);
+    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }
 }

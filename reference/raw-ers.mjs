@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, content, expect, oid, one, raw, smallInteger} from './der.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
+import {archiveTsaStatus} from './archive-tsa-status.mjs';
 
 const SHA256 = '2.16.840.1.101.3.4.2.1';
 const SHA512 = '2.16.840.1.101.3.4.2.3';
@@ -76,13 +77,47 @@ function archive(value) {
   return {token, tree, digestAlgorithm};
 }
 
+// RFC 4998 section 4.1 cryptoInfos ([0] IMPLICIT SEQUENCE OF Attribute): only the ETSI
+// certificate-values and revocation-values attributes (CRLs only) are taken; they
+// carry validation data and never appoint a TSA or a trust anchor.
+const CERT_VALUES = '1.2.840.113549.1.9.16.2.23', REVOCATION_VALUES = '1.2.840.113549.1.9.16.2.24';
+function cryptoInfos(node) {
+  const out = {certificates: [], crls: []};
+  const attributes = children(node);
+  if (!attributes.length) bad('ERS_RECORD_STRUCTURE');
+  const seen = new Set();
+  for (const attribute of attributes) {
+    const fields = children(expect(attribute, 0x30));
+    if (fields.length !== 2) bad('ERS_RECORD_STRUCTURE');
+    const type = oid(fields[0]);
+    const values = children(expect(fields[1], 0x31));
+    if (type !== CERT_VALUES && type !== REVOCATION_VALUES) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
+    // Each attribute type at most once, and no member twice.
+    if (seen.has(type)) bad('ERS_CRYPTO_INFOS_DUPLICATE');
+    seen.add(type);
+    if (values.length !== 1) bad('ERS_RECORD_STRUCTURE');
+    if (type === CERT_VALUES) {
+      for (const c of children(expect(values[0], 0x30))) out.certificates.push(Buffer.from(raw(expect(c, 0x30))));
+      continue;
+    }
+    // RevocationValues: crlVals [0] EXPLICIT SEQUENCE OF CertificateList; OCSP or other values unsupported.
+    for (const field of children(expect(values[0], 0x30))) {
+      if (field.tag !== 0xa0) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
+      for (const crl of children(expect(children(field)[0], 0x30))) out.crls.push(Buffer.from(raw(expect(crl, 0x30))));
+    }
+  }
+  for (const list of [out.certificates, out.crls])
+    if (list.some((b, i) => list.findIndex(c => c.equals(b)) !== i)) bad('ERS_CRYPTO_INFOS_DUPLICATE');
+  return out;
+}
+
 function record(bytes) {
   const fields = children(one(bytes, 0x30));
   if (fields.length < 3 || fields.length > 5 || smallInteger(fields[0]) !== 1)
     bad('ERS_VERSION_UNSUPPORTED');
   const algorithms = children(expect(fields[1], 0x30)).map(item => algorithm(item));
   let at = 2;
-  if (fields[at]?.tag === 0xa0) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
+  const infos = fields[at]?.tag === 0xa0 ? cryptoInfos(fields[at++]) : {certificates: [], crls: []};
   if (fields[at]?.tag === 0xa1) bad('ERS_ENCRYPTION_UNSUPPORTED');
   if (at !== fields.length - 1) bad('ERS_RECORD_STRUCTURE');
   const chains = children(expect(fields[at], 0x30)).map(chain => {
@@ -105,6 +140,7 @@ function record(bytes) {
   const used = new Set(chains.map(chain => chain.digestAlgorithm));
   if (algorithms.length !== used.size || new Set(algorithms).size !== algorithms.length ||
       algorithms.some(id => !used.has(id))) bad('ERS_ALGORITHM_UNSUPPORTED');
+  chains.infos = infos;
   return chains;
 }
 
@@ -140,10 +176,11 @@ function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
 // alsoBoundDer (section 6.4) names further objects of the first data group: the
 // initial ArchiveTimeStamp then needs a reduced hash tree whose first level holds
 // each of their hashes, and only timestamp renewal is accepted.
-export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = []}) {
+// crls (section 6.4): further CRLs carried beside the record, used like those of cryptoInfos.
+export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = []}) {
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
-      !alsoBoundDer.every(Buffer.isBuffer))
+      !alsoBoundDer.every(Buffer.isBuffer) || !Array.isArray(crls) || !crls.every(Buffer.isBuffer))
     throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
   const evidenceSha256 = hex(evidenceDer);
   try {
@@ -159,6 +196,8 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
       bad('ERS_TIMESTAMP_EVIDENCE_MISSING');
     const observations = [];
     const priorChains = [];
+    // The TSAs named by the supplied evidence, each once, and every timestamp's bounds.
+    const authorities = [], timing = [];
     let previousToken = null;
     let previousTime = null;
     for (let chain = 0; chain < chains.length; chain++) {
@@ -206,6 +245,9 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
           return {decision: claim.decision, reasons: claim.reasons, evidenceSha256};
         }
         const time = BigInt(claim.genTimeMicros);
+        let tsa = authorities.findIndex(a => a.tsaDer.equals(supplied.tsaDer));
+        if (tsa < 0) tsa = authorities.push(supplied) - 1;
+        timing.push({tsa, lowerMicros: time - BigInt(claim.accuracyMicros), upperMicros: BigInt(claim.claimedUpperBoundMicros)});
         if (previousTime !== null && time < previousTime) bad('ERS_TIME_ORDER');
         previousTime = time;
         observations.push({chain, index, tokenSha256: hex(stamp.token),
@@ -217,6 +259,13 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
       }
       priorChains.push(chains[chain].encoded);
     }
+    // Sections 4.2 and 6.4 with the archive TSA revocation rule of section 6.3: every
+    // ArchiveTimeStamp, in chain order, against the CRLs of cryptoInfos and those given.
+    const tsaCheck = archiveTsaStatus({stamps: timing, admitted: authorities, crls: [...chains.infos.crls, ...crls]});
+    observations.forEach((o, k) => Object.assign(o, tsaCheck.statuses[k]));
+    if (tsaCheck.failure?.decision === 'REJECTED') bad(tsaCheck.failure.code);
+    if (tsaCheck.failure) return {decision: 'INDETERMINATE', reasons: [tsaCheck.failure.code], evidenceSha256, observations,
+      newestSupported: tsaCheck.newestSupported};
     return {decision: 'BOUND_CLAIMS', reasons: [], evidenceSha256, observations};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
