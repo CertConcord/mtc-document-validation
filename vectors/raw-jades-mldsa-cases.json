@@ -67,6 +67,18 @@
       "certificate": "ml-dsa-87",
       "expected": "JADES_BOUND_CLAIMS",
       "timestamp": true
+    },
+    {
+      "id": "jades-ed25519-certificate-no-alg",
+      "jws": "jades-ed25519-no-alg",
+      "certificate": "ed25519",
+      "expected": "JADES_ALGORITHM"
+    },
+    {
+      "id": "jades-mldsa65-certificate-no-alg",
+      "jws": "jades-mldsa65-no-alg",
+      "certificate": "ml-dsa-65",
+      "expected": "JADES_ALGORITHM"
     }
   ]
 }

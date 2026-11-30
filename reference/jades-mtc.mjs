@@ -145,7 +145,10 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     let key;
     try { key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'}); }
     catch { fail('JADES_ALGORITHM'); }
-    if (header.alg !== MTC_ALGORITHMS[key.asymmetricKeyType]?.joseAlg) fail('JADES_ALGORITHM');
+    // alg is mandatory (RFC 7515 section 4.1.1) and the key must be in the table.
+    if (typeof header.alg !== 'string') fail('JADES_ALGORITHM');
+    const entry = MTC_ALGORITHMS[key.asymmetricKeyType];
+    if (!entry || header.alg !== entry.joseAlg) fail('JADES_ALGORITHM');
     if (header['x5t#S256'] !== digest(certificateDer).toString('base64url')) fail('JADES_SIGNING_CERTIFICATE');
     if (Object.hasOwn(header, 'x5c') && (!Array.isArray(header.x5c) || header.x5c.length !== 1 ||
         !base64(header.x5c[0], 'JADES_SIGNING_CERTIFICATE').equals(certificateDer))) fail('JADES_SIGNING_CERTIFICATE');

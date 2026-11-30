@@ -1118,6 +1118,8 @@
     {"id":"jades-mldsa87-signature-with-context","expected":"JADES_SIGNATURE","component":"raw-jades-mldsa"},
     {"id":"jades-mldsa87-alg-lowercase","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
     {"id":"jades-mldsa87-signer-b-t","expected":"JADES_BOUND_CLAIMS","component":"raw-jades-mldsa"},
+    {"id":"jades-ed25519-certificate-no-alg","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
+    {"id":"jades-mldsa65-certificate-no-alg","expected":"JADES_ALGORITHM","component":"raw-jades-mldsa"},
     {"id":"cades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
     {"id":"pades-signer-key-unparsable","expected":"CADES_ALGORITHM","component":"raw-unknown-signer-key"},
     {"id":"jades-signer-key-unparsable","expected":"JADES_ALGORITHM","component":"raw-unknown-signer-key"}
