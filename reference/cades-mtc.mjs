@@ -297,6 +297,7 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     item.lowerMicros = lower;
     previousUpper = BigInt(item.stamp.claimedUpperBoundMicros);
     return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros,
+      accuracySource: item.stamp.accuracySource,
       tsaSha256: item.stamp.tsaSha256};
   });
   // Elements the last index does not name were added after it: allowed, unprotected.
@@ -601,7 +602,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
         genTimeMicros: timestampResult.genTimeMicros, accuracyMicros: timestampResult.accuracyMicros,
-        claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros, ...(signatureTsaStatus ?? {})},
+        claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros, accuracySource: timestampResult.accuracySource,
+        ...(signatureTsaStatus ?? {})},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult.stamps, unprotectedValidationData: archiveResult.trailing,
         ...(newest >= 0 ? {existenceAtMicros: archiveResult.stamps[newest].claimedUpperBoundMicros} : {})} : {}),

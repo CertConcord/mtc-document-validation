@@ -35,7 +35,8 @@ export function assessRawTsaRetirement(input) {
     issuerSha256: tp.issuerSha256, policyOid: tp.policyOid,
     maxAccuracyMicros: tp.maxAccuracyMicros,
     ...(tp.signatureDigest === undefined ? {} : {signatureDigest: tp.signatureDigest}),
-    ...(tp.legacyEssCertId === undefined ? {} : {legacyEssCertId: tp.legacyEssCertId})};
+    ...(tp.legacyEssCertId === undefined ? {} : {legacyEssCertId: tp.legacyEssCertId}),
+    ...(tp.declaredAccuracyMicros === undefined ? {} : {declaredAccuracyMicros: tp.declaredAccuracyMicros})};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
     sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint};
   const admittedReceipt = receipt == null ? null : {
@@ -68,7 +69,7 @@ export function assessRawTsaRetirement(input) {
     return result(timestamp.decision, timestamp.reasons[0], base);
   const token = {tsaSha256: timestamp.tsaSha256,
     genTimeMicros: timestamp.genTimeMicros,
-    claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros};
+    claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros, accuracySource: timestamp.accuracySource};
   if (sourcePolicy.issuerSha256 !== timestamp.issuerSha256)
     return result('INDETERMINATE', 'TSA_CRL_ISSUER_NOT_ADMITTED', {...base, ...token});
   let crl;
@@ -180,7 +181,7 @@ function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer
     return result(timestamp.decision, timestamp.reasons[0], base);
   const token = {tsaSha256: timestamp.tsaSha256,
     genTimeMicros: timestamp.genTimeMicros,
-    claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros};
+    claimedUpperBoundMicros: timestamp.claimedUpperBoundMicros, accuracySource: timestamp.accuracySource};
   if (sourcePolicy.issuerSha256 !== timestamp.issuerSha256)
     return result('INDETERMINATE', 'TSA_CRL_ISSUER_NOT_ADMITTED', {...base, ...token});
   let response;

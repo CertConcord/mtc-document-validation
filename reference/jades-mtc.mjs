@@ -205,7 +205,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         policy: timestamp.policy});
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_TIMESTAMP');
       stamp = {genTime: claim.genTime, genTimeMicros: claim.genTimeMicros, accuracyMicros: claim.accuracyMicros,
-        claimedUpperBoundMicros: claim.claimedUpperBoundMicros};
+        claimedUpperBoundMicros: claim.claimedUpperBoundMicros, accuracySource: claim.accuracySource};
       if (lt === undefined) {
         if (etsiU.tstVD || etsiU.xVals || etsiU.rVals) fail('JADES_ETSIU_UNADMITTED');
       } else {
@@ -274,7 +274,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         previousUpper = maxUpper;
         return {genTime: claims[0].genTime, claimedUpperBoundMicros: minUpper.toString(),
           maxUpperBoundMicros: maxUpper.toString(),
-          tokens: claims.map(c => ({tsaSha256: c.tsaSha256, genTime: c.genTime, claimedUpperBoundMicros: c.claimedUpperBoundMicros}))};
+          tokens: claims.map(c => ({tsaSha256: c.tsaSha256, genTime: c.genTime, claimedUpperBoundMicros: c.claimedUpperBoundMicros,
+            accuracySource: c.accuracySource}))};
       });
       // Archive TSA revocation evidence among the carried CRLs, used only negatively;
       // the parallel tokens of one arcTst share a position.
@@ -289,7 +290,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details, signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
-      timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros, ...(tsaCheck?.signatureStatus ?? {})},
+      timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros,
+        accuracySource: stamp.accuracySource, ...(tsaCheck?.signatureStatus ?? {})},
       ...(longTerm ? {longTerm} : {}),
       ...(archiveTimestamps.length ? {archiveTimestamps,
         // Elements after the last arcTst are allowed and unprotected.

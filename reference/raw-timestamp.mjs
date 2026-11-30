@@ -326,15 +326,20 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
     if (!asked.certReq && certificatesPresent)
       bad('TIMESTAMP_UNREQUESTED_CERTIFICATES');
   } else if (info.nonce && requireRequestForNonce) bad('TIMESTAMP_REQUEST_MISSING');
-  if (info.accuracyMicros === null) bad('TIMESTAMP_ACCURACY_MISSING');
-  if (info.accuracyMicros > policy.maxAccuracyMicros)
+  // RFC 3161 section 2.4.2: without accuracy in the token, the accuracy can only come from the
+  // TSA's policy; the admitting policy may declare it (declaredAccuracyMicros), and the result
+  // then says that the accuracy is the policy's, not a signed claim.
+  const declared = info.accuracyMicros === null ? policy.declaredAccuracyMicros : undefined;
+  if (info.accuracyMicros === null && declared === undefined) bad('TIMESTAMP_ACCURACY_MISSING');
+  const accuracyMicros = info.accuracyMicros ?? declared;
+  if (accuracyMicros > policy.maxAccuracyMicros)
     bad('TIMESTAMP_ACCURACY_EXCEEDS_POLICY');
   return {tsaSha256: tsa.sha256, issuerSha256: issuer.sha256,
     policyOid: info.policyOid, serial: info.serial, genTime: info.genTime,
     genTimeMicros: info.genTimeMicros,
-    accuracyMicros: info.accuracyMicros,
+    accuracyMicros, accuracySource: declared === undefined ? 'token' : 'policy',
     claimedUpperBoundMicros:
-      (BigInt(info.genTimeMicros) + BigInt(info.accuracyMicros)).toString(),
+      (BigInt(info.genTimeMicros) + BigInt(accuracyMicros)).toString(),
     ordering: info.ordering, nonce: info.nonce,
     coveredSha256: sha256(covered).toString('hex'),
     ...(admitAtsHashIndex ? {atsHashIndexDer} : {})};
@@ -349,7 +354,9 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
       !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
       !validDigest(policy.signatureDigest) ||
-      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean'))
+      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean') ||
+      (policy.declaredAccuracyMicros !== undefined && (!Number.isSafeInteger(policy.declaredAccuracyMicros) ||
+        policy.declaredAccuracyMicros < 0 || policy.declaredAccuracyMicros > policy.maxAccuracyMicros)))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const recordSha256 = digest(responseDer);
   try {
@@ -454,7 +461,9 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
       !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
       !validDigest(policy.signatureDigest) ||
-      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean'))
+      (policy.legacyEssCertId !== undefined && typeof policy.legacyEssCertId !== 'boolean') ||
+      (policy.declaredAccuracyMicros !== undefined && (!Number.isSafeInteger(policy.declaredAccuracyMicros) ||
+        policy.declaredAccuracyMicros < 0 || policy.declaredAccuracyMicros > policy.maxAccuracyMicros)))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const tokenSha256 = digest(tokenDer);
   try {
