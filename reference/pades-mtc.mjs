@@ -424,7 +424,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
       if (lowerMicros < previousUpper) fail('PADES_LTA_TIME_ORDER');
       previousUpper = BigInt(claim.claimedUpperBoundMicros);
       timing.push({tsa: at, lowerMicros, upperMicros: previousUpper});
-      return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256};
+      return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256,
+        accuracySource: claim.accuracySource};
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
     // TSA revocation evidence among the DSS CRLs and OCSP responses, used only negatively;

@@ -267,7 +267,7 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
         observations.push({chain, index, tokenSha256: hex(stamp.token),
           rootSha256: hex(coveredDer), tsaSha256: claim.tsaSha256,
           genTimeMicros: claim.genTimeMicros,
-          claimedUpperBoundMicros: claim.claimedUpperBoundMicros,
+          claimedUpperBoundMicros: claim.claimedUpperBoundMicros, accuracySource: claim.accuracySource,
           requestBinding: claim.requestBinding});
         previousToken = stamp.token;
       }

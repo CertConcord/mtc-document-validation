@@ -762,6 +762,12 @@ assert.equal(legacyEss.format,'original-legacy-ess-corpus-v1');
 assert.equal(legacyEssCases.format,'original-legacy-ess-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-legacy-ess')
   .map(x=>[x.id,x.expected]),legacyEssCases.cases.map(x=>[x.id,x.expected]));
+const declaredAccuracy=json('vectors/raw-declared-accuracy.json');
+const declaredAccuracyCases=json('vectors/raw-declared-accuracy-cases.json');
+assert.equal(declaredAccuracy.format,'original-declared-accuracy-corpus-v1');
+assert.equal(declaredAccuracyCases.format,'original-declared-accuracy-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-declared-accuracy')
+  .map(x=>[x.id,x.expected]),declaredAccuracyCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
