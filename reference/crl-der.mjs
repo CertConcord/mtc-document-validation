@@ -144,6 +144,24 @@ function positivePartition(value, target, indirect = false) {
   return uris;
 }
 
+// The CRL signature profile a path admits for a signer key (draft-92, one list for parseCrl and crlSignedBy): a direct
+// MTC CA signs with the algorithm of its admitted key; on the TSA paths (mlDsaIssuer) an ML-DSA-44 or ML-DSA-87 key
+// signs as pure ML-DSA and other keys use the section 4.1 RSA and ECDSA profiles; otherwise RSA-SHA256. null when a
+// direct MTC CA's key has no admitted algorithm; algorithmMatches says whether signatureAlgorithm is the profile's,
+// keyMatches whether the key fits it.
+export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa = false, mlDsaIssuer = false} = {}) {
+  const keyType = publicKey.asymmetricKeyType;
+  const direct = directMtcCa ? MTC_ALGORITHMS[keyType] : null;
+  if (directMtcCa && !direct) return null;
+  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
+  const pure = directMtcCa || ml !== null;
+  const classic = !pure && mlDsaIssuer ? classicSignatureProfile(publicKey, signatureAlgorithm) : null;
+  const algorithmMatches = !((classic === null && algorithm(signatureAlgorithm) !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256)) ||
+    (pure && children(signatureAlgorithm).length !== 1));
+  return {pure, classic, algorithmMatches, keyMatches: pure || classic !== null || keyType === 'rsa',
+    digest: pure ? null : classic ? classic.digest : 'RSA-SHA256'};
+}
+
 // mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
 // own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 // crlIssuer: an indirect CRL signed by this separately authorized CRL issuer, not by the
@@ -160,17 +178,9 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
   const signedAlgorithm = algorithm(outer[1]);
-  // A direct MTC CA signs with the algorithm of its admitted key.
-  const direct = directMtcCa ? MTC_ALGORITHMS[issuer.x509.publicKey.asymmetricKeyType] : null;
-  if (directMtcCa && !direct) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  const keyType = issuer.x509.publicKey.asymmetricKeyType;
-  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
-  const pure = directMtcCa || ml !== null;
-  // TSA paths also admit the section 4.1 RSA and ECDSA profiles.
-  const classic = !pure && mlDsaIssuer ? classicSignatureProfile(issuer.x509.publicKey, outer[1]) : null;
-  if ((classic === null && signedAlgorithm !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256)) ||
-      (pure && children(outer[1]).length !== 1))
-    bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const profile = crlSignatureProfile(issuer.x509.publicKey, outer[1], {directMtcCa, mlDsaIssuer});
+  if (!profile?.algorithmMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const {pure, classic} = profile;
   const signature = bitString(outer[2]);
   if (signature.unused !== 0) bad('DER_MALFORMED');
   const fields = children(expect(outer[0], 0x30));
@@ -186,11 +196,10 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const usage = issuer.extensions.get(certificateOid.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x02))
     bad('CRL_SIGNING_KEY_USAGE');
-  if (!pure && !classic && keyType !== 'rsa')
-    bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (!profile.keyMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(pure ? null : classic ? classic.digest : 'RSA-SHA256', raw(outer[0]),
+    if (!verify(profile.digest, raw(outer[0]),
       issuer.x509.publicKey, signature.bytes))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {
@@ -289,14 +298,17 @@ export function assertCrlSignerAki(recordDer, signer, code = 'CRL_SIGNER_AKI') {
   if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) bad(code);
 }
 
-// Whether a CRL's RSA-SHA256 signature, the profile of the rollover path, verifies under a certificate's key
-// (draft-91): it selects which of the two CA keys a base or delta CRL is read under, and decides nothing else.
-export function crlSignedBy(recordDer, cert) {
+// Whether a CRL's signature verifies under a certificate's key with the profile crlSignatureProfile gives the path
+// (draft-91, draft-92): it selects which of the two CA keys a base or delta CRL is read under, and decides nothing else.
+export function crlSignedBy(recordDer, cert, path = {}) {
   try {
     const outer = children(one(Buffer.from(recordDer), 0x30));
-    if (outer.length !== 3 || algorithm(outer[1]) !== OID.rsaSha256 || cert.x509.publicKey.asymmetricKeyType !== 'rsa') return false;
+    if (outer.length !== 3) return false;
+    const profile = crlSignatureProfile(cert.x509.publicKey, outer[1], path);
     const signature = bitString(outer[2]);
-    return signature.unused === 0 && verify('RSA-SHA256', raw(outer[0]), cert.x509.publicKey, signature.bytes);
+    if (!profile?.algorithmMatches || !profile.keyMatches || signature.unused !== 0) return false;
+    if (profile.classic?.ecdsa) strictEcdsaSignature(signature.bytes);
+    return verify(profile.digest, raw(outer[0]), cert.x509.publicKey, signature.bytes);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;

@@ -74,8 +74,7 @@
       "id": "rollover-crl-partition",
       "signer": "signer-new-key",
       "record": "crl-new-key-partition",
-      "expected": "UNSUPPORTED",
-      "reason": "CRL_SIGNER_UNSUPPORTED"
+      "expected": "GOOD"
     },
     {
       "id": "rollover-crl-aki-of-new-key",

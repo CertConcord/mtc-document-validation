@@ -2183,7 +2183,7 @@
     {"id":"rollover-crl-signer-valid-after-crl","expected":"CRL_SIGNER_CERT_TIME","component":"raw-rollover-crl"},
     {"id":"rollover-crl-signer-not-admitted","expected":"CRL_SIGNER_NOT_ADMITTED","component":"raw-rollover-crl"},
     {"id":"rollover-crl-delta","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-rollover-crl"},
-    {"id":"rollover-crl-partition","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-rollover-crl"},
+    {"id":"rollover-crl-partition","expected":"GOOD","component":"raw-rollover-crl"},
     {"id":"rollover-crl-aki-of-new-key","expected":"GOOD","component":"raw-rollover-crl"},
     {"id":"rollover-crl-aki-of-old-key","expected":"CRL_SIGNER_AKI","component":"raw-rollover-crl"},
     {"id":"rollover-crl-history-two-keys","expected":"HISTORY_FACTS_RESOLVED","component":"raw-rollover-crl"},
@@ -2240,6 +2240,20 @@
     {"id":"rollover-delta-delta-other-key","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-delta"},
     {"id":"rollover-delta-new-delta-without-crl-sign","expected":"CRL_SIGNING_KEY_USAGE","component":"raw-rollover-delta"},
     {"id":"rollover-delta-new-delta-same-number","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-rollover-delta"},
-    {"id":"rollover-delta-new-delta-partition","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-rollover-delta"}
+    {"id":"rollover-delta-new-delta-partition","expected":"GOOD","component":"raw-rollover-delta"},
+    {"id":"rollover-partition-new-key","expected":"GOOD","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-revoked","expected":"REVOKED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-user-only","expected":"GOOD","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-old-key-with-signer","expected":"GOOD","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-old-base-new-delta","expected":"GOOD","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-old-base-new-delta-revoked","expected":"REVOKED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-base-new-delta","expected":"GOOD","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-without-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-other-point","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-second-point","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-key-aki-old","expected":"CRL_SIGNER_AKI","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-delta-other-scope","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-old-base-complete-new-delta","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-rollover-partition"},
+    {"id":"rollover-partition-new-base-old-delta","expected":"CRL_SIGNER_UNSUPPORTED","component":"raw-rollover-partition"}
   ]
 }

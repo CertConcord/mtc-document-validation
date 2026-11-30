@@ -111,8 +111,6 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
       : parseCrl({recordDer, target, issuer: baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
-    // A CRL of the new key is not partitioned.
-    if (baseKey === crlSigner && kind === 'CRL' && observation.partitionDer !== null) throw new DerError('CRL_SIGNER_UNSUPPORTED');
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
     if (kind === 'CRL' && !negativeEvidence) {
@@ -125,7 +123,6 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         // A rollover does not go backwards: an old-key delta would let the retired key extend a new-key base.
         if (baseKey === crlSigner && deltaKey === issuer) throw new DerError('CRL_SIGNER_UNSUPPORTED');
         const delta = parseCrl({recordDer: deltaDer, target, issuer: deltaKey, directMtcCa, allowDelta: true});
-        if (deltaKey === crlSigner && delta.partitionDer !== null) throw new DerError('CRL_SIGNER_UNSUPPORTED');
         // One CRL issuer (RFC 5280 section 5.2.4): each issuer field equals its key's certificate subject, and the two
         // are compared under the RFC 4518 rule.
         if (!sameDirectoryName(deltaKey.subject, baseKey.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))

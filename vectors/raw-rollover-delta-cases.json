@@ -125,8 +125,7 @@
       "signer": "signer-new-key",
       "record": "base-old-key-partition",
       "delta": "delta-new-key-partition",
-      "expected": "UNSUPPORTED",
-      "reason": "CRL_SIGNER_UNSUPPORTED"
+      "expected": "GOOD"
     }
   ]
 }
