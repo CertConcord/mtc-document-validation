@@ -390,7 +390,7 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   const upper = BigInt(stamp.claimedUpperBoundMicros);
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
   // negative: a conflict record read as negative evidence (section 6.3 principle).
-  const assess = ({kind, bytes}, negative = false) => {
+  const assess = ({kind, bytes}, {negative = false} = {}) => {
     const result = assessRawMtcStatus({kind, recordDer: bytes, targetDer: certificateDer, negativeEvidence: negative,
       issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
       ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
@@ -406,7 +406,8 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
       effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex')};
   };
-  const records = carriedRecords.map(assess);
+  // Protected records keep every rule; the flag is never taken from map's index argument.
+  const records = carriedRecords.map(r => assess(r));
   const conflicting = laterRecords.filter(r => issuedByCa(r, lt.issuerDer)).flatMap(r => {
     try {
       return [assess(r)];
@@ -415,7 +416,7 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
       // A revocation statement still counts when only rules that protect a positive
       // conclusion failed; a GOOD record must pass every rule.
       try {
-        const statement = assess(r, true);
+        const statement = assess(r, {negative: true});
         return statement.status === 'REVOKED' ? [statement] : [];
       } catch (again) {
         if (again instanceof DerError) return [];

@@ -91,6 +91,24 @@
       "item": "later-crl-later-entry-invalidity",
       "compromiseMode": "revocation-time-only",
       "expected": "CADES_LTA_BOUND_CLAIMS"
+    },
+    {
+      "id": "later-records-protected-crl-good-then-stale",
+      "format": "protected-cades",
+      "item": "protected-crl-good-then-stale",
+      "expected": "CADES_LT_STATUS_BEFORE_TIMESTAMP"
+    },
+    {
+      "id": "later-records-protected-jades-good-crl-then-stale-ocsp",
+      "format": "protected-jades",
+      "item": "protected-jades-good-crl-then-stale-ocsp",
+      "expected": "CADES_LT_STATUS_BEFORE_TIMESTAMP"
+    },
+    {
+      "id": "later-records-protected-crl-good-then-no-next-update",
+      "format": "protected-cades",
+      "item": "protected-crl-good-then-no-next-update",
+      "expected": "CRL_TIME_UNSUPPORTED"
     }
   ]
 }

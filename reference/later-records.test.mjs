@@ -27,10 +27,37 @@ test('later-record corpus records exact bytes', () => {
     assert.equal(b64(item.base64).length, item.bytes);
     assert.equal(sha(b64(item.base64)), item.sha256);
   }
-  for (const item of Object.values(corpus.jws)) assert.equal(sha(Buffer.from(item.json, 'utf8')), item.sha256);
+  for (const item of [...Object.values(corpus.jws), ...Object.values(corpus.protected.jws)])
+    assert.equal(sha(Buffer.from(item.json, 'utf8')), item.sha256);
+  for (const item of Object.values(corpus.protected.signedData)) assert.equal(sha(b64(item.base64)), item.sha256);
 });
 
+// Protected-record controls: the offending record is second in the records list.
+function protectedCase(vector) {
+  if (vector.format === 'protected-jades') {
+    const jades = load(corpus.protected.jadesCorpus), d = load('raw-jades-cases.json').defaults;
+    const t = load(jades.timestampPolicy.corpus), der = id => b64(t.objects[id].base64);
+    const tsa = der(jades.timestampPolicy.tsa), tsaCa = der(jades.timestampPolicy.issuer), ca = b64(jades.certificates.ca.base64);
+    const r = assessJadesMtcSignature({jwsJson: corpus.protected.jws[vector.item].json, certificateDer: b64(jades.certificates.target.base64),
+      mtcPolicy: jades.mtcPolicy, timestamp: {tsaDer: tsa, issuerDer: tsaCa, policy: {issuerSha256: sha(tsaCa), tsaSha256: sha(tsa),
+        policyOid: jades.timestampPolicy.policyOid, maxAccuracyMicros: jades.timestampPolicy.maxAccuracyMicros}},
+      lt: {issuerDer: ca, evaluatedAt: d.evaluatedAt, mtcPolicy: jades.mtcPolicy, statusPolicy: {issuerSha256: sha(ca),
+        sourceId: d.sourceId, crlDistributionPoint: jades.crlDistributionPoint, compromiseMode: d.compromiseMode}}});
+    return r.reason ?? r.decision;
+  }
+  const r = assessCadesMtcSignature({signedDataDer: b64(corpus.protected.signedData[vector.item].base64),
+    documentDer: b64(status.document.base64), certificateDer: b64(cert.certificate.base64),
+    relative: {policy: structuredClone(status.policies.base), landmarkPublication: b64(rel.publication.base64),
+      checkpointSignatures: cert.checkpoints.map(c => ({idHex: c.idHex, message: b64(c.message), signature: b64(c.signature)})),
+      subtreeConsistencyProof: Buffer.alloc(0)}, timestamp,
+    lt: {issuerDer, evaluatedAt: status.status.evaluatedAt, statusPolicy: {issuerSha256: sha(issuerDer),
+      sourceId: status.status.sourceId, crlDistributionPoint: status.status.crlDistributionPoint,
+      compromiseMode: status.status.compromiseMode}}});
+  return r.reason ?? r.decision;
+}
+
 for (const vector of vectors.cases) test(vector.id, () => {
+  if (vector.format?.startsWith('protected-')) return assert.equal(protectedCase(vector), vector.expected);
   // The standalone signer of the same CA is checked under its section 3.4 policy.
   const standalone = vector.signer === 'standalone';
   const signer = standalone
