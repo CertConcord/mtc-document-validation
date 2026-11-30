@@ -7,7 +7,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const json=p=>JSON.parse(readFileSync(join(root,p),'utf8'));
 const meta=json('draft.json');
 assert.equal(meta.stable,false);
-assert.match(meta.edition,/^draft-\d{2}$/);
+assert.match(meta.edition,/^draft-\d{2,3}$/);
 const editionNumber=meta.edition.slice(6);
 assert.equal(json('package.json').version,`0.1.0-draft.${Number(editionNumber)}`);
 assert(readFileSync(join(root,'draft.md'),'utf8').startsWith(`# MTC Document Validation — draft ${editionNumber}\n`));
@@ -1113,6 +1113,12 @@ assert.equal(expiredCerts.format,'original-expired-certs-der-v1');
 assert.equal(expiredCertsCases.format,'original-expired-certs-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-expired-certs')
   .map(x=>[x.id,x.expected]),[...expiredCertsCases.cases,...expiredCertsCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+const archiveCutoff=json('vectors/raw-archive-cutoff.json');
+const archiveCutoffCases=json('vectors/raw-archive-cutoff-cases.json');
+assert.equal(archiveCutoff.format,'original-archive-cutoff-der-v1');
+assert.equal(archiveCutoffCases.format,'original-archive-cutoff-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-cutoff')
+  .map(x=>[x.id,x.expected]),[...archiveCutoffCases.cases,...archiveCutoffCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

@@ -15,7 +15,8 @@ const OID = {
   rsaSha256: '1.2.840.113549.1.1.11',
   nonce: '1.3.6.1.5.5.7.48.1.2',
   reason: '2.5.29.21',
-  invalidityDate: '2.5.29.24'
+  invalidityDate: '2.5.29.24',
+  archiveCutoff: '1.3.6.1.5.5.7.48.1.6'
 };
 
 function explicit(value, tag, inside = 0x30) {
@@ -102,16 +103,19 @@ function singleResponse(value) {
     if (details.length === 2) reason = smallInteger(explicit(details[1], 0xa0, 0x0a), 0x0a);
   } else bad('OCSP_STATUS_UNSUPPORTED');
   const thisUpdate = encodedTime(expect(fields[2], 0x18));
-  let at = 3, nextUpdate = null, invalidityDate = null;
+  let at = 3, nextUpdate = null, invalidityDate = null, archiveCutoff = null;
   if (fields[at]?.tag === 0xa0) nextUpdate = encodedTime(explicit(fields[at++], 0xa0, 0x18));
   if (fields[at]?.tag === 0xa1) {
     const ext = extensions(explicit(fields[at++], 0xa1));
     knownExtensions(ext, [OID.reason, OID.invalidityDate]);
     if (ext.has(OID.reason)) reason = smallInteger(one(ext.get(OID.reason).value, 0x0a), 0x0a);
     if (ext.has(OID.invalidityDate)) invalidityDate = encodedTime(one(ext.get(OID.invalidityDate).value, 0x18));
+    // archiveCutoff (RFC 6960 section 4.4.4, draft-100): the responder keeps the status of certificates that expired at or
+    // after this GeneralizedTime.
+    if (ext.has(OID.archiveCutoff)) archiveCutoff = encodedTime(one(ext.get(OID.archiveCutoff).value, 0x18));
   }
   if (at !== fields.length || (nextUpdate !== null && nextUpdate <= thisUpdate)) bad('DER_MALFORMED');
-  return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate};
+  return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate, archiveCutoff};
 }
 
 function responderMatches(value, signer) {

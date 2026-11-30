@@ -2386,6 +2386,23 @@
     {"id":"expired-certs-history-without-extension","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
     {"id":"expired-certs-history-t-one-second-late","expected":"CRL_TARGET_EXPIRED_BEFORE_CRL","component":"raw-expired-certs"},
     {"id":"expired-certs-history-listed","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"},
-    {"id":"expired-certs-history-earlier-record-kept","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"}
+    {"id":"expired-certs-history-earlier-record-kept","expected":"HISTORY_FACTS_RESOLVED","component":"raw-expired-certs"},
+    {"id":"archive-cutoff-without-cutoff","expected":"OCSP_TARGET_EXPIRED_BEFORE_RESPONSE","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-early","expected":"STATUS_INTERVAL_NOT_COVERED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-equal-not-after","expected":"STATUS_INTERVAL_NOT_COVERED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-one-second-late","expected":"OCSP_TARGET_EXPIRED_BEFORE_RESPONSE","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-revoked-without-cutoff","expected":"REVOKED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-utc-time","expected":"DER_MALFORMED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-critical","expected":"OCSP_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-during-validity","expected":"GOOD","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-cutoff-in-response-extensions","expected":"OCSP_TARGET_EXPIRED_BEFORE_RESPONSE","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-unknown-cutoff-early","expected":"STATUS_INTERVAL_NOT_COVERED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-complete","expected":"HISTORY_FACTS_RESOLVED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-complete-then-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-unknown","expected":"HISTORY_FACTS_RESOLVED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-without-cutoff","expected":"OCSP_TARGET_EXPIRED_BEFORE_RESPONSE","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-cutoff-one-second-late","expected":"OCSP_TARGET_EXPIRED_BEFORE_RESPONSE","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-archive-cutoff"},
+    {"id":"archive-cutoff-history-earlier-record-kept","expected":"HISTORY_FACTS_RESOLVED","component":"raw-archive-cutoff"}
   ]
 }

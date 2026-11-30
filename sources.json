@@ -231,12 +231,34 @@
       "url": "https://www.rfc-editor.org/rfc/rfc8032.txt",
       "sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
       "bytes": 103210
+    },
+    {
+      "id": "itutX509v2019",
+      "url": "https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-X.509-201910-I!!PDF-E&type=items",
+      "sha256": "1f4ea2939ecc31a3433c499084d485e770f9b8dcee55a0ba9fe4c27128822e8c",
+      "bytes": 3581573,
+      "retrievedAt": "2026-11-30T21:10:00Z"
+    },
+    {
+      "id": "itutX509v2016",
+      "url": "https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-X.509-201610-S!!PDF-E&type=items",
+      "sha256": "383f4eb9003f4da47502ea2526ba63b499387588d281f55c79c0a59655cc800c",
+      "bytes": 3253289,
+      "retrievedAt": "2026-11-30T21:11:00Z"
+    },
+    {
+      "id": "itutX509v2012",
+      "url": "https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-X.509-201210-S!!PDF-E&type=items",
+      "sha256": "00a595325447ff6a45e51cbb1667bb45f93ede0b669c59762ec22b92496edf5a",
+      "bytes": 1438040,
+      "retrievedAt": "2026-11-30T21:11:00Z"
     }
   ],
   "reviewNotes": [
     "Selected MTC revision 08 is a published Internet-Draft, not an RFC, published on 2 November 2026. Its change log states that revisions 07 and 08 have compatible wire formats and moves id-rdna-trustAnchorID to Trust Anchor IDs revision 07 section 4.1, which also limits a trust anchor ID to 1 to 32 RELATIVE-OID contents octets. Revision 07 remains an admissible exact revision for evidence selected under it, with Trust Anchor IDs revision 06.",
     "Revision 07 assigned PKIX OIDs after revision 06 placeholders. Existing signed bytes must not be rewritten merely because a newer draft is published.",
     "The retained mtcEditor snapshot is a historical comparison, not the latest published baseline.",
-    "The selected deployment-use-cases source for the amendment is informational WG draft-01, published on 2 November 2026. Its section 3.5.5 gives general archival-plan guidance; draft-00's explicit all-published-heads validity floor and separate-infrastructure requirement are historical comparison only. A stricter retention floor requires independent CertConcord application-policy selection."
+    "The selected deployment-use-cases source for the amendment is informational WG draft-01, published on 2 November 2026. Its section 3.5.5 gives general archival-plan guidance; draft-00's explicit all-published-heads validity floor and separate-infrastructure requirement are historical comparison only. A stricter retention floor requires independent CertConcord application-policy selection.",
+    "ITU-T X.509 (10/2019) clause 9.5.2.8 defines expiredCertsOnCRL: the CRL's scope includes revoked certificates that expired at or after its date; X.509 (10/2016) clause 9.5.2.8 has the same wording and X.509 (10/2012) clause 8.5.2.9 the same meaning. RFC 6960 section 4.4.4 places archiveCutoff in singleExtensions only."
   ]
 }
