@@ -291,7 +291,7 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
   }
 }
 
-// draft-76 candidate: whether a later EvidenceRecord grows an earlier one (RFC 4998 sections 5.2 and
+// Whether a later EvidenceRecord grows an earlier one (RFC 4998 sections 5.2 and
 // 5.3): the earlier digestAlgorithms are a prefix of the later ones, every earlier chain but the last
 // is byte-identical, the earlier last chain is a prefix of the later one, and the later record adds a
 // timestamp to that chain, a new chain, or both. Structure only: assessRawErs validates each record.

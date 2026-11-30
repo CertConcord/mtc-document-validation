@@ -120,3 +120,47 @@ export function assessRawPublicationWitness({policy,entries,head,monitor,anchor,
     rootSha256:computed,headSha256:sha(signedHead.raw).toString('hex'),
     observedAt:m.observedAt,entrySha256:original.map(x=>sha(x).toString('hex'))};
 }
+
+// A policy's optional monitorSuccession: at least two monitors in order, the first being the policy's
+// monitor, with distinct IDs, keys distinct from each other and from the log key, and an optional
+// `until` on every entry but the last. Returns null without a list.
+export function publicationMonitors(policy){
+  const list=policy.monitorSuccession;
+  if(list===undefined)return null;
+  if(!Array.isArray(list)||list.length<2)fail('PUBLICATION_INPUT');
+  const monitors=list.map((row,index)=>{
+    if(!row||typeof row!=='object'||!label(row.monitorId)||
+       (row.until!==undefined&&(!instant(row.until)||index===list.length-1)))fail('PUBLICATION_INPUT');
+    return {monitorId:row.monitorId,monitorPublicKeySpkiBase64:row.monitorPublicKeySpkiBase64,until:row.until,
+      der:key(row.monitorPublicKeySpkiBase64).export({format:'der',type:'spki'})};
+  });
+  if(monitors[0].monitorId!==policy.monitorId||
+     monitors[0].monitorPublicKeySpkiBase64!==policy.monitorPublicKeySpkiBase64)fail('PUBLICATION_INPUT');
+  if(new Set(monitors.map(x=>x.monitorId)).size!==monitors.length)fail('PUBLICATION_INPUT');
+  const keys=[key(policy.logPublicKeySpkiBase64).export({format:'der',type:'spki'}),...monitors.map(x=>x.der)];
+  for(let i=0;i<keys.length;i++)for(let j=0;j<i;j++)if(keys[i].equals(keys[j]))fail('PUBLICATION_KEY');
+  return monitors;
+}
+
+// The one head check of sections 3.3.1 to 3.3.4 and of the retirement closure. Under a
+// monitorSuccession, the head is checked with the listed monitor its record names, at position `from` or
+// later (HISTORY_MONITOR_ORDER), and before that monitor's `until` by the log-signed issuedAt
+// (PUBLICATION_MONITOR_RETIRED). Without a list, the policy's monitor at position 0.
+export function assessMonitoredHead({policy,from=0,...input}){
+  if(!policy)fail('PUBLICATION_INPUT');
+  const monitors=publicationMonitors(policy);
+  if(!monitors)return {...assessRawPublicationWitness({policy,...input}),monitorPosition:0};
+  let named;
+  try{named=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(nativeBytes(input.monitor?.raw,'PUBLICATION_MONITOR'))).monitorId;}
+  catch{fail('PUBLICATION_MONITOR');}
+  const position=monitors.findIndex(x=>x.monitorId===named);
+  if(position<0)fail('PUBLICATION_MONITOR');
+  if(position<from)fail('HISTORY_MONITOR_ORDER');
+  const monitor=monitors[position];
+  const result=assessRawPublicationWitness({policy:{logId:policy.logId,
+    logPublicKeySpkiBase64:policy.logPublicKeySpkiBase64,monitorId:monitor.monitorId,
+    monitorPublicKeySpkiBase64:monitor.monitorPublicKeySpkiBase64},...input});
+  const issuedAt=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(nativeBytes(input.head.raw,'PUBLICATION_HEAD'))).issuedAt;
+  if(monitor.until!==undefined&&issuedAt>=monitor.until)fail('PUBLICATION_MONITOR_RETIRED');
+  return {...result,monitorPosition:position};
+}

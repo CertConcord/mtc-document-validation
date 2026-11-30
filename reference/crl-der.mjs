@@ -189,7 +189,7 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     if (partition && !negativeEvidence) partitionUris = positivePartition(partition.value, target);
     else if (partition) partitionScope(partition.value);
     const delta = ext.get(OID.deltaCrlIndicator);
-    // allowDelta (draft-66 candidate): a caller that pairs this delta with its base reads it.
+    // allowDelta: a caller that pairs this delta with its base reads it.
     if (delta && !negativeEvidence && !allowDelta) bad('CRL_DELTA_UNSUPPORTED');
     if (delta) baseCrlNumber = positiveInteger(one(delta.value, 0x02));
     const number = ext.get(OID.crlNumber);
@@ -265,7 +265,7 @@ export function combineBaseAndDelta(base, delta) {
       delta.thisUpdate < base.thisUpdate ||
       !(base.partitionDer === null ? delta.partitionDer === null : delta.partitionDer?.equals(base.partitionDer)))
     bad('CRL_DELTA_UNSUPPORTED');
-  // draft-67 candidate: a delta releases only a certificate its base holds (RFC 5280 section 6.3.3).
+  // A delta releases only a certificate its base holds (RFC 5280 section 6.3.3).
   if (delta.removedSerials.some(serial => !base.holdSerials.includes(serial)))
     bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   const decided = delta.status === 'REVOKED' ? delta : base;

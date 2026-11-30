@@ -2,7 +2,7 @@ import {TextDecoder} from 'node:util';
 import {createPublicKey} from 'node:crypto';
 import {applyAuthorityRecord, assessRawAuthorityHistory, parseAuthorityEntry,
   rotationKeyMap} from './raw-authority-history.mjs';
-import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
+import {assessMonitoredHead} from './raw-publication-witness.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -52,6 +52,25 @@ export function headObservation(premises, logged, evaluatedAt, headTimestamp, he
   return at;
 }
 
+// The section 3.3.1 policy; a monitorSuccession is copied as given and checked by assessMonitoredHead.
+export function capturePublicationPolicy(value) {
+  if (!value || typeof value !== 'object') return undefined;
+  const policy = {logId: value.logId, monitorId: value.monitorId,
+    logPublicKeySpkiBase64: value.logPublicKeySpkiBase64,
+    monitorPublicKeySpkiBase64: value.monitorPublicKeySpkiBase64};
+  const list = value.monitorSuccession;
+  if (list === undefined) return policy;
+  if (!Array.isArray(list) || !Number.isSafeInteger(list.length)) fail('HISTORY_INPUT');
+  const monitorSuccession = [];
+  for (let i = 0, n = list.length; i < n; i++) {
+    const row = list[i];
+    if (!row || typeof row !== 'object') fail('HISTORY_INPUT');
+    monitorSuccession.push({monitorId: row.monitorId, monitorPublicKeySpkiBase64: row.monitorPublicKeySpkiBase64,
+      ...(row.until === undefined ? {} : {until: row.until})});
+  }
+  return {...policy, monitorSuccession};
+}
+
 export function captureHead(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.entries)) fail('HISTORY_INPUT');
   const entries = [];
@@ -71,29 +90,34 @@ export function captureHead(value) {
     proof: copy(value.proof)};
 }
 
-export function witnessHead(publicationPolicy, input, evaluatedAt) {
-  const result = assessRawPublicationWitness({policy: publicationPolicy, ...input,
-    knownAt: evaluatedAt});
+// Every head of sections 3.3.2 to 3.3.4 is checked by assessMonitoredHead, from the monitor position `from`
+// on; the result carries the position of the monitor that observed it.
+export function witnessHead(publicationPolicy, input, evaluatedAt, from = 0) {
+  const result = assessMonitoredHead({policy: publicationPolicy, ...input, knownAt: evaluatedAt, from});
   const issuedAt = JSON.parse(new TextDecoder('utf-8', {fatal: true})
     .decode(input.head.raw)).issuedAt;
-  return {result, issuedAt, entries: input.entries};
+  return {result, issuedAt, entries: input.entries, position: result.monitorPosition};
 }
 
-// draft-78 candidate: the entries the later heads add, in order, shared by sections 3.3.2 and 3.3.3.
+// The entries the later heads add, in order, shared by sections 3.3.2 to 3.3.4.
 // Later heads chain: the first has the resolution head as its section 3.3.1 anchor and each next one the
 // previous later head, so consecutive heads are proven consistent (section 3.3.1 already requires a larger
 // tree than the anchor); issuedAt strictly increases. Each added entry carries notAfter: for an entry first included after another later head,
 // that head's issuedAt less the publication deadline, by which the entry would have been published had it
 // been announced then (null for the first later head, where knowledgeThrough already applies).
+// Under a monitorSuccession, each later head is observed by the monitor of the previous head or a later
+// listed one, never an earlier one (HISTORY_MONITOR_ORDER); a change of monitor changes no time.
 export function laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt, deadlineSeconds) {
   let previous = {treeSize: logged.result.treeSize, rootSha256: logged.result.rootSha256, issuedAt: logged.issuedAt};
   let notAfter = null;
   const added = [];
+  let position = logged.position;
   for (const later of laterHeads) {
     const anchor = later.anchor;
     if (!anchor || anchor.treeSize !== previous.treeSize || anchor.rootSha256 !== previous.rootSha256)
       fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    const next = witnessHead(publicationPolicy, later, evaluatedAt);
+    const next = witnessHead(publicationPolicy, later, evaluatedAt, position);
+    position = next.position;
     if (next.issuedAt <= previous.issuedAt) fail('HISTORY_LATER_HEAD_ORDER');
     for (const entry of next.entries.slice(previous.treeSize)) added.push({entry, notAfter});
     notAfter = next.issuedAt - deadlineSeconds;
@@ -109,10 +133,7 @@ export function resolveAuthorityHistory(input) {
   if (!input || typeof input !== 'object') fail('HISTORY_INPUT');
   const {document, stateAt, knownAt, evaluatedAt} = input;
   const authorityPolicy = input.authorityPolicy;
-  const publicationPolicy = input.publicationPolicy && {
-    logId: input.publicationPolicy.logId, monitorId: input.publicationPolicy.monitorId,
-    logPublicKeySpkiBase64: input.publicationPolicy.logPublicKeySpkiBase64,
-    monitorPublicKeySpkiBase64: input.publicationPolicy.monitorPublicKeySpkiBase64};
+  const publicationPolicy = capturePublicationPolicy(input.publicationPolicy);
   const premises = capturePremises(input.premises);
   const resolutionHead = captureHead(input.resolutionHead);
   const laterInput = input.laterHeads === undefined ? [] : input.laterHeads;
@@ -155,7 +176,7 @@ export function resolveAuthorityHistory(input) {
     stream.lastSequence = stream.chain.at(-1).record.sequence;
     // A stream that rotated in the resolution head continues under its current key (draft-71).
     // A stream continues under its key state at the end of the resolution head, and later heads
-    // follow rotations under the same rule as section 3.3 (draft-77 candidate).
+    // follow rotations under the same rule as section 3.3.
     const requirement = authorityPolicy.requirements.find(r => streamKey({profileId: authorityPolicy.profileId, ...r}) === streamKey(stream));
     const spki = value => createPublicKey({key: Buffer.from(value, 'base64'), format: 'der', type: 'spki'});
     stream.state = {key: spki(claim.currentKeySpkiBase64), retired: claim.retiredKeySpkiBase64s.map(spki),

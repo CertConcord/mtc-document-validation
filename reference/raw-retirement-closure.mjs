@@ -1,6 +1,6 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
-import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
+import {assessMonitoredHead} from './raw-publication-witness.mjs';
 import {MTC_ALGORITHMS} from './cert-der.mjs';
 import {assessRawErs,compareEvidenceRecords} from './raw-ers.mjs';
 import {children,one} from './der.mjs';
@@ -16,10 +16,10 @@ const handoffKeys=['version','id','fromId','toId','acceptedAt','responsibleThrou
   'requiredSetSha256','previousSha256','itemIds'];
 const manifestKeys=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','items'];
-// draft-70 candidate: a renewal inventory names its sequence and its predecessor's SHA-256.
+// A renewal inventory names its sequence and its predecessor's SHA-256.
 const manifestKeysV2=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','sequence','previousInventorySha256','items'];
-// draft-72 candidate: a version 3 inventory may name the next inventory key's SPKI SHA-256.
+// A version 3 inventory may name the next inventory key's SPKI SHA-256.
 const manifestKeysV3=[...manifestKeysV2.slice(0,-1),'nextInventoryKeySpkiSha256','items'];
 const itemKeys=['id','role','sha256','retainThrough'];
 const receiptKeys=['version','archiveId','itemId','sha256','observedAt'];
@@ -114,7 +114,7 @@ function rotationPolicy(policy,keys){
   }
   return {allowed:allowed===true,keys:map,pin,algorithms};
 }
-// draft-73 candidate: the archive that closes a renewal chain. Without archiveSuccession it is the
+// The archive that closes a renewal chain. Without archiveSuccession it is the
 // policy's archive. With it, each next archive took custody by a section 5.3 handoff that both
 // archives signed, naming the inventory latest declared at its acceptance and all of its items.
 function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
@@ -134,10 +134,10 @@ function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
   if(new Set(archives.map(x=>x.archiveId)).size!==archives.length)fail('RETIREMENT_INPUT');
   // Every archive key differs from every other key of the closure.
   const rotationDer=(Array.isArray(policy.inventoryRotationKeys)?policy.inventoryRotationKeys:[]).map(v=>key(v).der);
-  const others=[keys[0],keys[2],keys[3],...rotationDer];
+  const others=[keys[0],keys[2],keys[3],...keys.slice(4),...rotationDer];
   for(let i=1;i<archives.length;i++)
     if([...others,...archives.slice(0,i).map(x=>x.der)].some(k=>k.equals(archives[i].der)))fail('RETIREMENT_KEY');
-  // draft-74 candidate: independently admitted observers of each handoff (section 5.3 records).
+  // Independently admitted observers of each handoff (section 5.3 records).
   const observers=new Map();
   const required=policy.requiredObservers;
   if(policy.transferObservers!==undefined){
@@ -250,7 +250,7 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
   return close({policy,publication,retrieved,checkAt},[manifest],1);
 }
 
-// draft-70 candidate: a renewal chain of version 2 inventories under the same inventory key. Each
+// A renewal chain of version 2 inventories under the same inventory key. Each
 // names its sequence and its predecessor's SHA-256, declares later than it, keeps every earlier
 // item with the same role and digest and no shorter retention, and adds only
 // preservation-evidence items; the last inventory closes the required set as in version 1.
@@ -262,7 +262,7 @@ export function assessRetirementChain({policy,publication,chain,retrieved,checkA
   return close({policy,publication,retrieved,checkAt,transfers},manifests,2);
 }
 
-// draft-72 candidate: a renewal chain of version 3 inventories whose inventory key may rotate.
+// A renewal chain of version 3 inventories whose inventory key may rotate.
 // A link naming nextInventoryKeySpkiSha256 hands over to that key, which signs the next link;
 // the key comes only from policy.inventoryRotationKeys by digest, optionally pinned and
 // restricted, and only when policy.inventoryRotationAllowed is true.
@@ -313,13 +313,20 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
   if(certificateForm==='relative')relativeProofItems(policy,required);
   const inventoryKey=key(inventorySpki),archiveKey=key(archiveSpki);
   const logKey=key(logSpki),monitorKey=key(monitorSpki);
-  const keys=[inventoryKey.der,archiveKey.der,logKey.der,monitorKey.der];
+  // Every monitor of a monitorSuccession is a publication key distinct from the section 4.2 keys.
+  const succession=publicationPolicy.monitorSuccession===undefined?undefined:
+    Array.isArray(publicationPolicy.monitorSuccession)?publicationPolicy.monitorSuccession.map(row=>row&&
+      {monitorId:row.monitorId,monitorPublicKeySpkiBase64:row.monitorPublicKeySpkiBase64,
+        ...(row.until===undefined?{}:{until:row.until})}):fail('RETIREMENT_INPUT');
+  const keys=[inventoryKey.der,archiveKey.der,logKey.der,monitorKey.der,
+    ...(succession??[]).slice(1).map(row=>key(row?.monitorPublicKeySpkiBase64).der)];
   for(let i=0;i<keys.length;i++)for(let j=0;j<i;j++)
     if(keys[i].equals(keys[j]))fail('RETIREMENT_KEY');
   const original=snapshotPublication(publication);
-  const witness=assessRawPublicationWitness({
+  const witness=assessMonitoredHead({
     policy:{logId,monitorId,logPublicKeySpkiBase64:logSpki,
-      monitorPublicKeySpkiBase64:monitorSpki},...original,anchor,knownAt:checkAt});
+      monitorPublicKeySpkiBase64:monitorSpki,...(succession?{monitorSuccession:succession}:{})},
+    ...original,anchor,knownAt:checkAt});
   const rotation=version===3?rotationPolicy(policy,keys):null;
   const domain=[null,MANIFEST_DOMAIN,MANIFEST_DOMAIN_V2,MANIFEST_DOMAIN_V3][version];
   const order=[null,manifestKeys,manifestKeysV2,manifestKeysV3][version];
@@ -458,7 +465,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
        r.sha256!==actual||!time(r.observedAt)||r.observedAt!==checkAt)
       reasons.push({id,code:'RETIREMENT_RECEIPT_SCOPE'});
   }
-  // draft-75 candidate: each preservation-evidence item, when its bytes are present and match, must be
+  // Each preservation-evidence item, when its bytes are present and match, must be
   // an RFC 4998 evidence record that binds the selected original document under section 4.2.
   let preservation;
   if(policy.preservationEvidence!==undefined){
@@ -497,7 +504,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
     }
   }
   // Precedence: a rejection, then an unsupported preservation record, then anything indeterminate.
-  // draft-76 candidate: with continuity, the preservation records, ordered by the link that first lists
+  // With continuity, the preservation records, ordered by the link that first lists
   // each, form one growing RFC 4998 record: one new record per link, and each grows the one before.
   let continuity,continuityOrder=[],onePerLink=true;
   if(policy.preservationEvidence?.continuity===true){

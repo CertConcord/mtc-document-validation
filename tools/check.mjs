@@ -950,6 +950,24 @@ assert.equal(deadlineWindow.format,'original-deadline-window-corpus-v1');
 assert.equal(deadlineWindowCases.format,'original-deadline-window-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-deadline-window')
   .map(x=>[x.id,x.expected]),deadlineWindowCases.cases.map(x=>[x.id,x.expected]));
+const monitorSuccession=json('vectors/raw-monitor-succession.json');
+const monitorSuccessionCases=json('vectors/raw-monitor-succession-cases.json');
+assert.equal(monitorSuccession.format,'original-monitor-succession-corpus-v1');
+assert.equal(monitorSuccessionCases.format,'original-monitor-succession-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-monitor-succession')
+  .map(x=>[x.id,x.expected]),monitorSuccessionCases.cases.map(x=>[x.id,x.expected]));
+const custodyMonitors=json('vectors/raw-custody-monitors.json');
+const custodyMonitorsCases=json('vectors/raw-custody-monitors-cases.json');
+assert.equal(custodyMonitors.format,'original-custody-monitors-corpus-v1');
+assert.equal(custodyMonitorsCases.format,'original-custody-monitors-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-monitors')
+  .map(x=>[x.id,x.expected]),custodyMonitorsCases.cases.map(x=>[x.id,x.expected]));
+const retirementMonitors=json('vectors/raw-retirement-monitors.json');
+const retirementMonitorsCases=json('vectors/raw-retirement-monitors-cases.json');
+assert.equal(retirementMonitors.format,'original-retirement-monitors-corpus-v1');
+assert.equal(retirementMonitorsCases.format,'original-retirement-monitors-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-monitors')
+  .map(x=>[x.id,x.expected]),retirementMonitorsCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
