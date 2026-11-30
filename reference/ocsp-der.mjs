@@ -135,6 +135,16 @@ export function ocspCertificates(recordDer) {
   }
 }
 
+// RFC 6960 section 4.2.1 lets any signer, the issuer included, carry certificates in certs. A caller first
+// tries the record as signed by the issuer and only then each carried certificate as its delegate:
+// attempt(der) tries one certificate, and verified(outcome) says that the certificate signed the record,
+// whatever else the outcome reports. selected is the one such outcome when exactly one exists.
+export function carriedDelegates(recordDer, attempt, verified) {
+  const outcomes = ocspCertificates(recordDer).map(attempt);
+  const signers = outcomes.filter(verified);
+  return {outcomes, signers, selected: signers.length === 1 ? signers[0] : null};
+}
+
 // negativeEvidence (section 6.3 negative evidence only): more than one SingleResponse for the
 // target is accepted and every one is returned in targetResponses.
 // mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC

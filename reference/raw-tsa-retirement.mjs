@@ -1,6 +1,6 @@
 import {certificate, digest, OID} from './cert-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris} from './crl-der.mjs';
-import {ocspCertificates, parseOcsp} from './ocsp-der.mjs';
+import {carriedDelegates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -192,8 +192,7 @@ function selectOcsp(ocspDer, target, issuer) {
   const direct = attempt(undefined);
   if (direct.response) return direct.response;
   if (!signerError(direct.error)) throw new DerError(OCSP_CODES[direct.error] ?? direct.error);
-  const delegated = ocspCertificates(ocspDer).map(attempt);
-  const selected = delegated.filter(x => x.response);
+  const {outcomes: delegated, signers: selected} = carriedDelegates(ocspDer, attempt, x => x.response);
   if (selected.length === 1) return selected[0].response;
   const verified = delegated.filter(x => x.error && !signerError(x.error));
   if (!selected.length && verified.length === 1)

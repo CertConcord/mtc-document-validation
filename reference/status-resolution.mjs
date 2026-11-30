@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
-import {ocspCertificates} from './ocsp-der.mjs';
+import {carriedDelegates} from './ocsp-der.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -25,6 +25,15 @@ function captureStream(value) {
   return stream;
 }
 
+// Reasons that say only that this signer did not sign the record, or may not sign it. For a delegate they
+// also cover the proof of its own certificate: an issuance reason of the target would already have
+// stopped the CA attempt, which runs first.
+const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNATURE_INVALID',
+  'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED', 'OCSP_SIGNING_KEY_USAGE']);
+const signerFailure = reason => SIGNER_REASONS.has(reason);
+const delegateFailure = reason => reason !== undefined && (SIGNER_REASONS.has(reason) || reason.startsWith('RESPONDER_') ||
+  reason.startsWith('MTC_') || reason.startsWith('OCSP_RESPONDER_'));
+
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
   const {stream, targetDer, issuerDer, mtcPolicy, relative, evaluatedAt} = context;
@@ -37,14 +46,20 @@ function observe(entry, context) {
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
-  // An MTC OCSP record that carries one certificate names its section 3.2 delegated responder.
-  if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined)) {
-    const certs = ocspCertificates(entry);
-    if (certs.length > 1) fail('OCSP_RESPONDER_CERT_UNSUPPORTED');
-    if (certs.length === 1) input.responderDer = certs[0];
+  const assess = responderDer => {
+    const one = responderDer === undefined ? input : {...input, responderDer};
+    return relative !== undefined ? assessRawMtcStatus({...one, relative})
+      : mtcPolicy === undefined ? assessRawStatus(one) : assessRawMtcStatus({...one, mtcPolicy});
+  };
+  let result = assess(undefined);
+  // An MTC OCSP record is tried as signed by the CA first. Only when the CA did not sign it is each
+  // certificate the record carries tried as its section 3.2 delegated responder, and exactly one whose
+  // signature verifies is selected (as on the section 4.3 TSA paths); two are ambiguous.
+  if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined) && signerFailure(result.reasons[0])) {
+    const {signers, selected} = carriedDelegates(entry, der => assess(der), r => !delegateFailure(r.reasons[0]));
+    if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
+    if (selected) result = selected;
   }
-  const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
-    : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
   // A held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
   const held = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0]);

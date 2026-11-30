@@ -2080,6 +2080,10 @@
     {"id":"mtc-delegated-direct-other-key","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-mtc-delegated-responder"},
     {"id":"mtc-delegated-ca-without-delegate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-mtc-delegated-responder"},
     {"id":"mtc-delegated-history-with-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
-    {"id":"mtc-delegated-history-without-certificate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-mtc-delegated-responder"}
+    {"id":"mtc-delegated-history-without-certificate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-ca-signed-with-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-ca-signed-with-unrelated-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-delegate-and-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-two-delegates","expected":"OCSP_RESPONDER_AMBIGUOUS","component":"raw-mtc-delegated-responder"}
   ]
 }

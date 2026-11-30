@@ -37,14 +37,16 @@ for (const vector of vectors.cases) test(vector.id, () => {
   }
 });
 
-// Section 3.3.3: the logged record carries its delegate's certificate in certs.
+// Section 3.3.3: the CA is tried first, then exactly one carried certificate as the delegate; issuer is
+// the CA representation (one with digitalSignature lets the CA sign itself).
 for (const vector of vectors.historyCases) test(vector.id, () => {
   const h = corpus.history, item = h.heads[vector.head];
-  const run = () => resolveStatusHistory({targetDer: decode('target'), issuerDer: decode('ca-mldsa87'),
+  const issuer = vector.issuer ?? 'ca-mldsa87';
+  const run = () => resolveStatusHistory({targetDer: decode('target'), issuerDer: decode(issuer),
     evaluatedAt: h.evaluatedAt, mtcPolicy: structuredClone(corpus.mtcPolicy),
     statusPolicy: {profileId: 'documents:v1', role: 'certificate-status', subjectId: 'serial:281474976710656',
       scope: 'issuer:mtc-ca', sourceId: 'mtc-ocsp', kind: 'OCSP', compromiseMode: 'use-invalidity-date',
-      issuerSha256: corpus.objects['ca-mldsa87'].sha256},
+      issuerSha256: corpus.objects[issuer].sha256},
     publicationPolicy: h.publicationPolicy, premises: {sourceRoster: ['mtc-ocsp'], rosterComplete: true, noBypass: true,
       publicationDeadlineSeconds: 60, headObservedAt: h.headObservedAt},
     resolutionHead: {entries: item.entryIds.map(decode), anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'),
