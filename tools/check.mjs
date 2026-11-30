@@ -1014,6 +1014,13 @@ assert.equal(mtcIndirectCrlCases.format,'original-mtc08-indirect-crl-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-indirect-crl')
   .map(x=>[x.id,x.expected]),[...mtcIndirectCrlCases.cases,...mtcIndirectCrlCases.historyCases]
   .map(x=>[x.id,x.reason??x.expected]));
+const responderCrl=json('vectors/raw-responder-crl.json');
+const responderCrlCases=json('vectors/raw-responder-crl-cases.json');
+assert.equal(responderCrl.format,'original-responder-crl-der-v1');
+assert.equal(responderCrlCases.format,'original-responder-crl-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-responder-crl')
+  .map(x=>[x.id,x.expected]),[...responderCrlCases.cases,...responderCrlCases.mtcCases,...responderCrlCases.historyCases]
+  .map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

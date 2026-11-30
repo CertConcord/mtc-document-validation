@@ -19,7 +19,10 @@ function captureStream(value) {
     issuerSha256: value.issuerSha256, crlDistributionPoint: value.crlDistributionPoint,
     compromiseMode: value.compromiseMode,
     // An indirect CRL stream names its admitted CRL issuer certificate.
-    ...(value.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: value.crlIssuerSha256})};
+    ...(value.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: value.crlIssuerSha256}),
+    // A stream may name the CA CRL that shows its delegated responder's own status (draft-86).
+    ...(value.responderCrlSha256 === undefined ? {} : {responderCrlSha256: value.responderCrlSha256,
+      responderCrlDistributionPoint: value.responderCrlDistributionPoint})};
   if (![stream.profileId, stream.subjectId, stream.scope, stream.sourceId].every(printable) ||
       stream.role !== 'certificate-status' || !['OCSP', 'CRL'].includes(stream.kind) ||
       !['use-invalidity-date', 'revocation-time-only'].includes(stream.compromiseMode))
@@ -53,7 +56,7 @@ function captureResponderProofs(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, responderCrlDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
@@ -63,13 +66,16 @@ function observe(entry, context) {
     stateAt: evaluatedAt, knownAt: evaluatedAt,
     policy: {issuerSha256: stream.issuerSha256, sourceId: stream.sourceId,
       crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode,
-      ...(stream.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: stream.crlIssuerSha256})},
+      ...(stream.crlIssuerSha256 === undefined ? {} : {crlIssuerSha256: stream.crlIssuerSha256}),
+      ...(stream.responderCrlSha256 === undefined ? {} : {responderCrlSha256: stream.responderCrlSha256,
+        responderCrlDistributionPoint: stream.responderCrlDistributionPoint})},
     admittedReceipt: {recordSha256: createHash('sha256').update(entry).digest('hex'),
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
   const assess = (responderDer, proof = {}) => {
     const one = responderDer === undefined ? input : {...input, responderDer,
+      ...(responderCrlDer === undefined ? {} : {responderCrlDer}),
       ...(proof.mtcPolicy === undefined ? {} : {responderMtcPolicy: proof.mtcPolicy}),
       ...(proof.relative === undefined ? {} : {responderRelative: proof.relative})};
     return relative !== undefined ? assessRawMtcStatus({...one, relative})
@@ -136,7 +142,9 @@ export function resolveStatusHistory(input) {
     ...(stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer) ? {} : {crlIssuerDer: Buffer.from(input.crlIssuerDer)}),
     ...(input.crlIssuerProof === undefined ? {} : {crlIssuerProof: {mtcPolicy: input.crlIssuerProof?.mtcPolicy,
       relative: input.crlIssuerProof?.relative}}),
-    responderProofs: captureResponderProofs(input.responderProofs), evaluatedAt};
+    responderProofs: captureResponderProofs(input.responderProofs),
+    ...(stream.responderCrlSha256 === undefined || !Buffer.isBuffer(input.responderCrlDer) ? {} : {responderCrlDer: Buffer.from(input.responderCrlDer)}),
+    evaluatedAt};
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});

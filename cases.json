@@ -2141,6 +2141,26 @@
     {"id":"mtc-indirect-crl-relative-issuer-without-relative-input","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"},
     {"id":"mtc-indirect-crl-issuer-policy-of-other-ca","expected":"MTC_POLICY","component":"raw-mtc-indirect-crl"},
     {"id":"mtc-indirect-crl-history-relative-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-indirect-crl"},
-    {"id":"mtc-indirect-crl-history-without-issuer-proof","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"}
+    {"id":"mtc-indirect-crl-history-without-issuer-proof","expected":"CRL_INDIRECT_UNSUPPORTED","component":"raw-mtc-indirect-crl"},
+    {"id":"responder-crl-good","expected":"GOOD","component":"raw-responder-crl"},
+    {"id":"responder-crl-without-crl-keeps-unresolved","expected":"RESPONDER_REVOCATION_UNRESOLVED","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-before-produced-at","expected":"RESPONDER_CRL_TIME","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-after-responder-not-after","expected":"RESPONDER_CRL_TIME","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-after-not-after-with-expired-certs","expected":"RESPONDER_CRL_EXPIRED_CERTS_UNSUPPORTED","component":"raw-responder-crl"},
+    {"id":"responder-crl-revoked-before-produced-at","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
+    {"id":"responder-crl-revoked-after-produced-at","expected":"GOOD","component":"raw-responder-crl"},
+    {"id":"responder-crl-key-compromise-invalidity-before-use-invalidity-date","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
+    {"id":"responder-crl-key-compromise-invalidity-before-revocation-time-only","expected":"GOOD","component":"raw-responder-crl"},
+    {"id":"responder-crl-held-before-produced-at","expected":"RESPONDER_HELD","component":"raw-responder-crl"},
+    {"id":"responder-crl-partitioned-crl","expected":"RESPONDER_CRL_UNSUPPORTED","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-of-other-signer","expected":"CRL_SIGNATURE_INVALID","component":"raw-responder-crl"},
+    {"id":"responder-crl-responder-cdp-without-admitted-uri","expected":"RESPONDER_CRL_SCOPE","component":"raw-responder-crl"},
+    {"id":"responder-crl-crl-not-admitted","expected":"RESPONDER_CRL_NOT_ADMITTED","component":"raw-responder-crl"},
+    {"id":"responder-crl-mtc-good","expected":"GOOD","component":"raw-responder-crl"},
+    {"id":"responder-crl-mtc-revoked-before-produced-at","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
+    {"id":"responder-crl-mtc-without-crl-keeps-unsupported","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-responder-crl"},
+    {"id":"responder-crl-history-mtc-good","expected":"HISTORY_FACTS_RESOLVED","component":"raw-responder-crl"},
+    {"id":"responder-crl-history-mtc-revoked","expected":"RESPONDER_REVOKED","component":"raw-responder-crl"},
+    {"id":"responder-crl-history-mtc-without-crl","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-responder-crl"}
   ]
 }

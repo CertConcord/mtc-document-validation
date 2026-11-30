@@ -22,11 +22,13 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // deltaDer (draft-66): a delta CRL for the base recordDer, from the target's freshestCRL URI that
 // policy.deltaDistributionPoint admits, with its own admittedDeltaReceipt.
 function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
-  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer}, admitTarget, directMtcCa, negativeEvidence = false) {
+  requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer}, admitTarget, directMtcCa, negativeEvidence = false) {
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       (crlIssuerDer !== undefined && (!Buffer.isBuffer(crlIssuerDer) || kind !== 'CRL' || !hash(policy?.crlIssuerSha256))) ||
+      (responderCrlDer !== undefined && (!Buffer.isBuffer(responderCrlDer) || kind !== 'OCSP' || responderDer === undefined ||
+        !hash(policy?.responderCrlSha256) || !name(policy?.responderCrlDistributionPoint))) ||
       (deltaDer !== undefined && (!Buffer.isBuffer(deltaDer) || kind !== 'CRL' || negativeEvidence ||
         (policy?.deltaDistributionPoint !== undefined && !name(policy.deltaDistributionPoint)))) ||
       !time(stateAt) || !time(knownAt) || knownAt < stateAt ||
@@ -58,9 +60,14 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         if (!crlIssuer.issuer.equals(issuer.subject) || !signed) throw new DerError('CRL_ISSUER_NOT_AUTHORIZED');
       }
     }
+    // The responder's own status through an admitted complete CA CRL (draft-86).
+    if (responderCrlDer !== undefined && digest(responderCrlDer) !== policy.responderCrlSha256)
+      throw new DerError('RESPONDER_CRL_NOT_ADMITTED');
     observation = kind === 'OCSP'
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence,
-        mtcResponder: admission?.mtcResponder === true})
+        mtcResponder: admission?.mtcResponder === true,
+        responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
+          distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
       : parseCrl({recordDer, target, issuer, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
@@ -84,7 +91,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (!(error instanceof DerError)) throw error;
     const unresolved = ['OCSP_TARGET_NOT_FOUND', 'OCSP_NONCE_REQUEST_MISSING',
       'OCSP_RESPONSE_UNAVAILABLE',
-      'RESPONDER_REVOCATION_UNRESOLVED', 'CRL_TARGET_SCOPE_UNPROVEN',
+      'RESPONDER_REVOCATION_UNRESOLVED', 'RESPONDER_HELD', 'CRL_TARGET_SCOPE_UNPROVEN',
       'CRL_DISTRIBUTION_NOT_ADMITTED'].includes(error.code);
     const unsupported = error.code.endsWith('_UNSUPPORTED') || error.code === 'DER_UNSUPPORTED';
     return {kind, recordSha256, stateAt, knownAt,
@@ -296,14 +303,15 @@ export function assessRawMtcStatus(input) {
     kind: input.kind,
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
     issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
-    crlIssuerDer: copy(input.crlIssuerDer),
+    crlIssuerDer: copy(input.crlIssuerDer), responderCrlDer: copy(input.responderCrlDer),
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
     policy: statusPolicy && {issuerSha256: statusPolicy.issuerSha256,
       sourceId: statusPolicy.sourceId,
       crlDistributionPoint: statusPolicy.crlDistributionPoint,
       deltaDistributionPoint: statusPolicy.deltaDistributionPoint,
-      compromiseMode: statusPolicy.compromiseMode, crlIssuerSha256: statusPolicy.crlIssuerSha256},
+      compromiseMode: statusPolicy.compromiseMode, crlIssuerSha256: statusPolicy.crlIssuerSha256,
+      responderCrlSha256: statusPolicy.responderCrlSha256, responderCrlDistributionPoint: statusPolicy.responderCrlDistributionPoint},
     admittedReceipt: receipt && {recordSha256: receipt.recordSha256,
       observedAt: receipt.observedAt, sourceId: receipt.sourceId},
     deltaDer: copy(input.deltaDer),

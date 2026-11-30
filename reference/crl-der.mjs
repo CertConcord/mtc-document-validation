@@ -267,6 +267,20 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
       ({revocationTime, reason, invalidityDate}))} : {})};
 }
 
+// The OIDs of a CRL's crlExtensions, read by structure only; empty when it has none or does not parse.
+export function crlExtensionOids(recordDer) {
+  try {
+    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+    const wrapper = fields[fields.length - 1];
+    if (wrapper?.tag !== 0xa0) return [];
+    const list = children(wrapper);
+    return list.length === 1 ? [...extensions(list[0]).keys()] : [];
+  } catch (error) {
+    if (error instanceof DerError) return [];
+    throw error;
+  }
+}
+
 // Whether a CRL's crlExtensions carry deltaCRLIndicator (RFC 5280 section 5.2.4), read by structure
 // only; a record this cannot read is not a delta here and fails its own parse.
 export function isDeltaCrl(recordDer) {

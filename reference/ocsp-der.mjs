@@ -4,6 +4,8 @@ import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, di
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
+import {crlExtensionOids, parseCrl} from './crl-der.mjs';
+
 const bad = code => { throw new DerError(code); };
 const OID = {
   basic: '1.3.6.1.5.5.7.48.1.1',
@@ -154,6 +156,34 @@ export function ocspSignedBy(recordDer, certificateDer) {
   }
 }
 
+// RFC 6960 section 4.2.2.2.1, the CRL option: a delegated responder's own status shown by one complete CRL
+// that its issuer signs directly, one level, with no OCSP check of the responder. The CRL is issued at or
+// after producedAt, so that a revocation published only after the response but dated before it is shown,
+// and no later than the responder's notAfter, since RFC 5280 section 3.3 lets a CA drop an expired
+// certificate (RESPONDER_CRL_TIME; with ExpiredCertsOnCRL, unsupported here). An entry whose time, under the
+// compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; a
+// later one does not affect the response.
+function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa}) {
+  let observed;
+  try {
+    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa});
+  } catch (error) {
+    if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
+      bad('RESPONDER_CRL_SCOPE');
+    throw error;
+  }
+  if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
+  if (!observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
+  if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
+  if (observed.thisUpdate > responder.validUntil)
+    bad(crlExtensionOids(crl.der).includes('2.5.29.60') ? 'RESPONDER_CRL_EXPIRED_CERTS_UNSUPPORTED' : 'RESPONDER_CRL_TIME');
+  if (observed.status !== 'REVOKED') return;
+  const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
+    ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
+  if (effective > producedAt) return;
+  bad(observed.reason === 6 ? 'RESPONDER_HELD' : 'RESPONDER_REVOKED');
+}
+
 // RFC 6960 section 4.2.1 lets any signer, the issuer included, carry certificates in certs. A caller first
 // tries the record as signed by the issuer and only then each carried certificate as its delegate:
 // attempt(der) tries one certificate, and verified(outcome) says that the certificate signed the record,
@@ -169,7 +199,7 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
 // certificate the caller has already proven under the admitted issuance policy.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
-  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false}) {
+  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null}) {
   if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -223,7 +253,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (!responderMatches(responderId, signer)) bad('OCSP_RESPONDER_ID_MISMATCH');
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
-  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, issuer, producedAt);
+  // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
+  if (responderDer && responderCrl) responderStatusByCrl({crl: responderCrl, responder: signer, issuer, producedAt, directMtcCa});
+  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, issuer, producedAt, responderCrl !== null);
   if (!pure && !classic && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
