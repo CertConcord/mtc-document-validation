@@ -122,10 +122,22 @@ function overall(responsibility, observationClaims) {
       x.decision === 'INDETERMINATE') ? 'INDETERMINATE' : 'BOUND_CLAIMS';
 }
 
+// The section 5.4 switch: the switching handoff is accepted after the successor
+// selection and every admitted new item after the handoff before the switch. That
+// handoff precedes the selection by the per-handoff rule (resolved chain) or the
+// later required-set rule (later heads). Shared by both paths.
+export function assertSuccessorSwitch({successor, before, switching}) {
+  if (switching.acceptedAt <= successor.selectedAt ||
+      successor.admissions.some(item => item.admittedAt <= before.acceptedAt)) fail('TRANSFER_SET_TIME');
+}
+
 // Policy must come from outside the archive and fixes the selected-set digest,
 // claimed selection time, participant keys, retirement and document horizon.
+// pendingObservedAt (custody resolution only): with an admitted successor, a
+// chain observed before the selection may end with one required-set handoff
+// that precedes the selection; the switch is then still pending.
 export function assessRawTransferClaims({policy, requiredSetRaw, handoffs,
-  observations, supplied, successorSetRaw}) {
+  observations, supplied, successorSetRaw, pendingObservedAt}) {
   if (!policy) fail('TRANSFER_INPUT');
   const handoffInputs = copyList(handoffs, 'TRANSFER_INPUT');
   const observationInputs = copyList(observations, 'TRANSFER_INPUT');
@@ -342,12 +354,17 @@ export function assessRawTransferClaims({policy, requiredSetRaw, handoffs,
   let predecessor = initialCustodianId;
   let coveredThrough = retiredAt;
   let previousAt = -1;
-  if (hasSuccessor && (handoffRows.length !== 2 ||
-      handoffRows[0].acceptedAt >= successor.selectedAt ||
-      handoffRows[1].acceptedAt <= successor.selectedAt ||
-      successorAdmissions.some(item =>
-        item.admittedAt <= handoffRows[0].acceptedAt)))
-    fail('TRANSFER_SET_TIME');
+  const successorState = hasSuccessor ? {selectedAt: successor.selectedAt, sha256: successorSha256,
+    items: successor.items, admissions: successorAdmissions} : null;
+  const pending = hasSuccessor && time(pendingObservedAt) && pendingObservedAt < successor.selectedAt &&
+    handoffRows.length === 1;
+  if (pending) {
+    // The single handoff precedes the selection by the per-handoff rule above.
+    if (successorAdmissions.some(item => item.admittedAt <= handoffRows[0].acceptedAt)) fail('TRANSFER_SET_TIME');
+  } else if (hasSuccessor) {
+    if (handoffRows.length !== 2) fail('TRANSFER_SET_TIME');
+    assertSuccessorSwitch({successor: successorState, before: handoffRows[0], switching: handoffRows[1]});
+  }
   for (const [index, row] of handoffRows.entries()) {
     const applicable = hasSuccessor && index === 1 ?
       successor.items : required;
@@ -395,9 +412,13 @@ export function assessRawTransferClaims({policy, requiredSetRaw, handoffs,
       code: 'TRANSFER_HORIZON_SHORT'});
   const responsibility = outcome(responsibilityReasons);
   const observationClaims = outcome(byteReasons);
-  return {decision: overall(responsibility, observationClaims),
+  const result = {decision: overall(responsibility, observationClaims),
     responsibility, observationClaims, requiredSetSha256,
     ...(successor ? {successorSetSha256: successorSha256} : {}),
+    ...(pending ? {successorPending: true} : {}),
     handoffCount: handoffRows.length,
     requiredItemCount: successor ? successor.items.length : required.length};
+  // The validated successor set, for the later-head switch in custody resolution.
+  Object.defineProperty(result, 'successorState', {value: successorState, enumerable: false});
+  return result;
 }
