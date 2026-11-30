@@ -560,6 +560,18 @@ for(const v of mlDsa87Cases.cases){
   if(v.relative)for(const name of v.checkpointKeys)assert(Object.hasOwn(mlDsa87.relative.checkpoints,name),v.id+': '+name);
   else{assert(Object.hasOwn(mlDsa87.objects,v.certificate),v.id+': certificate');assert(Object.hasOwn(mlDsa87.policies,v.policy),v.id+': policy');}
 }
+const laterMlDsa=json('vectors/raw-mtc-later-checkpoint-mldsa.json');
+const laterMlDsaCases=json('vectors/raw-mtc-later-checkpoint-mldsa-cases.json');
+assert.equal(laterMlDsa.format,'original-mtc08-later-checkpoint-mldsa-corpus-v1');
+assert.equal(laterMlDsaCases.format,'original-mtc08-later-checkpoint-mldsa-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-later-checkpoint-mldsa')
+  .map(x=>[x.id,x.expected]),laterMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const item of [laterMlDsa.certificate,laterMlDsa.publication,laterMlDsa.activeSet.publication,...laterMlDsa.logEntries,...Object.values(laterMlDsa.checkpoints).flatMap(x=>[x.message,x.signature])]){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
+for(const v of laterMlDsaCases.cases)for(const s of v.signatures)assert(Object.hasOwn(laterMlDsa.checkpoints,s.key),v.id+': '+s.key);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')

@@ -1065,6 +1065,16 @@
     {"id":"mtc-relative-mldsa87-ca-and-mirror","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-mldsa87"},
     {"id":"mtc-relative-mldsa87-checkpoint-one-byte-short","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-mldsa87"},
     {"id":"mtc-relative-mldsa87-checkpoint-mldsa44-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-mldsa87"},
-    {"id":"mtc-relative-mldsa87-checkpoint-by-other-key","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-mldsa87"}
+    {"id":"mtc-relative-mldsa87-checkpoint-by-other-key","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-mldsa87"},
+    {"id":"later-mldsa87-ca-direct-mldsa44-mirror-later","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa-both-different-later","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa-both-direct","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa44-mirror-later-wrong-root","expected":"MTC_LOG_CONSISTENCY","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa44-mirror-later-by-other-key","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa44-mirror-later-one-byte-short","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"later-mldsa87-ca-later-mldsa44-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"active-mldsa-six-three-complete","expected":"ACTIVE_SUBTREE_SET_BOUND","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"active-mldsa44-mirror-later-one-byte-short","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-later-checkpoint-mldsa"},
+    {"id":"active-mldsa44-mirror-later-by-other-key","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-later-checkpoint-mldsa"}
   ]
 }
