@@ -920,6 +920,12 @@ assert.equal(preservationErs.format,'original-preservation-ers-corpus-v1');
 assert.equal(preservationErsCases.format,'original-preservation-ers-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-preservation-ers')
   .map(x=>[x.id,x.expected]),preservationErsCases.cases.map(x=>[x.id,x.expected]));
+const preservationContinuity=json('vectors/raw-preservation-continuity.json');
+const preservationContinuityCases=json('vectors/raw-preservation-continuity-cases.json');
+assert.equal(preservationContinuity.format,'original-preservation-continuity-corpus-v1');
+assert.equal(preservationContinuityCases.format,'original-preservation-continuity-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-preservation-continuity')
+  .map(x=>[x.id,x.expected]),preservationContinuityCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

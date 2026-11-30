@@ -290,3 +290,29 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
       reasons: [error.code], evidenceSha256};
   }
 }
+
+// draft-76 candidate: whether a later EvidenceRecord grows an earlier one (RFC 4998 sections 5.2 and
+// 5.3): the earlier digestAlgorithms are a prefix of the later ones, every earlier chain but the last
+// is byte-identical, the earlier last chain is a prefix of the later one, and the later record adds a
+// timestamp to that chain, a new chain, or both. Structure only: assessRawErs validates each record.
+export function compareEvidenceRecords(earlierDer, laterDer) {
+  try {
+    const earlier = record(earlierDer), later = record(laterDer);
+    const algorithms = der => children(children(one(der, 0x30))[1]).map(item => raw(item).toString('hex'));
+    const ea = algorithms(earlierDer), la = algorithms(laterDer);
+    if (la.length < ea.length || ea.some((item, i) => item !== la[i])) bad('ERS_CONTINUITY_ALGORITHMS');
+    if (later.length < earlier.length) bad('ERS_CONTINUITY_CHAINS');
+    for (let i = 0; i < earlier.length - 1; i++)
+      if (!earlier[i].encoded.equals(later[i].encoded)) bad('ERS_CONTINUITY_CHAINS');
+    const stamps = encoded => children(one(encoded, 0x30)).map(item => Buffer.from(raw(item)));
+    const last = earlier.length - 1;
+    const es = stamps(earlier[last].encoded), ls = stamps(later[last].encoded);
+    if (ls.length < es.length || es.some((item, i) => !item.equals(ls[i]))) bad('ERS_CONTINUITY_CHAINS');
+    const timestampRenewal = ls.length > es.length, hashTreeRenewal = later.length > earlier.length;
+    if (!timestampRenewal && !hashTreeRenewal) bad('ERS_CONTINUITY_NO_GROWTH');
+    return {growth: true, timestampRenewal, hashTreeRenewal};
+  } catch (error) {
+    if (!(error instanceof DerError)) throw error;
+    return {growth: false, reason: error.code};
+  }
+}
