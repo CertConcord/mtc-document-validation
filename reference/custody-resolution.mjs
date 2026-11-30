@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, witnessHead} from './history-resolution.mjs';
-import {assertSuccessorSwitch, assessRawTransferClaims, parseTransferEntry, verifyTransferEntry} from './raw-transfer-claims.mjs';
+import {assertSuccessorSwitch, assessRawTransferClaims, parseTransferEntry, splitTransferEntry,
+  verifyTransferEntry} from './raw-transfer-claims.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -63,14 +64,17 @@ export function resolveCustodyHistory(input) {
     ...(policy.successorSet ? [policy.successorSet.requiredSetSha256] : [])]);
   const ours = item => setDigests.has(item.row.requiredSetSha256);
   const entries = logged.entries.map(parseTransferEntry).filter(ours);
-  const handoffs = entries.filter(x => x.kind === 'handoff');
-  const observations = entries.filter(x => x.kind === 'observation');
+  const parsedHandoffs = entries.filter(x => x.kind === 'handoff');
+  const parsedObservations = entries.filter(x => x.kind === 'observation');
   if (!premises) return bounded('HISTORY_PREMISES_NOT_ADMITTED');
   const custodians = [...keys.keys()];
   if (!custodians.every(id => premises.sourceRoster.includes(id)))
     return bounded('HISTORY_ROSTER_INCOMPLETE');
   if (premises.sourceRoster.length !== custodians.length) return bounded('HISTORY_ROSTER_MISMATCH');
-  if (handoffs.some(x => !keys.has(x.row.toId))) fail('HISTORY_ROSTER_MISMATCH');
+  if (parsedHandoffs.some(x => !keys.has(x.row.toId) || !keys.has(x.row.fromId))) fail('HISTORY_ROSTER_MISMATCH');
+  // The signature bytes split by the admitted keys of the named signers.
+  const handoffs = parsedHandoffs.map(x => splitTransferEntry(x, keys.get(x.row.fromId), keys.get(x.row.toId)));
+  const observations = parsedObservations.map(x => splitTransferEntry(x, policy.observerPublicKeySpkiBase64));
   const headObservedAt = headObservation(premises, logged, evaluatedAt, input.headTimestamp,
     resolutionHead.head.raw);
 

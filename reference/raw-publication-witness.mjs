@@ -1,6 +1,7 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
 import {verifyMtcLogConsistencyProof} from './raw-mtc-log-consistency.mjs';
+import {MTC_ALGORITHMS} from './cert-der.mjs';
 
 const HEAD_DOMAIN=Buffer.from('MTC-DV-PUBLICATION-HEAD-v1\0','ascii');
 const MONITOR_DOMAIN=Buffer.from('MTC-DV-PUBLICATION-MONITOR-v1\0','ascii');
@@ -38,7 +39,8 @@ function key(value){
   let parsed;
   try{parsed=createPublicKey({key:der,format:'der',type:'spki'});}
   catch{fail('PUBLICATION_KEY');}
-  if(parsed.asymmetricKeyType!=='ed25519'||
+  // Ed25519, ML-DSA-44 or ML-DSA-87 in canonical DER (section 4 table).
+  if(!Object.hasOwn(MTC_ALGORITHMS,parsed.asymmetricKeyType)||
      !parsed.export({format:'der',type:'spki'}).equals(der))fail('PUBLICATION_KEY');
   return parsed;
 }
@@ -55,7 +57,7 @@ function envelope(value,keys,domain,publicKey,code){
   if(!value||typeof value!=='object')fail(code);
   const raw=nativeBytes(value.raw,code);
   const signature=nativeBytes(value.signature,code);
-  if(signature.length!==64)fail(code);
+  if(signature.length!==MTC_ALGORITHMS[publicKey.asymmetricKeyType].signatureLength)fail(code);
   const parsed=record(raw,keys,code);
   if(!verify(null,Buffer.concat([domain,raw]),publicKey,signature))fail(code);
   return {parsed,raw};

@@ -625,6 +625,20 @@ for(const item of [unknownKey.document,unknownKey.certificate,unknownKey.signedD
 }
 assert.equal(createHash('sha256').update(unknownKey.jws.json,'utf8').digest('hex'),unknownKey.jws.sha256);
 for(const v of unknownKeyCases.cases)assert(['cades','pades','jades'].includes(v.format),v.id);
+const custodyMlDsa=json('vectors/raw-custody-mldsa.json');
+const custodyMlDsaCases=json('vectors/raw-custody-mldsa-cases.json');
+assert.equal(custodyMlDsa.format,'original-custody-mldsa-corpus-v1');
+assert.equal(custodyMlDsaCases.format,'original-custody-mldsa-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-mldsa')
+  .map(x=>[x.id,x.expected]),custodyMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(custodyMlDsa.signedRecords))
+  for(const part of Object.values(item)){
+    const bytes=Buffer.from(part.base64,'base64');
+    assert.equal(bytes.length,part.bytes,id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),part.sha256,id);
+  }
+for(const v of custodyMlDsaCases.cases)
+  for(const name of [v.head??custodyMlDsaCases.defaults.head,...v.laterHeads??[]])assert(Object.hasOwn(custodyMlDsa.heads,name),v.id);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
