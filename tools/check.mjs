@@ -768,6 +768,12 @@ assert.equal(declaredAccuracy.format,'original-declared-accuracy-corpus-v1');
 assert.equal(declaredAccuracyCases.format,'original-declared-accuracy-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-declared-accuracy')
   .map(x=>[x.id,x.expected]),declaredAccuracyCases.cases.map(x=>[x.id,x.expected]));
+const essIssuerSerial=json('vectors/raw-ess-issuer-serial.json');
+const essIssuerSerialCases=json('vectors/raw-ess-issuer-serial-cases.json');
+assert.equal(essIssuerSerial.format,'original-ess-issuer-serial-corpus-v1');
+assert.equal(essIssuerSerialCases.format,'original-ess-issuer-serial-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ess-issuer-serial')
+  .map(x=>[x.id,x.expected]),essIssuerSerialCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
