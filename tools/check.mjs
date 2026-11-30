@@ -774,6 +774,12 @@ assert.equal(essIssuerSerial.format,'original-ess-issuer-serial-corpus-v1');
 assert.equal(essIssuerSerialCases.format,'original-ess-issuer-serial-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ess-issuer-serial')
   .map(x=>[x.id,x.expected]),essIssuerSerialCases.cases.map(x=>[x.id,x.expected]));
+const tsaCritical=json('vectors/raw-tsa-critical.json');
+const tsaCriticalCases=json('vectors/raw-tsa-critical-cases.json');
+assert.equal(tsaCritical.format,'original-tsa-critical-corpus-v1');
+assert.equal(tsaCriticalCases.format,'original-tsa-critical-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-tsa-critical')
+  .map(x=>[x.id,x.expected]),tsaCriticalCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

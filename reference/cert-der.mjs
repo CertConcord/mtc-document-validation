@@ -70,6 +70,14 @@ export function certificate(bytes) {
     extensions: ext, x509};
 }
 
+// RFC 5280 section 4.2: a certificate whose key this draft relies on is rejected when it marks
+// critical an extension the reference does not process for that role. Non-critical unknown
+// extensions are ignored.
+export function rejectUnprocessedCritical(cert, processed, code) {
+  for (const [id, extension] of cert.extensions)
+    if (extension.critical && !processed.includes(id)) bad(code);
+}
+
 function issuerConstraints(target, issuer, stateAt) {
   if (stateAt < issuer.validFrom || stateAt > issuer.validUntil)
     bad('ISSUER_CERT_TIME');
@@ -88,7 +96,8 @@ function issuerConstraints(target, issuer, stateAt) {
   return bits[0];
 }
 
-export function admittedIssuer(target, issuer, expectedSha256, stateAt) {
+export function admittedIssuer(target, issuer, expectedSha256, stateAt,
+  criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED') {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');
   if (!target.issuer.equals(issuer.subject)) bad('TARGET_ISSUER_MISMATCH');
   try { if (!target.x509.verify(issuer.x509.publicKey)) bad('TARGET_ISSUER_MISMATCH'); }
@@ -97,6 +106,7 @@ export function admittedIssuer(target, issuer, expectedSha256, stateAt) {
     bad('TARGET_SIGNATURE_UNSUPPORTED');
   }
   issuerConstraints(target, issuer, stateAt);
+  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage], criticalCode);
 }
 
 // The caller has already verified the exact target's MTCProof. This checks the
@@ -108,6 +118,8 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
   if (!target.issuer.equals(issuer.subject) || !issuer.subject.equals(caName))
     bad('MTC_CA_NAME');
   const usage = issuerConstraints(target, issuer, stateAt);
+  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, OID.mtcCaSha256],
+    'MTC_CA_CRITICAL_EXTENSION_UNSUPPORTED');
   if (!issuer.spkiDer.equals(caSpki))
     bad('MTC_CA_KEY');
   const extension = issuer.extensions.get(OID.mtcCaSha256);
@@ -134,6 +146,8 @@ export function admittedResponder(responder, issuer, producedAt) {
   }
   if (producedAt < responder.validFrom || producedAt > responder.validUntil)
     bad('RESPONDER_CERT_TIME');
+  rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck],
+    'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
   const basic = responder.extensions.get(OID.basicConstraints);
   if (!basic || children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
       content(x).length === 1 && content(x)[0] === 0xff)) bad('RESPONDER_CA_CONSTRAINT');

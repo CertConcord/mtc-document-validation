@@ -165,6 +165,10 @@ function selectOcsp(ocspDer, target, issuer) {
   const verified = delegated.filter(x => x.error && !signerError(x.error));
   if (!selected.length && verified.length === 1)
     throw new DerError(OCSP_CODES[verified[0].error] ?? verified[0].error);
+  // A delegate the reference cannot interpret (RFC 5280 section 4.2) makes the response
+  // unsupported rather than unauthorized.
+  const critical = delegated.filter(x => x.error === 'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  if (!selected.length && critical.length === 1) throw new DerError(critical[0].error);
   throw new DerError('TSA_OCSP_RESPONDER');
 }
 
