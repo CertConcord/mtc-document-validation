@@ -5,6 +5,7 @@ import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawErs} from './raw-ers.mjs';
+import {archiveTsaStatus} from './archive-tsa-status.mjs';
 
 const OID = {
   signedData: '1.2.840.113549.1.7.2', data: '1.2.840.113549.1.7.1',
@@ -274,7 +275,7 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     if (stamp.decision !== 'SIGNED_CLAIM') fail(stamp.reasons[0] ?? 'CADES_LTA_TIMESTAMP');
     const index = hashIndex(indexDer, algorithm);
     const covers = archives.filter(other => other !== entry && index.unsigned.includes(h(algorithm, other.hashed)));
-    return {entry, stamp, index, covers};
+    return {entry, stamp, index, covers, tsa: at};
   });
   checked.sort((a, b) => a.covers.length - b.covers.length);
   let previousUpper = BigInt(signatureStamp.claimedUpperBoundMicros);
@@ -292,6 +293,7 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     compareIndex(item.index.unsigned, hashed.filter(v => !later.has(v)).map(v => h(algorithm, v.hashed)));
     const lower = BigInt(item.stamp.genTimeMicros) - BigInt(item.stamp.accuracyMicros);
     if (lower < previousUpper) fail('CADES_LTA_TIME_ORDER');
+    item.lowerMicros = lower;
     previousUpper = BigInt(item.stamp.claimedUpperBoundMicros);
     return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros,
       tsaSha256: item.stamp.tsaSha256};
@@ -299,6 +301,8 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
   // Elements the last index does not name were added after it: allowed, unprotected.
   const last = checked[checked.length - 1];
   return {stamps, first: {certificates: checked[0].certificates, crls: checked[0].crls},
+    timing: checked.map(item => ({tsa: item.tsa, lowerMicros: item.lowerMicros,
+      upperMicros: BigInt(item.stamp.claimedUpperBoundMicros)})),
     trailing: {certificates: children(certificatesNode).length - last.certificates.length,
       statusRecords: children(crlsNode).length - last.crls.length}};
 }
@@ -532,6 +536,12 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
           signatureStamp: timestampResult});
         longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
           stamp: timestampResult, first: archiveResult.first});
+        // Archive TSA revocation evidence among the CRLs, used only negatively.
+        const tsaCheck = archiveTsaStatus({stamps: archiveResult.timing, admitted,
+          crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes)});
+        if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
+        archiveResult.stamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
+        archiveResult.tsaCheck = tsaCheck;
       }
       // RFC 5652 section 5.1: version 5 exactly when crls holds an other entry.
       if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
@@ -553,9 +563,13 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       if (timestampResult.decision !== 'SIGNED_CLAIM')
         fail(timestampResult.reasons[0] ?? 'CADES_TIMESTAMP');
     } else if (unsigned.length) fail('CADES_UNSIGNED_ATTRIBUTE');
-    return {decision: recordResult ? 'CADES_ERS_BOUND_CLAIMS' : archiveResult ? 'CADES_LTA_BOUND_CLAIMS'
-      : longTermResult ? 'CADES_LT_BOUND_CLAIMS'
-      : 'CADES_BOUND_CLAIMS', reason: null,
+    // An unsupported newest claim leaves the result indeterminate; the existence
+    // time falls back to the newest archive timestamp still supported.
+    const unsupported = archiveResult?.tsaCheck.failure;
+    const newest = archiveResult?.tsaCheck.newestSupported;
+    return {decision: unsupported ? 'INDETERMINATE' : recordResult ? 'CADES_ERS_BOUND_CLAIMS'
+      : archiveResult ? 'CADES_LTA_BOUND_CLAIMS' : longTermResult ? 'CADES_LT_BOUND_CLAIMS'
+      : 'CADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null,
       signedDataSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision,
       signatureSha256: digest('sha256', signature).toString('hex'),
@@ -564,7 +578,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         claimedUpperBoundMicros: timestampResult.claimedUpperBoundMicros},
       ...(longTermResult ? {longTerm: longTermResult} : {}),
       ...(archiveResult ? {archiveTimestamps: archiveResult.stamps, unprotectedValidationData: archiveResult.trailing,
-        existenceAtMicros: archiveResult.stamps[archiveResult.stamps.length - 1].claimedUpperBoundMicros} : {}),
+        ...(newest >= 0 ? {existenceAtMicros: archiveResult.stamps[newest].claimedUpperBoundMicros} : {})} : {}),
       ...(recordResult ? {evidenceRecords: recordResult.map(r => ({evidenceSha256: r.evidenceSha256, stamps: r.stamps,
         firstLowerBoundMicros: r.lowerMicros.toString(), lastUpperBoundMicros: r.upperMicros,
         maxLastUpperBoundMicros: r.maxUpperMicros, values: r.values.map(v => ({evidenceSha256: v.evidenceSha256,
