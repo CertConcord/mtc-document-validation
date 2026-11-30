@@ -27,13 +27,18 @@ function revocations(admitted, crls) {
       }
     });
     if (!found.length) return null;
-    // The earliest revocation any verified CRL reports.
-    const at = r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity);
-    const crl = found.reduce((a, b) => (at(b) < at(a) ? b : a));
-    if (crl.reason !== null && ![0, 1, 3, 4, 5].includes(crl.reason)) throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
-    const compromise = crl.reason === 1 || crl.invalidityDate !== null;
-    return {revokedMicros: BigInt(crl.revocationTime) * 1000000n, compromise,
-      compromiseMicros: compromise ? BigInt(at(crl)) * 1000000n : null};
+    if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
+      throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
+    // Verified CRLs may disagree; a later CRL may change the reason to keyCompromise
+    // (RFC 5280 section 5.3.1). The revocation time is the earliest any of them
+    // reports; any of them showing compromise (keyCompromise or an invalidityDate)
+    // makes it a compromise, at the earliest such time.
+    const revoked = found.reduce((t, r) => Math.min(t, r.revocationTime), Infinity);
+    const compromised = found.filter(r => r.reason === 1 || r.invalidityDate !== null)
+      .map(r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity));
+    const compromise = compromised.length > 0;
+    return {revokedMicros: BigInt(revoked) * 1000000n, compromise,
+      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null};
   });
 }
 
