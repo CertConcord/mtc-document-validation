@@ -28,6 +28,22 @@ export const MTC_ALGORITHMS = Object.freeze({
   'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', joseAlg: 'ML-DSA-87', signatureLength: 4627})
 });
 
+// noRevAvail (RFC 9608, id-ce 56, draft-105): the issuer publishes no revocation information for the certificate, so no
+// CRL or OCSP response can show that it is not revoked. It is read whatever its criticality, which RFC 9608 requires to be
+// FALSE. Its value is NULL. With cRLDistributionPoints, freshestCRL, an id-ad-ocsp accessMethod or cA TRUE the relying
+// party "MUST consider the certificate invalid" (RFC 9608 section 3): <role>_NO_REVOCATION_CONFLICT.
+export function noRevocationAvailable(cert, role) {
+  const extension = cert.extensions.get('2.5.29.56');
+  if (!extension) return false;
+  if (!Buffer.from(extension.value).equals(Buffer.from('0500', 'hex'))) bad('DER_MALFORMED');
+  const basic = cert.extensions.get(OID.basicConstraints);
+  const ca = !!basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff);
+  const access = cert.extensions.get('1.3.6.1.5.5.7.1.1');
+  const ocsp = !!access && children(one(access.value, 0x30)).some(d => oid(children(expect(d, 0x30))[0]) === '1.3.6.1.5.5.7.48.1');
+  if (ca || ocsp || cert.extensions.has('2.5.29.31') || cert.extensions.has('2.5.29.46')) bad(`${role}_NO_REVOCATION_CONFLICT`);
+  return true;
+}
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));

@@ -134,6 +134,8 @@ function observe(entry, context) {
     }
   }
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
+  // A record about a noRevAvail target shows no state unless it revokes it (draft-105).
+  if (result.reasons[0] === 'TARGET_NO_REVOCATION_AVAILABLE') return {status: 'NO_REVOCATION_AVAILABLE', reason: result.reasons[0]};
   // A CRL issued after the target expired that may have dropped it shows nothing about the target (draft-99).
   if (['CRL_TARGET_EXPIRED_BEFORE_CRL', 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE'].includes(result.reasons[0]))
     return {status: 'EXPIRED_BEFORE_RECORD', reason: result.reasons[0], issuedAt: stream.kind === 'OCSP' ? result.producedAt : result.thisUpdate, thisUpdate: result.thisUpdate,
@@ -204,7 +206,7 @@ export function resolveStatusHistory(input) {
 
   const observed = logged.entries.map(entry => observe(entry, context)).filter(Boolean);
   // A CRL issued after the target expired that may have dropped it is not evidence and displaces no earlier record.
-  const records = observed.filter(r => r.status !== 'EXPIRED_BEFORE_RECORD');
+  const records = observed.filter(r => !['EXPIRED_BEFORE_RECORD', 'NO_REVOCATION_AVAILABLE'].includes(r.status));
   if (!records.length) return bounded(observed.length ? observed[0].reason : 'HISTORY_STATUS_NOT_LOGGED');
   const latestTime = Math.max(...records.map(r => r.issuedAt));
   const latest = records.filter(r => r.issuedAt === latestTime);

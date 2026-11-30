@@ -655,7 +655,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!(error instanceof DerError)) throw error;
     // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
     const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
-      'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN'].includes(error.code);
+      'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE'].includes(error.code);
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }

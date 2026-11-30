@@ -118,6 +118,13 @@
       "retrievedAt": "2026-11-26T21:59:40Z"
     },
     {
+      "id": "rfc9608",
+      "url": "https://www.rfc-editor.org/rfc/rfc9608.txt",
+      "sha256": "4952984e5b76585753daf6bf7fc83ad891e6fc40488a2df19752fa90c9abb0c5",
+      "bytes": 20344,
+      "retrievedAt": "2026-11-30T22:59:06Z"
+    },
+    {
       "id": "rfc8410",
       "url": "https://www.rfc-editor.org/rfc/rfc8410.txt",
       "sha256": "90a0ff0b3dd661d3e26e1873f40f2ca8b41709a7bbd755a1ed3599c4746313d2",
