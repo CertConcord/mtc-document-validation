@@ -1513,7 +1513,7 @@
     {"id":"tsa-algorithms-ecdsa-non-minimal-integer","expected":"DER_MALFORMED","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-ecdsa-signature-broken","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-rsa-pss","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-tsa-algorithms"},
-    {"id":"tsa-algorithms-rsa-sha384-parameters-absent","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-tsa-algorithms"},
+    {"id":"tsa-algorithms-rsa-sha384-parameters-absent","expected":"SIGNED_CLAIM","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-rsa-sha384-policy-default","expected":"TIMESTAMP_CMS_DIGEST_UNSUPPORTED","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-policy-digest-unknown","expected":"TIMESTAMP_INPUT","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-policy-digest-other-curve","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-tsa-algorithms"},
@@ -1527,6 +1527,22 @@
     {"id":"tsa-algorithms-section-3-2-ecdsa-ocsp","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-jades-p256-arctst","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-tsa-algorithms"},
     {"id":"tsa-algorithms-jades-p256-arctst-revoked-by-crl","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-algorithms"},
-    {"id":"tsa-algorithms-jades-p256-arctst-revoked-by-ocsp","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-algorithms"}
+    {"id":"tsa-algorithms-jades-p256-arctst-revoked-by-ocsp","expected":"ARCHIVE_TSA_REVOKED","component":"raw-tsa-algorithms"},
+    {"id":"legacy-ess-v1-only-admitted","expected":"SIGNED_CLAIM","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-v1-only-default-policy","expected":"TIMESTAMP_ESS_LEGACY_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-dual-consistent-admitted","expected":"SIGNED_CLAIM","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-dual-consistent-default-policy","expected":"TIMESTAMP_ESS_DUAL_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-dual-v1-other-certificate","expected":"TIMESTAMP_ESS_CERT_MISMATCH","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-v1-other-certificate","expected":"TIMESTAMP_ESS_CERT_MISMATCH","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-v1-issuer-serial","expected":"TIMESTAMP_ESS_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-v1-two-entries","expected":"TIMESTAMP_ESS_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-v1-policies","expected":"TIMESTAMP_ESS_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-openssl-legacy-response-admitted","expected":"SIGNED_CLAIM","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-openssl-dual-conflicting-admitted","expected":"TIMESTAMP_ESS_CERT_MISMATCH","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-openssl-legacy-chain-admitted","expected":"TIMESTAMP_ESS_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-policy-field-not-boolean","expected":"TIMESTAMP_INPUT","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-retirement-legacy-admitted","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-retirement-legacy-default-policy","expected":"TIMESTAMP_ESS_LEGACY_UNSUPPORTED","component":"raw-legacy-ess"},
+    {"id":"legacy-ess-rsa-sha384-non-null-parameters","expected":"DER_UNSUPPORTED","component":"raw-legacy-ess"}
   ]
 }

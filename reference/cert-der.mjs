@@ -152,11 +152,11 @@ export function admittedResponder(responder, issuer, producedAt) {
 }
 
 // Section 4.1 signature profiles for TSA-path status records (the mlDsaIssuer option of the
-// CRL and OCSP parsers): RSA PKCS #1 v1.5 with SHA-256 (NULL or absent parameters, as before),
-// SHA-384 or SHA-512 (NULL parameters), ECDSA P-256 with SHA-256 or P-384 with SHA-384
+// CRL and OCSP parsers): RSA PKCS #1 v1.5 with SHA-256, SHA-384 or SHA-512 (NULL or absent
+// parameters, RFC 4055 section 5), ECDSA P-256 with SHA-256 or P-384 with SHA-384
 // (parameters absent) with a strict DER ECDSA-Sig-Value. Returns the digest name, or null when
 // the key and AlgorithmIdentifier are not an admitted pair.
-const CLASSIC = {'1.2.840.113549.1.1.11': {key: 'rsa', digest: 'sha256', nullOptional: true},
+const CLASSIC = {'1.2.840.113549.1.1.11': {key: 'rsa', digest: 'sha256'},
   '1.2.840.113549.1.1.12': {key: 'rsa', digest: 'sha384'}, '1.2.840.113549.1.1.13': {key: 'rsa', digest: 'sha512'},
   '1.2.840.10045.4.3.2': {key: 'ec', digest: 'sha256', curve: 'prime256v1'},
   '1.2.840.10045.4.3.3': {key: 'ec', digest: 'sha384', curve: 'secp384r1'}};
@@ -166,8 +166,7 @@ export function classicSignatureProfile(key, algorithmNode) {
   if (!entry || key.asymmetricKeyType !== entry.key) return null;
   if (entry.key === 'ec') {
     if (fields.length !== 1 || key.asymmetricKeyDetails?.namedCurve !== entry.curve) return null;
-  } else if (fields.length > 2 || (fields.length === 1 && !entry.nullOptional) ||
-      (fields.length === 2 && !raw(fields[1]).equals(Buffer.from('0500', 'hex')))) return null;
+  } else if (fields.length > 2 || (fields.length === 2 && !raw(fields[1]).equals(Buffer.from('0500', 'hex')))) return null;
   return {digest: entry.digest, ecdsa: entry.key === 'ec'};
 }
 export function strictEcdsaSignature(signature) {

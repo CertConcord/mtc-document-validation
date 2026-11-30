@@ -95,7 +95,7 @@
    "item": "rsa-sha384-parameters-absent",
    "tsa": "rsa384",
    "signatureDigest": "sha384",
-   "expected": "TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED"
+   "expected": "SIGNED_CLAIM"
   },
   {
    "id": "tsa-algorithms-rsa-sha384-policy-default",
