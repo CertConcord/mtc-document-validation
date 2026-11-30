@@ -161,7 +161,7 @@
    "id": "pinned-link-policy-mappings",
    "format": "response",
    "issuer": "ca-policy-mappings",
-   "expected": "TIMESTAMP_TSA_POLICY_MAPPINGS_UNSUPPORTED"
+   "expected": "SIGNED_CLAIM"
   },
   {
    "id": "pinned-link-dir-excluded-same-encoding",

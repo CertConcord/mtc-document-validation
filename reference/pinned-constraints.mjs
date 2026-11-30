@@ -60,6 +60,20 @@ function policyConstraints(cert) {
   }
   return result;
 }
+// policyMappings (section 4.2.1.5): one or more (issuerDomainPolicy, subjectDomainPolicy) pairs,
+// neither anyPolicy. Section 6.1.4 applies mappings only when preparing for a following
+// certificate, so on a one-certificate path they are checked for structure and not applied
+// (draft-62).
+function policyMappings(cert) {
+  const extension = cert.extensions.get(OID.policyMappings);
+  if (!extension) return;
+  const pairs = children(one(extension.value, 0x30));
+  if (!pairs.length) bad('DER_MALFORMED');
+  for (const pair of pairs) {
+    const fields = children(expect(pair, 0x30));
+    if (fields.length !== 2 || fields.some(f => oid(f) === OID.anyPolicy)) bad('DER_MALFORMED');
+  }
+}
 function inhibitAnyPolicy(cert) {
   const extension = cert.extensions.get(OID.inhibitAnyPolicy);
   if (extension) smallInteger(one(extension.value, 0x02));
@@ -194,9 +208,10 @@ function nameConstraints(issuer, cert, role) {
   }
 }
 
-// The issued certificate's own policy extensions, which do not depend on the anchor.
-function subjectPolicies(cert, role) {
-  if (cert.extensions.has(OID.policyMappings)) bad(`${role}_POLICY_MAPPINGS_UNSUPPORTED`);
+// The issued certificate's own policy extensions, which do not depend on the anchor; also the
+// section 6 signer's at every level (draft-62).
+export function subjectPolicies(cert, role) {
+  policyMappings(cert);
   // Section 6.1.3 for the one certificate with valid_policy_tree {anyPolicy}: the tree is empty
   // only without certificatePolicies (anyPolicy is not inhibited, so it is acceptable). Wrap-up
   // (section 6.1.5): explicit_policy 2 - 1 = 1, set to 0 by the certificate's own
@@ -208,7 +223,7 @@ function subjectPolicies(cert, role) {
 
 // The link issuer -> cert, with role the code prefix of the issued certificate.
 export function pinnedLink(issuer, cert, role) {
-  if (issuer.extensions.has(OID.policyMappings)) bad(`${role}_POLICY_MAPPINGS_UNSUPPORTED`);
+  policyMappings(issuer);
   // The anchor's policy constraints: structure only.
   policyConstraints(issuer);
   inhibitAnyPolicy(issuer);
