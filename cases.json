@@ -1850,6 +1850,22 @@
     {"id":"retirement-chain-original-document-added","expected":"RETIREMENT_CHAIN_SCOPE_CHANGED","component":"raw-retirement-chain"},
     {"id":"retirement-chain-historical-status-added","expected":"RETIREMENT_CHAIN_SCOPE_CHANGED","component":"raw-retirement-chain"},
     {"id":"retirement-chain-item-role-changed","expected":"RETIREMENT_CHAIN_ITEM_DROPPED","component":"raw-retirement-chain"},
-    {"id":"retirement-chain-final-head-changed","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-chain"}
+    {"id":"retirement-chain-final-head-changed","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-chain"},
+    {"id":"authority-rotation-one-rotation","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-two-rotations","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-ed25519-without-rotation","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-rotation-not-allowed","expected":"AUTHORITY_ROTATION_UNSUPPORTED","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-old-key-after-rotation","expected":"AUTHORITY_SIGNATURE","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-next-key-unknown","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-next-key-not-supplied","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-effective-before-announced","expected":"AUTHORITY_RECORD","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-next-key-is-current","expected":"AUTHORITY_RECORD","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-rotation-link-broken","expected":"AUTHORITY_CHAIN","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-record-before-effective","expected":"AUTHORITY_SIGNATURE","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-rotation-by-retired-key","expected":"AUTHORITY_CHAIN","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-two-rotations-pinned","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-rotation-outside-pin","expected":"AUTHORITY_ROTATION_KEY_UNKNOWN","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-two-rotations-algorithms-allowed","expected":"BOUND_CLAIMS","component":"raw-authority-rotation"},
+    {"id":"authority-rotation-rotation-algorithm-not-allowed","expected":"AUTHORITY_ROTATION_ALGORITHM","component":"raw-authority-rotation"}
   ]
 }

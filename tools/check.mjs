@@ -884,6 +884,12 @@ assert.equal(retirementChain.format,'original-retirement-chain-corpus-v1');
 assert.equal(retirementChainCases.format,'original-retirement-chain-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-chain')
   .map(x=>[x.id,x.expected]),retirementChainCases.cases.map(x=>[x.id,x.expected]));
+const authorityRotation=json('vectors/raw-authority-rotation.json');
+const authorityRotationCases=json('vectors/raw-authority-rotation-cases.json');
+assert.equal(authorityRotation.format,'original-authority-rotation-corpus-v1');
+assert.equal(authorityRotationCases.format,'original-authority-rotation-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-authority-rotation')
+  .map(x=>[x.id,x.expected]),authorityRotationCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
