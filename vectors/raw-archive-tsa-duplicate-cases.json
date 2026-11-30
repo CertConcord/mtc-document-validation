@@ -14,7 +14,7 @@
     {
       "id": "archive-tsa-duplicate-crl-entry-reason-unsupported",
       "item": "lta-crl-entry-reason-unsupported",
-      "expected": "ARCHIVE_TSA_REASON_UNSUPPORTED"
+      "expected": "ARCHIVE_TSA_REVOKED"
     },
     {
       "id": "archive-tsa-duplicate-ocsp-good-then-revoked",

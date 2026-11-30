@@ -152,6 +152,9 @@ export function assessRawTsaRetirement(input) {
     return result('REJECTED', 'TSA_CRL_REASON_MISSING', observed);
   if (crl.reason === 1)
     return result('REJECTED', 'TSA_KEY_COMPROMISE', observed);
+  // draft-69 candidate: a hold is a suspension with no terminal meaning, not a revocation (RFC 3161 section 4).
+  if (crl.reason === 6)
+    return result('INDETERMINATE', 'TSA_CRL_CERTIFICATE_ON_HOLD', {...observed, holdTime: crl.revocationTime});
   if (![0, 3, 4, 5].includes(crl.reason))
     return result('UNSUPPORTED', 'TSA_CRL_REASON_UNSUPPORTED', observed);
   const revocationMicros = BigInt(crl.revocationTime) * 1_000_000n;
@@ -257,6 +260,9 @@ function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer
     return result('REJECTED', 'TSA_CRL_REASON_MISSING', observed);
   if (response.reason === 1)
     return result('REJECTED', 'TSA_KEY_COMPROMISE', observed);
+  // draft-69 candidate: a hold is a suspension with no terminal meaning, not a revocation (RFC 3161 section 4).
+  if (response.reason === 6)
+    return result('INDETERMINATE', 'TSA_CRL_CERTIFICATE_ON_HOLD', {...observed, holdTime: response.revocationTime});
   if (![0, 3, 4, 5].includes(response.reason))
     return result('UNSUPPORTED', 'TSA_CRL_REASON_UNSUPPORTED', observed);
   const revocationMicros = BigInt(response.revocationTime) * 1_000_000n;

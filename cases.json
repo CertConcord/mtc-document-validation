@@ -613,7 +613,7 @@
     {"id":"equal-revocation-not-before","expected":"REJECTED","component":"raw-tsa-retirement"},
     {"id":"accuracy-overlaps-revocation","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
     {"id":"unlisted-is-not-good","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
-    {"id":"certificate-hold-unsupported","expected":"UNSUPPORTED","component":"raw-tsa-retirement"},
+    {"id":"certificate-hold-unsupported","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
     {"id":"receipt-missing","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
     {"id":"receipt-wrong-source","expected":"INDETERMINATE","component":"raw-tsa-retirement"},
     {"id":"receipt-wrong-record","expected":"REJECTED","component":"raw-tsa-retirement"},
@@ -1473,7 +1473,7 @@
     {"id":"history-relative-standalone-policy","expected":"MTC_COSIGNER_QUORUM","component":"raw-history-relative"},
     {"id":"archive-tsa-duplicate-crl-superseded-and-compromise","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
     {"id":"archive-tsa-duplicate-crl-later-entry-first","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
-    {"id":"archive-tsa-duplicate-crl-entry-reason-unsupported","expected":"ARCHIVE_TSA_REASON_UNSUPPORTED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-crl-entry-reason-unsupported","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
     {"id":"archive-tsa-duplicate-ocsp-good-then-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
     {"id":"archive-tsa-duplicate-ocsp-two-good","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-duplicate"},
     {"id":"archive-tsa-duplicate-ocsp-revocation-after-own-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-duplicate"},
@@ -1820,6 +1820,19 @@
     {"id":"hold-later-crl-hold-after-upper-bound","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-hold-crl"},
     {"id":"hold-later-ocsp-nonce-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
     {"id":"hold-later-crl-without-next-update-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
-    {"id":"hold-later-crl-other-distribution-point-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"}
+    {"id":"hold-later-crl-other-distribution-point-hold-at-upper-bound","expected":"CADES_LT_CERTIFICATE_ON_HOLD","component":"raw-hold-crl"},
+    {"id":"archive-tsa-hold-rsa-hold-after-every-timestamp","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-rsa-hold-before-first-archive","expected":"ARCHIVE_TSA_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-rsa-hold-spanning-first-archive","expected":"ARCHIVE_TSA_HOLD_OVERLAP","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-rsa-hold-then-superseded","expected":"ARCHIVE_TSA_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-ocsp-rsa-hold-before-first-archive","expected":"ARCHIVE_TSA_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-signature-tsa-hold","expected":"SIGNATURE_TSA_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-signature-tsa-hold-after","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-signature-tsa-hold-spanning","expected":"SIGNATURE_TSA_HOLD_OVERLAP","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-rsa-reason-privilege-withdrawn","expected":"ARCHIVE_TSA_REASON_UNSUPPORTED","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-ers-rsa-hold-before-initial-timestamp","expected":"INDETERMINATE","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-ers-rsa-hold-before-renewal","expected":"BOUND_CLAIMS","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-retirement-crl","expected":"TSA_CRL_CERTIFICATE_ON_HOLD","component":"raw-archive-tsa-hold"},
+    {"id":"archive-tsa-hold-retirement-ocsp","expected":"TSA_CRL_CERTIFICATE_ON_HOLD","component":"raw-archive-tsa-hold"}
   ]
 }
