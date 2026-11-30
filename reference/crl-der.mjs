@@ -289,6 +289,20 @@ export function assertCrlSignerAki(recordDer, signer, code = 'CRL_SIGNER_AKI') {
   if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) bad(code);
 }
 
+// Whether a CRL's RSA-SHA256 signature, the profile of the rollover path, verifies under a certificate's key
+// (draft-91): it selects which of the two CA keys a base or delta CRL is read under, and decides nothing else.
+export function crlSignedBy(recordDer, cert) {
+  try {
+    const outer = children(one(Buffer.from(recordDer), 0x30));
+    if (outer.length !== 3 || algorithm(outer[1]) !== OID.rsaSha256 || cert.x509.publicKey.asymmetricKeyType !== 'rsa') return false;
+    const signature = bitString(outer[2]);
+    return signature.unused === 0 && verify('RSA-SHA256', raw(outer[0]), cert.x509.publicKey, signature.bytes);
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return false;
+    throw error;
+  }
+}
+
 // The keyIdentifier of a CRL's authorityKeyIdentifier (RFC 5280 section 5.2.1), or null when it has none.
 export function crlAuthorityKeyId(recordDer) {
   const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
@@ -326,11 +340,15 @@ export function freshestUris(target) {
 // and has the byte-identical scope (no IDP on either, or the same IDP). Otherwise the delta is
 // unsupported and nothing is combined. An entry the delta lists for the target decides; otherwise
 // the base does. Freshness comes from the delta.
-export function combineBaseAndDelta(base, delta) {
+// rolloverSigners (draft-91): the certificate hashes of the target's issuer and of the admitted new-key signer; a base
+// and a delta signed by these two keys of one CA are combined, the caller having checked their order and names.
+export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
+  const signers = delta.signerSha256 === base.signerSha256 ||
+    (rolloverSigners.includes(base.signerSha256) && rolloverSigners.includes(delta.signerSha256));
   const big = hex => BigInt(`0x${hex}`);
   if (base.baseCrlNumber !== null || delta.baseCrlNumber === null || base.crlNumber === null ||
       delta.crlNumber === null || big(delta.crlNumber) <= big(base.crlNumber) ||
-      big(base.crlNumber) < big(delta.baseCrlNumber) || delta.signerSha256 !== base.signerSha256 ||
+      big(base.crlNumber) < big(delta.baseCrlNumber) || !signers ||
       delta.thisUpdate < base.thisUpdate ||
       !(base.partitionDer === null ? delta.partitionDer === null : delta.partitionDer?.equals(base.partitionDer)))
     bad('CRL_DELTA_UNSUPPORTED');

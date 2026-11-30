@@ -2,7 +2,7 @@ import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAl
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {DerError, content, one} from './der.mjs';
 import {parseOcsp} from './ocsp-der.mjs';
-import {parseCrl, combineBaseAndDelta, freshestUris, assertCrlSignerAki} from './crl-der.mjs';
+import {parseCrl, combineBaseAndDelta, freshestUris, assertCrlSignerAki, crlSignedBy} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
@@ -68,17 +68,22 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     // comparison, holds another key, and is used in place of the target's issuer to verify the CRL.
     let crlSigner = null;
     if (crlSignerDer !== undefined) {
-      if (directMtcCa || crlIssuerDer !== undefined || deltaDer !== undefined || negativeEvidence)
-        throw new DerError('CRL_SIGNER_UNSUPPORTED');
+      if (directMtcCa || crlIssuerDer !== undefined || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
       crlSigner = certificate(crlSignerDer);
       if (crlSigner.sha256 !== policy.crlSignerSha256) throw new DerError('CRL_SIGNER_NOT_ADMITTED');
       if (!sameDirectoryName(crlSigner.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
         throw new DerError('CRL_SIGNER_NAME');
       if (crlSigner.spkiDer.equals(issuer.spkiDer)) throw new DerError('CRL_SIGNER_SAME_KEY');
-      // A CRL that names its key by authorityKeyIdentifier must name the signer's (subjectKeyIdentifier), so a CRL
-      // of one key is never read as the other's; without one, the signature decides.
-      assertCrlSignerAki(recordDer, crlSigner);
     }
+    // Each CRL, base and delta, is read under the old key when that key's signature verifies and otherwise under the
+    // new one (draft-91); a CRL read under the new key that names its key by authorityKeyIdentifier must name the
+    // signer's (subjectKeyIdentifier), so a CRL of one key is never read as the other's.
+    const crlKey = der => {
+      if (!crlSigner || crlSignedBy(der, issuer)) return issuer;
+      assertCrlSignerAki(der, crlSigner);
+      return crlSigner;
+    };
+    const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;
     // An OCSP response the CA signs directly with its new key after a key rollover (draft-89): the signer
     // certificate is admitted by ocspSignerSha256, names the target's issuer under the RFC 4518 comparison, holds
     // another key and allows digitalSignature; the CertID still names the target's issuer and its key.
@@ -104,10 +109,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         mtcResponder: admission?.mtcResponder === true, ...(ocspSigner ? {ocspSigner} : {}),
         responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode}})
-      : parseCrl({recordDer, target, issuer: crlSigner ?? issuer, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
+      : parseCrl({recordDer, target, issuer: baseKey, directMtcCa, ...(crlIssuer ? {crlIssuer} : {}), ...(negativeEvidence
         ? {negativeEvidence, allowNoDistributionPoint: true, ignoreTargetDistributionPoint: true} : {})});
-    // A rollover CRL is complete: no partition.
-    if (crlSigner && kind === 'CRL' && observation.partitionDer !== null) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+    // A CRL of the new key is not partitioned.
+    if (baseKey === crlSigner && kind === 'CRL' && observation.partitionDer !== null) throw new DerError('CRL_SIGNER_UNSUPPORTED');
     if (negativeEvidence) observation = earliestRevocation(observation, policy.compromiseMode);
     // The admitted URI must be one the certificate lists (draft-63: mirrors); it is the one reported.
     if (kind === 'CRL' && !negativeEvidence) {
@@ -116,9 +121,17 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
       observation = {...observation, distributionPoint: policy.crlDistributionPoint};
       if (deltaDer !== undefined) {
-        const delta = parseCrl({recordDer: deltaDer, target, issuer, directMtcCa, allowDelta: true});
+        const deltaKey = crlKey(deltaDer);
+        // A rollover does not go backwards: an old-key delta would let the retired key extend a new-key base.
+        if (baseKey === crlSigner && deltaKey === issuer) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+        const delta = parseCrl({recordDer: deltaDer, target, issuer: deltaKey, directMtcCa, allowDelta: true});
+        if (deltaKey === crlSigner && delta.partitionDer !== null) throw new DerError('CRL_SIGNER_UNSUPPORTED');
+        // One CRL issuer (RFC 5280 section 5.2.4): each issuer field equals its key's certificate subject, and the two
+        // are compared under the RFC 4518 rule.
+        if (!sameDirectoryName(deltaKey.subject, baseKey.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))
+          throw new DerError('CRL_DELTA_UNSUPPORTED');
         baseThisUpdate = observation.thisUpdate;
-        const combined = combineBaseAndDelta(observation, delta);
+        const combined = combineBaseAndDelta(observation, delta, crlSigner ? [issuer.sha256, crlSigner.sha256] : []);
         // The pair is checked first; the delta then needs an admitted freshestCRL URI of the target.
         if (!freshestUris(target).includes(policy.deltaDistributionPoint)) throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
         observation = {...combined, distributionPoint: policy.crlDistributionPoint,

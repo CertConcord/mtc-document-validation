@@ -68,7 +68,7 @@
       "record": "crl-new-key-good",
       "delta": "crl-new-key-delta",
       "expected": "UNSUPPORTED",
-      "reason": "CRL_SIGNER_UNSUPPORTED"
+      "reason": "CRL_DELTA_UNSUPPORTED"
     },
     {
       "id": "rollover-crl-partition",
