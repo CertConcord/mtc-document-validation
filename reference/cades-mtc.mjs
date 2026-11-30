@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
-import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
@@ -464,6 +464,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
   try {
     if (!signer.proven) fail(issuance.reason);
     const cert = certificate(certificateDer);
+    signerConstraints(cert);
     const info0 = one(signedDataDer, 0x30);
     const info = children(info0);
     if (info.length !== 2 || oid(info[0]) !== OID.signedData) fail('CADES_STRUCTURE');

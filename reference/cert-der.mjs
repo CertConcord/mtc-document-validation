@@ -96,6 +96,22 @@ function issuerConstraints(target, issuer, stateAt) {
   return bits[0];
 }
 
+// Section 6: the document signing certificate. It may mark critical only keyUsage,
+// basicConstraints and cRLDistributionPoints (RFC 5280 section 4.2); a keyUsage, when present,
+// must allow digitalSignature or nonRepudiation (section 4.2.1.3); it must not be a CA.
+export function signerConstraints(cert) {
+  rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints],
+    'SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
+  const usage = cert.extensions.get(OID.keyUsage);
+  if (usage) {
+    const bits = bitString(one(usage.value, 0x03)).bytes;
+    if (!bits.length || !(bits[0] & 0xc0)) bad('SIGNER_KEY_USAGE');
+  }
+  const basic = cert.extensions.get(OID.basicConstraints);
+  if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
+      content(x).length === 1 && content(x)[0] === 0xff)) bad('SIGNER_CA_CONSTRAINT');
+}
+
 export function admittedIssuer(target, issuer, expectedSha256, stateAt,
   criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED') {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');

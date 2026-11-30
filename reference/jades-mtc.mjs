@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
@@ -173,6 +173,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
     // alg follows the signing certificate's key: the fully specified Ed25519 (RFC 9864
     // section 2.2; the polymorphic EdDSA is deprecated) or ML-DSA-44/87 (RFC 9964).
     const cert = certificate(certificateDer);
+    signerConstraints(cert);
     // A key the platform cannot parse is outside the algorithm table.
     let key;
     try { key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'}); }
