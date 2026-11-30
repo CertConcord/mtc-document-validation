@@ -1,5 +1,6 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, outerSignatureAlgorithm} from './cert-der.mjs';
 import {DerError} from './der.mjs';
+import {sameDirectoryName} from './pinned-constraints.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired} from './ocsp-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer,
   ALL_REASON_FLAGS, distributionReasons, crlCoversExpired} from './crl-der.mjs';
@@ -47,11 +48,13 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     fail('RAW_STATUS_INPUT');
 
   const recordSha256 = digest(recordDer);
-  let observation, baseThisUpdate = null, reasonParts = [], targetNotAfter = null;
+  let observation, baseThisUpdate = null, reasonParts = [], targetNotAfter = null, targetSerial = null, targetIssuerName = null;
   try {
     const target = certificate(targetDer);
     targetNotAfter = target.validUntil;
     const issuer = certificate(issuerDer);
+    targetSerial = BigInt('0x' + target.serial);
+    targetIssuerName = issuer.subject;
     const admission = admitTarget(target, issuer, policy, stateAt, kind);
     // An indirect CRL issuer for an ordinary target (RFC 5280 sections 5.2.5 and 6.3.3).
     // Its certificate is admitted by crlIssuerSha256 and is issued one level below the target's issuer;
@@ -153,6 +156,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
             throw new DerError('CRL_DISTRIBUTION_NOT_ADMITTED');
           return part;
         });
+        if ([observation, ...reasonParts].some(o => o.toBeRevoked?.length)) throw new DerError('CRL_TO_BE_REVOKED_UNSUPPORTED');
         const all = [observation, ...reasonParts];
         const union = new Set(all.flatMap(o => o.reasonsMask ?? ALL_REASON_FLAGS));
         const listed = all.find(o => o.status === 'REVOKED');
@@ -180,7 +184,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     return {kind, recordSha256, stateAt, knownAt,
       ...decision(unresolved ? 'INDETERMINATE' : unsupported ? 'UNSUPPORTED' : 'REJECTED', error.code)};
   }
-  const observed = {kind, stateAt, knownAt, ...observation};
+  let observed = {kind, stateAt, knownAt, ...observation};
   // A signed CRL cannot list any revocation processed after its issue date,
   // including an entry for a certificate other than the selected target.
   if (kind === 'CRL' && observation.hasFutureRevocation)
@@ -226,6 +230,19 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (receipt.observedAt > knownAt) return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
   }
 
+  // toBeRevoked (draft-102): a group in force at the state time (R <= stateAt <= nextUpdate) that names the target
+  // revokes it at R; one this reference cannot evaluate (a name subtree, or an issuer that is not a directoryName) blocks
+  // any conclusion other than a listing; before R a group is a notice only.
+  if (kind === 'CRL' && observation.status !== 'REVOKED' && observation.toBeRevoked?.length) {
+    const inForce = observation.toBeRevoked.filter(g => g.time <= stateAt && (observation.nextUpdate === null || stateAt <= observation.nextUpdate));
+    if (inForce.some(g => g.subtree || g.issuer === 'other')) return decision('UNSUPPORTED', 'CRL_TO_BE_REVOKED_UNSUPPORTED', observed);
+    const hit = inForce.find(g => (g.issuer === null || sameDirectoryName(g.issuer, targetIssuerName, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) &&
+      (g.serials ? g.serials.includes(targetSerial) : g.start <= targetSerial && targetSerial <= g.end));
+    if (hit) {
+      observation = {...observation, status: 'REVOKED', revocationTime: hit.time, reason: hit.reason, invalidityDate: null};
+      observed = {...observed, status: 'REVOKED', revocationTime: hit.time, reason: hit.reason, invalidityDate: null};
+    }
+  }
   if (observation.status === 'REVOKED') {
     const effective = policy.compromiseMode === 'use-invalidity-date' &&
       observation.invalidityDate !== null
