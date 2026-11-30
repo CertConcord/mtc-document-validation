@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 56.** The edition advances with every change to normative text or validation results.
+**Draft 57.** The edition advances with every change to normative text or validation results.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
