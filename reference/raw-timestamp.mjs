@@ -20,6 +20,43 @@ const bad = code => { throw new DerError(code); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
 const sha512 = bytes => createHash('sha512').update(bytes).digest();
 const SHA512_OID = '2.16.840.1.101.3.4.2.3';
+const DIGESTS = {sha256: OID.sha256, sha384: '2.16.840.1.101.3.4.2.2', sha512: SHA512_OID};
+const RSA_WITH = {sha256: OID.rsaSha256, sha384: '1.2.840.113549.1.1.12', sha512: '1.2.840.113549.1.1.13'};
+const ECDSA = {prime256v1: {digest: 'sha256', oid: '1.2.840.10045.4.3.2'},
+  secp384r1: {digest: 'sha384', oid: '1.2.840.10045.4.3.3'}};
+const validDigest = value => value === undefined || Object.hasOwn(DIGESTS, value);
+
+// The TSA signature admitted by the policy and the admitted TSA certificate (section 4.1):
+// RSA PKCS #1 v1.5 with SHA-256, SHA-384 or SHA-512 (policy.signatureDigest, default SHA-256);
+// ECDSA P-256 with SHA-256 or P-384 with SHA-384; ML-DSA-44 or ML-DSA-87 with SHA-512.
+function signatureProfile(tsa, policy) {
+  const key = tsa.x509.publicKey;
+  const keyType = key.asymmetricKeyType;
+  if (keyType === 'rsa') {
+    const digest = policy.signatureDigest ?? 'sha256';
+    return {kind: 'rsa', digest, digestOid: DIGESTS[digest]};
+  }
+  if (keyType === 'ec') {
+    const curve = ECDSA[key.asymmetricKeyDetails?.namedCurve];
+    if (!curve || (policy.signatureDigest !== undefined && policy.signatureDigest !== curve.digest))
+      bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+    return {kind: 'ecdsa', digest: curve.digest, digestOid: DIGESTS[curve.digest], signatureOid: curve.oid};
+  }
+  const mlDsa = keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] : null;
+  if (!mlDsa || (policy.signatureDigest !== undefined && policy.signatureDigest !== 'sha512'))
+    bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  return {kind: 'mldsa', digest: 'sha512', digestOid: SHA512_OID, signatureOid: mlDsa.oid};
+}
+
+// A strict DER ECDSA-Sig-Value: SEQUENCE of two positive, minimally encoded INTEGERs.
+function strictEcdsaSignature(signature) {
+  const fields = children(one(signature, 0x30));
+  if (fields.length !== 2) bad('DER_MALFORMED');
+  for (const field of fields) {
+    const v = content(expect(field, 0x02));
+    if (!v.length || v[0] & 0x80 || (v.length > 1 && v[0] === 0 && !(v[1] & 0x80))) bad('DER_MALFORMED');
+  }
+}
 
 function explicit(value, tag, inside) {
   expect(value, tag);
@@ -163,7 +200,7 @@ function atsHashIndex(value) {
   return Buffer.from(raw(expect(values[0], 0x30)));
 }
 
-function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
+function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   const fields = children(expect(value, 0x30));
   if (admitAtsHashIndex && fields.length === 6) bad('TIMESTAMP_ATS_HASH_INDEX_MISSING');
   if (fields.length !== (admitAtsHashIndex ? 7 : 6) || smallInteger(fields[0]) !== 1)
@@ -171,22 +208,25 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
   const sid = children(expect(fields[1], 0x30));
   if (sid.length !== 2 || !raw(expect(sid[0], 0x30)).equals(tsa.issuer) ||
       positiveInteger(sid[1]) !== tsa.serial) bad('TIMESTAMP_SIGNER_MISMATCH');
-  // An RSA TSA signs with SHA-256; an ML-DSA-44 or ML-DSA-87 TSA signs the
-  // attributes as pure ML-DSA with the empty context and a SHA-512 digest (RFC 9882).
-  const keyType = tsa.x509.publicKey.asymmetricKeyType;
-  const mlDsa = keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] : null;
-  if (keyType === 'rsa') {
-    if (algorithm(fields[2]) !== OID.sha256 || ![OID.rsa, OID.rsaSha256].includes(algorithm(fields[4])))
-      bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  } else if (!mlDsa || algorithm(fields[2]) !== SHA512_OID || algorithm(fields[4]) !== mlDsa.oid ||
-      children(expect(fields[4], 0x30)).length !== 1)
+  // The digest and signature algorithms must both be those of the admitted profile. RSA:
+  // rsaEncryption (RFC 5754) or the matching shaNNNWithRSAEncryption, with NULL parameters
+  // (for SHA-256 absent parameters stay accepted, as before);
+  // ECDSA and ML-DSA: parameters absent (RFC 5758 section 3.2, RFC 9882).
+  const profile = signatureProfile(tsa, policy);
+  const signatureFields = children(expect(fields[4], 0x30));
+  const signatureOid = algorithm(fields[4]);
+  if (algorithm(fields[2]) !== profile.digestOid ||
+      (profile.kind === 'rsa' ? ![OID.rsa, RSA_WITH[profile.digest]].includes(signatureOid) ||
+          (signatureFields.length !== 2 && profile.digest !== 'sha256')
+        : signatureOid !== profile.signatureOid || signatureFields.length !== 1))
     bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const attrs = attributes(fields[3]);
   const signature = content(expect(fields[5], 0x04));
   const signedAttrs = Buffer.from(raw(fields[3]));
   signedAttrs[0] = 0x31; // CMS signs the DER SET OF tag, not the IMPLICIT [0].
+  if (profile.kind === 'ecdsa') strictEcdsaSignature(signature);
   try {
-    if (!verify(mlDsa ? null : 'RSA-SHA256', signedAttrs, tsa.x509.publicKey, signature))
+    if (!verify(profile.kind === 'mldsa' ? null : profile.digest, signedAttrs, tsa.x509.publicKey, signature))
       bad('TIMESTAMP_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;
@@ -194,7 +234,7 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
   }
   if (oid(attrs.get(OID.contentType)) !== OID.tstInfo)
     bad('TIMESTAMP_CONTENT_TYPE_MISMATCH');
-  if (!content(expect(attrs.get(OID.messageDigest), 0x04)).equals((mlDsa ? sha512 : sha256)(signedContent)))
+  if (!content(expect(attrs.get(OID.messageDigest), 0x04)).equals(createHash(profile.digest).update(signedContent).digest()))
     bad('TIMESTAMP_CONTENT_DIGEST_MISMATCH');
   const signingCert = attrs.get(OID.signingCertificateV2);
   if (attrs.has(OID.signingCertificate) && signingCert)
@@ -242,9 +282,8 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   if (fields.length < 4 || fields.length > 6 || smallInteger(fields[0]) !== 3)
     bad('TIMESTAMP_CMS_UNSUPPORTED');
   const algorithms = children(expect(fields[1], 0x31));
-  // The SignedData digest is the TSA signer's: SHA-256 for RSA, SHA-512 for ML-DSA.
-  const cmsDigest = tsa.x509.publicKey.asymmetricKeyType.startsWith('ml-dsa-') ? SHA512_OID : OID.sha256;
-  if (algorithms.length !== 1 || algorithm(algorithms[0]) !== cmsDigest)
+  // The SignedData digest is the TSA signer's under the admitted profile.
+  if (algorithms.length !== 1 || algorithm(algorithms[0]) !== signatureProfile(tsa, policy).digestOid)
     bad('TIMESTAMP_CMS_DIGEST_UNSUPPORTED');
   const encapsulated = children(expect(fields[2], 0x30));
   if (encapsulated.length !== 2 || oid(encapsulated[0]) !== OID.tstInfo)
@@ -263,7 +302,7 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   tsaAuthority(tsa, issuer, policy, info.genTime);
   if (info.tsaName && !info.tsaName.equals(tsa.subject))
     bad('TIMESTAMP_TSA_NAME_MISMATCH');
-  const atsHashIndexDer = signerInfo(signerInfos[0], tsa, signedContent, admitAtsHashIndex);
+  const atsHashIndexDer = signerInfo(signerInfos[0], tsa, signedContent, admitAtsHashIndex, policy);
   if (info.policyOid !== policy.policyOid) bad('TIMESTAMP_POLICY_MISMATCH');
   if (info.messageImprint.name !== imprintAlgorithm) bad('TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED');
   if (!info.messageImprint.hash.equals(createHash(imprintAlgorithm).update(covered).digest()))
@@ -301,7 +340,8 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
       !/^[a-f0-9]{64}$/.test(policy.tsaSha256 ?? '') ||
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
-      !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0)
+      !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
+      !validDigest(policy.signatureDigest))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const recordSha256 = digest(responseDer);
   try {
@@ -404,7 +444,8 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
       !/^[a-f0-9]{64}$/.test(policy.tsaSha256 ?? '') ||
       typeof policy.policyOid !== 'string' || !/^\d+(?:\.\d+)+$/.test(policy.policyOid) ||
-      !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0)
+      !Number.isSafeInteger(policy.maxAccuracyMicros) || policy.maxAccuracyMicros < 0 ||
+      !validDigest(policy.signatureDigest))
     throw Object.assign(new Error('TIMESTAMP_INPUT'), {code: 'TIMESTAMP_INPUT'});
   const tokenSha256 = digest(tokenDer);
   try {

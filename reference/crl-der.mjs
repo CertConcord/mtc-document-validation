@@ -1,5 +1,6 @@
 import {verify} from 'node:crypto';
-import {MTC_ALGORITHMS, digest, OID as certificateOid} from './cert-der.mjs';
+import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
+  OID as certificateOid} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -92,7 +93,9 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   const keyType = issuer.x509.publicKey.asymmetricKeyType;
   const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
   const pure = directMtcCa || ml !== null;
-  if (signedAlgorithm !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256) ||
+  // TSA paths also admit the section 4.1 RSA and ECDSA profiles.
+  const classic = !pure && mlDsaIssuer ? classicSignatureProfile(issuer.x509.publicKey, outer[1]) : null;
+  if ((classic === null && signedAlgorithm !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256)) ||
       (pure && children(outer[1]).length !== 1))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signature = bitString(outer[2]);
@@ -103,17 +106,18 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   if (hasVersion && smallInteger(fields[at++]) !== 1) bad('CRL_VERSION_UNSUPPORTED');
   const inner = fields[at++];
   if (algorithm(inner) !== signedAlgorithm ||
-      (pure && children(inner).length !== 1))
+      ((pure || classic) && !raw(inner).equals(raw(outer[1]))))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (!raw(expect(fields[at++], 0x30)).equals(issuer.subject))
     bad('CRL_ISSUER_MISMATCH');
   const usage = issuer.extensions.get(certificateOid.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x02))
     bad('CRL_SIGNING_KEY_USAGE');
-  if (!pure && keyType !== 'rsa')
+  if (!pure && !classic && keyType !== 'rsa')
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(pure ? null : 'RSA-SHA256', raw(outer[0]),
+    if (!verify(pure ? null : classic ? classic.digest : 'RSA-SHA256', raw(outer[0]),
       issuer.x509.publicKey, signature.bytes))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {

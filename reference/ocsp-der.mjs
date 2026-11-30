@@ -1,5 +1,5 @@
 import {createHash, verify} from 'node:crypto';
-import {MTC_ALGORITHMS, certificate, admittedResponder, digest} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, admittedResponder, digest, classicSignatureProfile, strictEcdsaSignature} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -163,7 +163,10 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
   const pure = directMtcCa || ml !== null;
   const expectedAlgorithm = directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256;
-  if (signedAlgorithm !== expectedAlgorithm ||
+  // TSA paths also admit the section 4.1 RSA and ECDSA profiles.
+  const classic = !pure && mlDsaIssuer
+    ? classicSignatureProfile((responderDer ? certificate(responderDer) : issuer).x509.publicKey, basic[1]) : null;
+  if ((classic === null && signedAlgorithm !== expectedAlgorithm) ||
       (pure && children(basic[1]).length !== 1))
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
@@ -189,10 +192,11 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
   if (responderDer) admittedResponder(signer, issuer, producedAt);
-  if (!pure && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
+  if (!pure && !classic && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(pure ? null : 'RSA-SHA256', signed,
+    if (!verify(pure ? null : classic ? classic.digest : 'RSA-SHA256', signed,
       signer.x509.publicKey, signature.bytes))
       bad('OCSP_SIGNATURE_INVALID');
   } catch (error) {
