@@ -1,5 +1,5 @@
 import {createHash, verify} from 'node:crypto';
-import {certificate, admittedIssuer, digest, OID as certOID} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, OID as certOID} from './cert-der.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
   positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -18,6 +18,8 @@ const OID = {
 };
 const bad = code => { throw new DerError(code); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
+const sha512 = bytes => createHash('sha512').update(bytes).digest();
+const SHA512_OID = '2.16.840.1.101.3.4.2.3';
 
 function explicit(value, tag, inside) {
   expect(value, tag);
@@ -167,16 +169,22 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
   const sid = children(expect(fields[1], 0x30));
   if (sid.length !== 2 || !raw(expect(sid[0], 0x30)).equals(tsa.issuer) ||
       positiveInteger(sid[1]) !== tsa.serial) bad('TIMESTAMP_SIGNER_MISMATCH');
-  if (algorithm(fields[2]) !== OID.sha256 ||
-      ![OID.rsa, OID.rsaSha256].includes(algorithm(fields[4])) ||
-      tsa.x509.publicKey.asymmetricKeyType !== 'rsa')
+  // An RSA TSA signs with SHA-256; an ML-DSA-44 or ML-DSA-87 TSA signs the
+  // attributes as pure ML-DSA with the empty context and a SHA-512 digest (RFC 9882).
+  const keyType = tsa.x509.publicKey.asymmetricKeyType;
+  const mlDsa = keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] : null;
+  if (keyType === 'rsa') {
+    if (algorithm(fields[2]) !== OID.sha256 || ![OID.rsa, OID.rsaSha256].includes(algorithm(fields[4])))
+      bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  } else if (!mlDsa || algorithm(fields[2]) !== SHA512_OID || algorithm(fields[4]) !== mlDsa.oid ||
+      children(expect(fields[4], 0x30)).length !== 1)
     bad('TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const attrs = attributes(fields[3]);
   const signature = content(expect(fields[5], 0x04));
   const signedAttrs = Buffer.from(raw(fields[3]));
   signedAttrs[0] = 0x31; // CMS signs the DER SET OF tag, not the IMPLICIT [0].
   try {
-    if (!verify('RSA-SHA256', signedAttrs, tsa.x509.publicKey, signature))
+    if (!verify(mlDsa ? null : 'RSA-SHA256', signedAttrs, tsa.x509.publicKey, signature))
       bad('TIMESTAMP_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;
@@ -184,7 +192,7 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex = false) {
   }
   if (oid(attrs.get(OID.contentType)) !== OID.tstInfo)
     bad('TIMESTAMP_CONTENT_TYPE_MISMATCH');
-  if (!content(expect(attrs.get(OID.messageDigest), 0x04)).equals(sha256(signedContent)))
+  if (!content(expect(attrs.get(OID.messageDigest), 0x04)).equals((mlDsa ? sha512 : sha256)(signedContent)))
     bad('TIMESTAMP_CONTENT_DIGEST_MISMATCH');
   const signingCert = attrs.get(OID.signingCertificateV2);
   if (attrs.has(OID.signingCertificate) && signingCert)
@@ -232,7 +240,9 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   if (fields.length < 4 || fields.length > 6 || smallInteger(fields[0]) !== 3)
     bad('TIMESTAMP_CMS_UNSUPPORTED');
   const algorithms = children(expect(fields[1], 0x31));
-  if (algorithms.length !== 1 || algorithm(algorithms[0]) !== OID.sha256)
+  // The SignedData digest is the TSA signer's: SHA-256 for RSA, SHA-512 for ML-DSA.
+  const cmsDigest = tsa.x509.publicKey.asymmetricKeyType.startsWith('ml-dsa-') ? SHA512_OID : OID.sha256;
+  if (algorithms.length !== 1 || algorithm(algorithms[0]) !== cmsDigest)
     bad('TIMESTAMP_CMS_DIGEST_UNSUPPORTED');
   const encapsulated = children(expect(fields[2], 0x30));
   if (encapsulated.length !== 2 || oid(encapsulated[0]) !== OID.tstInfo)

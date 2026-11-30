@@ -1150,6 +1150,20 @@
     {"id":"retirement-mldsa-manifest-other-length","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-mldsa"},
     {"id":"retirement-mldsa-manifest-context","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-mldsa"},
     {"id":"retirement-mldsa-receipt-other-key","expected":"RETIREMENT_RECEIPT","component":"raw-retirement-mldsa"},
-    {"id":"retirement-mldsa-receipt-other-length","expected":"RETIREMENT_RECEIPT","component":"raw-retirement-mldsa"}
+    {"id":"retirement-mldsa-receipt-other-length","expected":"RETIREMENT_RECEIPT","component":"raw-retirement-mldsa"},
+    {"id":"timestamp-mldsa87-tsa","expected":"SIGNED_CLAIM","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa44-tsa","expected":"SIGNED_CLAIM","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signature-algorithm-rsa","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signature-algorithm-mldsa44","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-algorithm-null-parameters","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signer-digest-sha256","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-cms-digest-sha256","expected":"TIMESTAMP_CMS_DIGEST_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-message-digest-sha256","expected":"TIMESTAMP_CONTENT_DIGEST_MISMATCH","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signature-one-byte-short","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signature-by-other-key","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-signature-with-context","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-rsa-certificate-mldsa87-algorithm","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-ed25519-tsa-unsupported","expected":"TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-timestamp-mldsa"},
+    {"id":"timestamp-mldsa87-cades-b-t","expected":"CADES_BOUND_CLAIMS","component":"raw-timestamp-mldsa-cades"}
   ]
 }
