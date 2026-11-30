@@ -660,6 +660,18 @@ assert.equal(retirementMlDsaCases.format,'original-retirement-mldsa-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-mldsa')
   .map(x=>[x.id,x.expected]),retirementMlDsaCases.cases.map(x=>[x.id,x.expected]));
 for(const v of retirementMlDsaCases.cases)assert(Object.hasOwn(retirementMlDsa.bundles,v.bundle),v.id);
+const timestampMlDsa=json('vectors/raw-timestamp-mldsa.json');
+const timestampMlDsaCases=json('vectors/raw-timestamp-mldsa-cases.json');
+assert.equal(timestampMlDsa.format,'original-timestamp-mldsa-corpus-v1');
+assert.equal(timestampMlDsaCases.format,'original-timestamp-mldsa-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-timestamp-mldsa')
+  .map(x=>[x.id,x.expected]),timestampMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const item of [timestampMlDsa.covered,timestampMlDsa.issuer,timestampMlDsa.cadesSignedData,...Object.values(timestampMlDsa.tsas),...Object.values(timestampMlDsa.tokens)]){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
+for(const v of timestampMlDsaCases.cases)assert(Object.hasOwn(timestampMlDsa.tokens,v.token)&&Object.hasOwn(timestampMlDsa.policies,v.tsa),v.id);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
