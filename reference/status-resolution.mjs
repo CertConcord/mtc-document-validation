@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {X509Certificate, createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
 import {carriedDelegates, ocspSignedBy} from './ocsp-der.mjs';
@@ -24,6 +24,9 @@ function captureStream(value) {
     fail('HISTORY_INPUT');
   return stream;
 }
+
+// The SubjectPublicKeyInfo of a certificate, or null when it does not parse.
+const spkiOf = der => { try { return new X509Certificate(der).publicKey.export({format: 'der', type: 'spki'}); } catch { return null; } };
 
 // Reasons of a CA attempt that say only that the CA did not sign the record, or may not sign OCSP.
 const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNATURE_INVALID',
@@ -72,7 +75,10 @@ function observe(entry, context) {
   // ambiguous, and the selected one is then checked under every section 3.2 rule. When the stream lists
   // responder proofs, keyed by certificate SHA-256, the selected certificate must be listed.
   if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined) && signerFailure(result.reasons[0])) {
-    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der)}), x => x.signs);
+    // A carried certificate of the CA's own key is the CA, not a delegate: the CA attempt already decided it.
+    const caKey = spkiOf(issuerDer);
+    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der)}),
+      x => x.signs && !spkiOf(x.der)?.equals(caKey));
     if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
     if (selected) {
       let proof = {};

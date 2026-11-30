@@ -142,6 +142,24 @@
       "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
     },
     {
+      "id": "relative-responder-history-delegate-without-nocheck",
+      "head": "delegate-without-nocheck",
+      "target": "standalone",
+      "expected": "OCSP_RESPONDER_NOCHECK_UNSUPPORTED"
+    },
+    {
+      "id": "relative-responder-history-delegate-cosigner-signed",
+      "head": "delegate-cosigner-signed",
+      "target": "standalone",
+      "expected": "MTC_STATUS_DELEGATION_DIRECT_SIGNATURE"
+    },
+    {
+      "id": "relative-responder-history-ca-without-signing-carries-ca-certificate",
+      "head": "ca-without-signing-with-ca-certificate",
+      "target": "standalone",
+      "expected": "OCSP_SIGNING_KEY_USAGE"
+    },
+    {
       "id": "relative-responder-history-ca-signed-with-ca-certificate",
       "head": "ca-with-ca-certificate",
       "issuer": "ca-signing",

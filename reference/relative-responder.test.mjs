@@ -62,8 +62,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
   }
 });
 
-// Section 3.3.3: a stream lists its responder proofs by certificate SHA-256; target 'standalone' uses the
-// standalone target, whose own policy would otherwise prove a standalone responder.
+// Section 3.3.3: a stream lists its responder proofs by certificate SHA-256 (none: no list); target 'standalone'
+// uses the standalone target, whose own policy otherwise proves a standalone responder.
 const proofOf = id => id === 'responder-relative'
   ? {certificateSha256: corpus.objects[id].sha256, relative: responderRelative('responderCheckpoints')}
   : {certificateSha256: corpus.objects[id].sha256, mtcPolicy: structuredClone(inputs.standalonePolicy)};
@@ -72,7 +72,7 @@ for (const vector of vectors.historyCases) test(vector.id, () => {
   const standalone = vector.target === 'standalone';
   const run = () => resolveStatusHistory({targetDer: d(standalone ? 'target-standalone' : 'target-relative'), issuerDer: d(issuer),
     evaluatedAt: h.evaluatedAt, ...(standalone ? {mtcPolicy: structuredClone(inputs.standalonePolicy)} : {relative: relativeTarget()}),
-    responderProofs: vector.proofs.map(proofOf),
+    ...(vector.proofs ? {responderProofs: vector.proofs.map(proofOf)} : {}),
     statusPolicy: {profileId: 'documents:v1', role: 'certificate-status', subjectId: standalone ? 'serial:281474976710659' : 'serial:281474976710656',
       scope: 'issuer:mtc-ca-0102', sourceId: 'relative-ocsp', kind: 'OCSP', compromiseMode: 'use-invalidity-date',
       issuerSha256: corpus.objects[issuer].sha256},

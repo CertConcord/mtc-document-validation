@@ -2101,6 +2101,9 @@
     {"id":"relative-responder-history-renewed-certificate-not-listed","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
     {"id":"relative-responder-history-standalone-target-listed","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"},
     {"id":"relative-responder-history-standalone-target-not-listed","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-delegate-without-nocheck","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-delegate-cosigner-signed","expected":"MTC_STATUS_DELEGATION_DIRECT_SIGNATURE","component":"raw-relative-responder"},
+    {"id":"relative-responder-history-ca-without-signing-carries-ca-certificate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-relative-responder"},
     {"id":"relative-responder-history-ca-signed-with-ca-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-relative-responder"}
   ]
 }
