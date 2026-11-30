@@ -69,7 +69,7 @@ export function assessRawTsaRetirement(input) {
         !target.x509.verify(issuer.x509.publicKey))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     crl = parseCrl({recordDer: crlDer, target, issuer,
-      allowNoDistributionPoint: true});
+      allowNoDistributionPoint: true, mlDsaIssuer: true});
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' :

@@ -62,8 +62,10 @@ function revokedEntry(value) {
     hasExtensions: fields.length === 3};
 }
 
+// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
+// own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 export function parseCrl({recordDer, target, issuer, directMtcCa = false,
-  allowNoDistributionPoint = false}) {
+  allowNoDistributionPoint = false, mlDsaIssuer = false}) {
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
@@ -71,8 +73,11 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // A direct MTC CA signs with the algorithm of its admitted key.
   const direct = directMtcCa ? MTC_ALGORITHMS[issuer.x509.publicKey.asymmetricKeyType] : null;
   if (directMtcCa && !direct) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  if (signedAlgorithm !== (directMtcCa ? direct.oid : OID.rsaSha256) ||
-      (directMtcCa && children(outer[1]).length !== 1))
+  const keyType = issuer.x509.publicKey.asymmetricKeyType;
+  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
+  const pure = directMtcCa || ml !== null;
+  if (signedAlgorithm !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256) ||
+      (pure && children(outer[1]).length !== 1))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signature = bitString(outer[2]);
   if (signature.unused !== 0) bad('DER_MALFORMED');
@@ -82,17 +87,17 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   if (hasVersion && smallInteger(fields[at++]) !== 1) bad('CRL_VERSION_UNSUPPORTED');
   const inner = fields[at++];
   if (algorithm(inner) !== signedAlgorithm ||
-      (directMtcCa && children(inner).length !== 1))
+      (pure && children(inner).length !== 1))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (!raw(expect(fields[at++], 0x30)).equals(issuer.subject))
     bad('CRL_ISSUER_MISMATCH');
   const usage = issuer.extensions.get(certificateOid.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x02))
     bad('CRL_SIGNING_KEY_USAGE');
-  if (!directMtcCa && issuer.x509.publicKey.asymmetricKeyType !== 'rsa')
+  if (!pure && keyType !== 'rsa')
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   try {
-    if (!verify(directMtcCa ? null : 'RSA-SHA256', raw(outer[0]),
+    if (!verify(pure ? null : 'RSA-SHA256', raw(outer[0]),
       issuer.x509.publicKey, signature.bytes))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {
