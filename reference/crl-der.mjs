@@ -172,7 +172,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
   negativeEvidence = false, allowDelta = false, crlIssuer = null}) {
   const issuer = crlIssuer ?? targetIssuer;
-  if (crlIssuer && (negativeEvidence || allowDelta || allowNoDistributionPoint || ignoreTargetDistributionPoint))
+  if (crlIssuer && (negativeEvidence || allowNoDistributionPoint || ignoreTargetDistributionPoint))
     bad('CRL_INDIRECT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -246,10 +246,10 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (crlIssuer && partitionUris === null) bad('CRL_INDIRECT_FLAG_MISSING');
   // removeFromCRL (RFC 5280 section 5.3.1) appears only in a delta CRL, which this record must be
   // and read for pairing; section 6.3 negative evidence still leaves such a record unused.
-  const removedSerials = entries.filter(entry => entry.reason === 8).map(entry => entry.serial);
-  if (removedSerials.length && (baseCrlNumber === null || negativeEvidence))
+  const removedEntries = entries.filter(entry => entry.reason === 8).map(({serial, issuer: name}) => ({serial, issuer: name}));
+  if (removedEntries.length && (baseCrlNumber === null || negativeEvidence))
     bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
-  const holdSerials = entries.filter(entry => entry.reason === 6).map(entry => entry.serial);
+  const heldEntries = entries.filter(entry => entry.reason === 6).map(({serial, issuer: name}) => ({serial, issuer: name}));
   // The issuer-wide, no-CDP path is used only by a caller that explicitly
   // admits this direct complete CRL source. IDP and delta CRLs were rejected
   // above, and the caller must bind the target to this issuer independently.
@@ -267,7 +267,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedSerials, holdSerials, released: matches[0]?.reason === 8,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8,
     status: matches.length && matches[0].reason !== 8 ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
@@ -373,8 +373,8 @@ export function isDeltaCrl(recordDer) {
 }
 
 // The http(s) URIs of the target's freshestCRL (RFC 5280 section 4.2.1.15), same syntax as the CDP.
-export function freshestUris(target) {
-  return distributionUris(target, certificateOid.freshestCrl);
+export function freshestUris(target, crlIssuerName = null) {
+  return distributionUris(target, certificateOid.freshestCrl, crlIssuerName);
 }
 
 // A complete base CRL and a delta CRL for it (draft-66, RFC 5280 sections 5.2.4 and 6.3.3): both
@@ -395,8 +395,10 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
       delta.thisUpdate < base.thisUpdate ||
       !(base.partitionDer === null ? delta.partitionDer === null : delta.partitionDer?.equals(base.partitionDer)))
     bad('CRL_DELTA_UNSUPPORTED');
-  // A delta releases only a certificate its base holds (RFC 5280 section 6.3.3).
-  if (delta.removedSerials.some(serial => !base.holdSerials.includes(serial)))
+  // A delta releases only a certificate its base holds (RFC 5280 section 6.3.3); an entry is its serial and its
+  // attributed issuer (draft-96), so in an indirect CRL a serial under another issuer is another certificate.
+  if (delta.removedEntries.some(r => !base.heldEntries.some(h => h.serial === r.serial &&
+      sameDirectoryName(h.issuer, r.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED'))))
     bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   const decided = delta.status === 'REVOKED' ? delta : base;
   const release = delta.released ? {status: 'GOOD', revocationTime: null, reason: null, invalidityDate: null,

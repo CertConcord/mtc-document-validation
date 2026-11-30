@@ -145,7 +145,7 @@
       "record": "crl-good",
       "delta": "crl-delta",
       "expected": "UNSUPPORTED",
-      "reason": "CRL_INDIRECT_UNSUPPORTED"
+      "reason": "CRL_DELTA_UNSUPPORTED"
     }
   ],
   "historyCases": [
