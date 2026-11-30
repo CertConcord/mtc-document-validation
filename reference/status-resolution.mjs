@@ -39,12 +39,12 @@ function observe(entry, context) {
   const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
     : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
-  // A held certificate (draft-67) has no suspended-interval fact here; the record is not used.
-  if (['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0])) fail('HISTORY_STATUS_RECORD');
-  if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
+  // draft-68 candidate: a held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
+  const held = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0]);
+  if (!held && result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
   if (!['GOOD', 'REVOKED', 'UNKNOWN'].includes(result.status)) fail('HISTORY_STATUS_RECORD');
   const issuedAt = stream.kind === 'OCSP' ? result.producedAt : result.thisUpdate;
-  return {status: result.status, issuedAt, thisUpdate: result.thisUpdate,
+  return {status: held ? 'HELD' : result.status, holdTime: held ? result.holdTime : null, issuedAt, thisUpdate: result.thisUpdate,
     nextUpdate: result.nextUpdate, revocationTime: result.revocationTime,
     invalidityDate: result.invalidityDate, recordSha256: result.recordSha256};
 }
@@ -98,7 +98,11 @@ export function resolveStatusHistory(input) {
 
   const base = {profileId: stream.profileId, role: stream.role, subjectId: stream.subjectId,
     scope: stream.scope, sourceId: stream.sourceId};
-  const facts = [selected.status === 'REVOKED'
+  // A hold leaves the state unknown from its date through the record's nextUpdate.
+  const facts = [selected.status === 'HELD'
+    ? {...base, stateFrom: selected.holdTime, stateUntil: selected.nextUpdate,
+      knowledgeFrom: selected.issuedAt, knowledgeThrough, decision: 'UNKNOWN'}
+    : selected.status === 'REVOKED'
     ? {...base, stateFrom: effectiveRevocation(selected, stream.compromiseMode), stateUntil: FOREVER,
       knowledgeFrom: selected.issuedAt, knowledgeThrough, decision: 'DENY'}
     : {...base, stateFrom: selected.thisUpdate, stateUntil: selected.nextUpdate,
@@ -114,6 +118,7 @@ export function resolveStatusHistory(input) {
       const record = observe(entry, context);
       if (!record) continue;
       if (record.issuedAt <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
+      if (record.status === 'HELD' && record.holdTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
       if (record.status !== 'REVOKED') continue;
       if (record.revocationTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
       if (stream.compromiseMode === 'use-invalidity-date' && record.invalidityDate !== null &&
