@@ -245,6 +245,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
   if (kind === 'CRL' && !negativeEvidence && observation.thisUpdate > targetNotAfter &&
       (directMtcCa || observation.expiredCertsOnCrl === null || observation.expiredCertsOnCrl > targetNotAfter))
     return decision('INDETERMINATE', 'CRL_TARGET_EXPIRED_BEFORE_CRL', observed);
+  // Likewise an OCSP response produced after the target's notAfter speaks for it only when the responder keeps the status
+  // of certificates that expired at or after an archiveCutoff at or before that notAfter (draft-100).
+  if (kind === 'OCSP' && !negativeEvidence && observation.producedAt > targetNotAfter &&
+      (directMtcCa || observation.archiveCutoff === null || observation.archiveCutoff > targetNotAfter))
+    return decision('INDETERMINATE', 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE', observed);
   // A listed entry decides whatever its reason (RFC 5280 section 6.3.3); the absence of one shows no revocation only
   // when the reasons covered reach every reason (interim_reasons_mask), draft-97.
   if (kind === 'CRL' && observation.reasonsMask && !ALL_REASON_FLAGS.every(f => observation.reasonsMask.includes(f)))

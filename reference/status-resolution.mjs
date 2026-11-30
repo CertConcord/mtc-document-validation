@@ -135,8 +135,8 @@ function observe(entry, context) {
   }
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
   // A CRL issued after the target expired that may have dropped it shows nothing about the target (draft-99).
-  if (result.reasons[0] === 'CRL_TARGET_EXPIRED_BEFORE_CRL')
-    return {status: 'EXPIRED_BEFORE_CRL', issuedAt: result.thisUpdate, thisUpdate: result.thisUpdate,
+  if (['CRL_TARGET_EXPIRED_BEFORE_CRL', 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE'].includes(result.reasons[0]))
+    return {status: 'EXPIRED_BEFORE_RECORD', reason: result.reasons[0], issuedAt: stream.kind === 'OCSP' ? result.producedAt : result.thisUpdate, thisUpdate: result.thisUpdate,
       nextUpdate: result.nextUpdate, recordSha256: result.recordSha256};
   // A held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
   const held = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0]);
@@ -145,6 +145,7 @@ function observe(entry, context) {
   const issuedAt = stream.kind === 'OCSP' ? result.producedAt : result.thisUpdate;
   return {status: held ? 'HELD' : result.status, holdTime: held ? result.holdTime : null, issuedAt, thisUpdate: result.thisUpdate,
     nextUpdate: result.nextUpdate, revocationTime: result.revocationTime, expiredCertsOnCrl: result.expiredCertsOnCrl ?? null,
+    archiveCutoff: result.archiveCutoff ?? null,
     invalidityDate: result.invalidityDate, recordSha256: result.recordSha256};
 }
 
@@ -203,8 +204,8 @@ export function resolveStatusHistory(input) {
 
   const observed = logged.entries.map(entry => observe(entry, context)).filter(Boolean);
   // A CRL issued after the target expired that may have dropped it is not evidence and displaces no earlier record.
-  const records = observed.filter(r => r.status !== 'EXPIRED_BEFORE_CRL');
-  if (!records.length) return bounded(observed.length ? 'CRL_TARGET_EXPIRED_BEFORE_CRL' : 'HISTORY_STATUS_NOT_LOGGED');
+  const records = observed.filter(r => r.status !== 'EXPIRED_BEFORE_RECORD');
+  if (!records.length) return bounded(observed.length ? observed[0].reason : 'HISTORY_STATUS_NOT_LOGGED');
   const latestTime = Math.max(...records.map(r => r.issuedAt));
   const latest = records.filter(r => r.issuedAt === latestTime);
   if (new Set(latest.map(r => r.status)).size > 1) fail('HISTORY_STATUS_CONFLICT');
@@ -225,7 +226,7 @@ export function resolveStatusHistory(input) {
       knowledgeFrom: selected.issuedAt, knowledgeThrough, decision: 'DENY'}
     // A CRL issued after the target expired that keeps it complete (expiredCertsOnCRL at or before its notAfter) shows
     // no revocation over the target's validity; no state after expiry is claimed (draft-99).
-    : selected.status === 'GOOD' && stream.kind === 'CRL' && selected.thisUpdate > context.targetNotAfter
+    : selected.status === 'GOOD' && selected.issuedAt > context.targetNotAfter
     ? {...base, stateFrom: context.targetNotBefore, stateUntil: context.targetNotAfter,
       knowledgeFrom: selected.issuedAt, knowledgeThrough, decision: 'ALLOW'}
     : {...base, stateFrom: selected.thisUpdate, stateUntil: selected.nextUpdate,
