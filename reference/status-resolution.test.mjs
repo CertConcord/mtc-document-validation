@@ -77,6 +77,9 @@ for (const vector of vectors.cases) test(vector.id, () => {
   const ask = (stateAt, knownAt) => assessHistory({stateAt, knownAt, policy,
     facts: result.facts}).decision;
   assert.equal(ask(vector.history.stateAt, vector.history.knownAt), vector.history.expected);
+  // draft-68: a held record is UNKNOWN within [holdTime, nextUpdate) and has no fact after it.
+  if (vector.history.reason) assert.equal(assessHistory({stateAt: vector.history.stateAt, knownAt: vector.history.knownAt,
+    policy, facts: result.facts}).reasons[0].code, vector.history.reason);
   if (vector.historyLater)
     assert.equal(ask(vector.history.stateAt, vector.historyLater.knownAt), vector.historyLater.expected);
 });
