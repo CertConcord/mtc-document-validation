@@ -1,5 +1,7 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {TextDecoder, types} from 'node:util';
+import {MTC_ALGORITHMS} from './cert-der.mjs';
+import {jsonObjectEnd} from './record-entry.mjs';
 
 const DOMAIN = Buffer.from('MTC-DV-AUTHORITY-HISTORY-v1\0', 'ascii');
 const LINK = Buffer.from('MTC-DV-AUTHORITY-LINK-v1\0', 'ascii');
@@ -67,7 +69,8 @@ function admittedKey(derBase64) {
   let key;
   try {key = createPublicKey({key:der, format:'der', type:'spki'});}
   catch {error('AUTHORITY_KEY');}
-  if (key.asymmetricKeyType !== 'ed25519' ||
+  // Ed25519, ML-DSA-44 or ML-DSA-87 in canonical DER (section 4 table).
+  if (!Object.hasOwn(MTC_ALGORITHMS, key.asymmetricKeyType) ||
       !key.export({format:'der', type:'spki'}).equals(der)) error('AUTHORITY_KEY');
   return key;
 }
@@ -76,16 +79,22 @@ function link(raw, signature) {
   return createHash('sha256').update(LINK).update(raw).update(signature).digest('hex');
 }
 
-// One logged entry is an original record followed by its 64-byte signature.
+// One logged entry is an original record followed by its source signature; the
+// record ends where the JSON tokenizer says, and the rest is the signature, whose
+// length the source key fixes when the entry is verified.
 export function parseAuthorityEntry(entry) {
-  if (!Buffer.isBuffer(entry) || entry.length <= 64) error('AUTHORITY_ENCODING');
-  const raw = Buffer.from(entry.subarray(0, -64));
-  const signature = Buffer.from(entry.subarray(-64));
+  if (!Buffer.isBuffer(entry)) error('AUTHORITY_ENCODING');
+  const end = jsonObjectEnd(entry);
+  if (end < 0 || end === entry.length) error('AUTHORITY_ENCODING');
+  const raw = Buffer.from(entry.subarray(0, end));
+  const signature = Buffer.from(entry.subarray(end));
   return {raw, signature, record: parseRecord(raw), digest: link(raw, signature)};
 }
 
 export function verifyAuthorityEntry({raw, signature}, publicKeySpkiBase64) {
-  if (!verify(null, Buffer.concat([DOMAIN, raw]), admittedKey(publicKeySpkiBase64), signature))
+  const key = admittedKey(publicKeySpkiBase64);
+  if (signature.length !== MTC_ALGORITHMS[key.asymmetricKeyType].signatureLength) error('AUTHORITY_ENCODING');
+  if (!verify(null, Buffer.concat([DOMAIN, raw]), key, signature))
     error('AUTHORITY_SIGNATURE');
 }
 
@@ -130,13 +139,13 @@ export function assessRawAuthorityHistory(input) {
     if (!envelope || typeof envelope !== 'object') error('AUTHORITY_INPUT');
     const raw = strictBase64(envelope.rawBase64);
     const signature = strictBase64(envelope.signatureBase64);
-    if (signature.length !== 64) error('AUTHORITY_SIGNATURE');
     const record = parseRecord(raw);
     const id = JSON.stringify([record.profileId,record.role,record.subjectId,
       record.scope,record.sourceId]);
     const stream = requirements.get(id);
     if (!stream) continue;
-    if (!verify(null, Buffer.concat([DOMAIN,raw]), stream.key, signature))
+    if (signature.length !== MTC_ALGORITHMS[stream.key.asymmetricKeyType].signatureLength ||
+        !verify(null, Buffer.concat([DOMAIN,raw]), stream.key, signature))
       error('AUTHORITY_SIGNATURE');
     stream.chain.push({record, digest:link(raw,signature)});
   }

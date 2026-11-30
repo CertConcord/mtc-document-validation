@@ -1135,6 +1135,21 @@
     {"id":"custody-mldsa-head-signature-other-key","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa"},
     {"id":"custody-mldsa-head-signature-with-context","expected":"PUBLICATION_HEAD","component":"raw-custody-mldsa"},
     {"id":"custody-mldsa-monitor-signature-other-key","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa"},
-    {"id":"custody-mldsa-monitor-signature-with-context","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa"}
+    {"id":"custody-mldsa-monitor-signature-with-context","expected":"PUBLICATION_MONITOR","component":"raw-custody-mldsa"},
+    {"id":"authority-mldsa-sources-bound","expected":"BOUND_CLAIMS","component":"raw-authority-mldsa"},
+    {"id":"authority-mldsa-issuer-signature-other-key","expected":"AUTHORITY_SIGNATURE","component":"raw-authority-mldsa"},
+    {"id":"authority-mldsa-issuer-signature-other-length","expected":"AUTHORITY_SIGNATURE","component":"raw-authority-mldsa"},
+    {"id":"authority-mldsa-issuer-signature-with-context","expected":"AUTHORITY_SIGNATURE","component":"raw-authority-mldsa"},
+    {"id":"authority-entry-mldsa87-brace-in-string","expected":"VERIFIED","component":"raw-authority-mldsa-entry"},
+    {"id":"authority-entry-mldsa44","expected":"VERIFIED","component":"raw-authority-mldsa-entry"},
+    {"id":"authority-entry-trailing-byte","expected":"AUTHORITY_ENCODING","component":"raw-authority-mldsa-entry"},
+    {"id":"authority-entry-signature-other-length","expected":"AUTHORITY_ENCODING","component":"raw-authority-mldsa-entry"},
+    {"id":"authority-entry-non-canonical-json","expected":"AUTHORITY_ENCODING","component":"raw-authority-mldsa-entry"},
+    {"id":"retirement-mldsa-inventory-and-archive","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-mldsa"},
+    {"id":"retirement-mldsa-manifest-other-key","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-mldsa"},
+    {"id":"retirement-mldsa-manifest-other-length","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-mldsa"},
+    {"id":"retirement-mldsa-manifest-context","expected":"RETIREMENT_MANIFEST","component":"raw-retirement-mldsa"},
+    {"id":"retirement-mldsa-receipt-other-key","expected":"RETIREMENT_RECEIPT","component":"raw-retirement-mldsa"},
+    {"id":"retirement-mldsa-receipt-other-length","expected":"RETIREMENT_RECEIPT","component":"raw-retirement-mldsa"}
   ]
 }

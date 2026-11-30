@@ -1,6 +1,7 @@
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {TextDecoder,types} from 'node:util';
 import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
+import {MTC_ALGORITHMS} from './cert-der.mjs';
 
 const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
 const RECEIPT_DOMAIN=Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0','ascii');
@@ -42,7 +43,8 @@ function key(value){
   let parsed;
   try{parsed=createPublicKey({key:der,format:'der',type:'spki'});}
   catch{fail('RETIREMENT_KEY');}
-  if(parsed.asymmetricKeyType!=='ed25519'||
+  // Ed25519, ML-DSA-44 or ML-DSA-87 in canonical DER (section 4 table).
+  if(!Object.hasOwn(MTC_ALGORITHMS,parsed.asymmetricKeyType)||
      !parsed.export({format:'der',type:'spki'}).equals(der))fail('RETIREMENT_KEY');
   return {parsed,der};
 }
@@ -59,7 +61,7 @@ function signed(envelope,domain,publicKey,keys,code){
   if(!envelope||typeof envelope!=='object')fail(code);
   const raw=bytes(envelope.raw,code);
   const signature=bytes(envelope.signature,code);
-  if(signature.length!==64||
+  if(signature.length!==MTC_ALGORITHMS[publicKey.asymmetricKeyType].signatureLength||
      !verify(null,Buffer.concat([domain,raw]),publicKey,signature))fail(code);
   return {record:record(raw,keys,code),raw,signature};
 }
