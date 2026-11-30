@@ -5,12 +5,15 @@ import {MTC_ALGORITHMS} from './cert-der.mjs';
 
 const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
 const MANIFEST_DOMAIN_V2=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0','ascii');
+const MANIFEST_DOMAIN_V3=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v3\0','ascii');
 const RECEIPT_DOMAIN=Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0','ascii');
 const manifestKeys=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','items'];
 // draft-70 candidate: a renewal inventory names its sequence and its predecessor's SHA-256.
 const manifestKeysV2=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','sequence','previousInventorySha256','items'];
+// draft-72 candidate: a version 3 inventory may name the next inventory key's SPKI SHA-256.
+const manifestKeysV3=[...manifestKeysV2.slice(0,-1),'nextInventoryKeySpkiSha256','items'];
 const itemKeys=['id','role','sha256','retainThrough'];
 const receiptKeys=['version','archiveId','itemId','sha256','observedAt'];
 const requiredRoles=['original-document','detached-signature','mtc-certificate',
@@ -86,6 +89,24 @@ function signed(envelope,domain,publicKey,keys,code){
      !verify(null,Buffer.concat([domain,raw]),publicKey,signature))fail(code);
   return {record:record(raw,keys,code),raw,signature};
 }
+// Version 3 rotation policy: next inventory keys by digest, each distinct from the archive, log
+// and monitor keys; an optional pin of admitted digests and of algorithms.
+function rotationPolicy(policy,keys){
+  const allowed=policy.inventoryRotationAllowed;
+  const list=policy.inventoryRotationKeys,pin=policy.inventoryRotationKeySha256s;
+  const algorithms=policy.inventoryAllowedAlgorithms;
+  if(![undefined,true,false].includes(allowed)||(list!==undefined&&!Array.isArray(list))||
+     (pin!==undefined&&(!Array.isArray(pin)||!pin.every(hex)))||
+     (algorithms!==undefined&&(!Array.isArray(algorithms)||!algorithms.every(a=>Object.hasOwn(MTC_ALGORITHMS,a)))))
+    fail('RETIREMENT_INPUT');
+  const map=new Map();
+  for(const value of list??[]){
+    const k=key(value);
+    if(keys.slice(1).some(other=>other.equals(k.der)))fail('RETIREMENT_KEY');
+    map.set(sha(k.der),k);
+  }
+  return {allowed:allowed===true,keys:map,pin,algorithms};
+}
 function snapshotPublication(value){
   if(!value)fail('RETIREMENT_INPUT');
   const sourceEntries=value.entries;
@@ -122,7 +143,7 @@ function expectedPublicationItems(publication){
 // can establish availability of that set at one claimed check time only.
 // Neither the inventory nor the claimed final head proves all real actions.
 export function assessRawRetirementClosure({policy,publication,manifest,retrieved,checkAt}){
-  return close({policy,publication,retrieved,checkAt},[manifest],false);
+  return close({policy,publication,retrieved,checkAt},[manifest],1);
 }
 
 // draft-70 candidate: a renewal chain of version 2 inventories under the same inventory key. Each
@@ -134,10 +155,23 @@ export function assessRetirementChain({policy,publication,chain,retrieved,checkA
   const manifests=[];
   const count=chain.length;
   for(let i=0;i<count;i++)manifests.push(chain[i]);
-  return close({policy,publication,retrieved,checkAt},manifests,true);
+  return close({policy,publication,retrieved,checkAt},manifests,2);
 }
 
-function close({policy,publication,retrieved,checkAt},manifests,renewal){
+// draft-72 candidate: a renewal chain of version 3 inventories whose inventory key may rotate.
+// A link naming nextInventoryKeySpkiSha256 hands over to that key, which signs the next link;
+// the key comes only from policy.inventoryRotationKeys by digest, optionally pinned and
+// restricted, and only when policy.inventoryRotationAllowed is true.
+export function assessRotatingRetirementChain({policy,publication,chain,retrieved,checkAt}){
+  if(!Array.isArray(chain)||!chain.length)fail('RETIREMENT_INPUT');
+  const manifests=[];
+  const count=chain.length;
+  for(let i=0;i<count;i++)manifests.push(chain[i]);
+  return close({policy,publication,retrieved,checkAt},manifests,3);
+}
+
+function close({policy,publication,retrieved,checkAt},manifests,version){
+  const renewal=version>1;
   if(!policy||!Array.isArray(retrieved))
     fail('RETIREMENT_INPUT');
   const selectedRequired=policy.required;
@@ -182,10 +216,42 @@ function close({policy,publication,retrieved,checkAt},manifests,renewal){
   const witness=assessRawPublicationWitness({
     policy:{logId,monitorId,logPublicKeySpkiBase64:logSpki,
       monitorPublicKeySpkiBase64:monitorSpki},...original,anchor,knownAt:checkAt});
-  const claims=manifests.map(envelope=>signed(envelope,renewal?MANIFEST_DOMAIN_V2:MANIFEST_DOMAIN,
-    inventoryKey.parsed,renewal?manifestKeysV2:manifestKeys,'RETIREMENT_MANIFEST'));
+  const rotation=version===3?rotationPolicy(policy,keys):null;
+  const domain=[null,MANIFEST_DOMAIN,MANIFEST_DOMAIN_V2,MANIFEST_DOMAIN_V3][version];
+  const order=[null,manifestKeys,manifestKeysV2,manifestKeysV3][version];
+  const claims=[];
+  let current=inventoryKey.parsed;
+  const retired=[];
+  let pending=null;
+  for(const [index,envelope] of manifests.entries()){
+    let claim;
+    try{claim=signed(envelope,domain,current,order,'RETIREMENT_MANIFEST');}
+    catch(error){
+      // A link signed by an inventory key the chain has already retired breaks the chain.
+      if(retired.some(old=>{try{signed(envelope,domain,old,order,'RETIREMENT_MANIFEST');return true;}catch{return false;}}))
+        fail('RETIREMENT_CHAIN_BROKEN');
+      throw error;
+    }
+    claims.push(claim);
+    if(version!==3)continue;
+    const next=claim.record.nextInventoryKeySpkiSha256;
+    if(next===null)continue;
+    if(!hex(next))fail('RETIREMENT_MANIFEST');
+    if(!rotation.allowed)fail('RETIREMENT_ROTATION_UNSUPPORTED');
+    // A rotation announced in the last link has no successor yet: it does not affect the closure
+    // and is reported as pending.
+    if(index===manifests.length-1){pending=next;continue;}
+    const nextKey=rotation.keys.get(next);
+    if(!nextKey||(rotation.pin&&!rotation.pin.includes(next)))fail('RETIREMENT_ROTATION_KEY_UNKNOWN');
+    if(rotation.algorithms&&!rotation.algorithms.includes(nextKey.parsed.asymmetricKeyType))
+      fail('RETIREMENT_ROTATION_ALGORITHM');
+    if(nextKey.parsed.export({format:'der',type:'spki'}).equals(current.export({format:'der',type:'spki'})))
+      fail('RETIREMENT_MANIFEST');
+    retired.push(current);
+    current=nextKey.parsed;
+  }
   for(const [index,{record:c}] of claims.entries()){
-    if(c.version!==(renewal?2:1)||c.profileId!==profileId||c.issuerId!==issuerId||
+    if(c.version!==version||c.profileId!==profileId||c.issuerId!==issuerId||
        c.logId!==logId||c.retiredAt!==retiredAt||
        c.documentThrough!==documentThrough||!time(c.declaredAt)||
        c.declaredAt<retiredAt||c.declaredAt<witness.observedAt||
@@ -237,7 +303,8 @@ function close({policy,publication,retrieved,checkAt},manifests,renewal){
     byId.set(item.id,item);
     prior=item.id;
   }
-  const chained=renewal?{chainLength:claims.length,manifestSha256s:claims.map(x=>sha(x.raw))}:{};
+  const chained=renewal?{chainLength:claims.length,manifestSha256s:claims.map(x=>sha(x.raw)),
+    ...(version===3?{pendingInventoryKeySpkiSha256:pending}:{})}:{};
   if(checkAt>documentThrough)return {decision:'OUT_OF_SCOPE',
     publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
     manifestSha256:sha(claim.raw),...chained,checkAt,reasons:[]};
