@@ -14,8 +14,50 @@ const OID = {
   deltaCrlIndicator: '2.5.29.27',
   certificateIssuer: '2.5.29.29',
   reason: '2.5.29.21',
-  invalidityDate: '2.5.29.24'
+  invalidityDate: '2.5.29.24',
+  toBeRevoked: '2.5.29.58'
 };
+
+// toBeRevoked (ITU-T X.509 (10/2019) section 9.5.2.6, draft-102): groups of certificates the CRL issuer announces it
+// will revoke at revocationTime R; between R and the CRL's nextUpdate they are revoked. Each group gives its issuer
+// (null for the CRL issuer, the directoryName, or 'other' for another GeneralName form), its reason (or null), R and
+// either serial numbers, an inclusive serial range, or a name subtree ('subtree', which this reference cannot
+// evaluate). R must be later than thisUpdate (DER_MALFORMED).
+function toBeRevokedGroups(value, thisUpdate) {
+  const integer = node => BigInt('0x' + positiveInteger(node));
+  return children(one(value, 0x30)).map(group => {
+    const fields = children(expect(group, 0x30));
+    let at = 0, issuer = null, reason = null;
+    if (fields[at]?.tag === 0xa0) {
+      const names = children(fields[at++]);
+      if (names.length !== 1) bad('DER_MALFORMED');
+      issuer = names[0].tag === 0xa4 ? Buffer.from(raw(one(content(names[0]), 0x30))) : 'other';
+    }
+    if (fields[at]?.tag === 0xa1) {
+      const info = children(fields[at++]);
+      if (!info.length || info[0].tag !== 0x0a) bad('DER_MALFORMED');
+      reason = smallInteger(info[0], 0x0a);
+    }
+    const time = encodedTime(expect(fields[at++], 0x18));
+    if (time <= thisUpdate) bad('DER_MALFORMED');
+    const choice = fields[at++];
+    if (!choice || at !== fields.length) bad('DER_MALFORMED');
+    if (choice.tag === 0xa0) {
+      const serials = children(choice).map(x => integer(expect(x, 0x02)));
+      if (!serials.length) bad('DER_MALFORMED');
+      return {issuer, reason, time, serials};
+    }
+    if (choice.tag === 0xa1) {
+      const ends = children(choice);
+      if (ends.length !== 2 || ends[0].tag !== 0x80 || ends[1].tag !== 0x81) bad('DER_MALFORMED');
+      const start = BigInt('0x' + (content(ends[0]).toString('hex') || '0')), end = BigInt('0x' + (content(ends[1]).toString('hex') || '0'));
+      if (start > end) bad('DER_MALFORMED');
+      return {issuer, reason, time, start, end};
+    }
+    if (choice.tag === 0xa2) return {issuer, reason, time, subtree: true};
+    bad('DER_MALFORMED');
+  });
+}
 
 function algorithm(value) {
   const fields = children(expect(value, 0x30));
@@ -260,7 +302,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
   let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null,
-    expiredCertsOnCrl = null;
+    expiredCertsOnCrl = null, toBeRevoked = [];
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null));
   // Each entry's issuer: the certificateIssuer it or an earlier entry names, else the CRL issuer.
   let entryIssuer = issuer.subject;
@@ -290,8 +332,16 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     if (expired) expiredCertsOnCrl = encodedTime(one(expired.value, 0x18));
     const number = ext.get(OID.crlNumber);
     if (number) crlNumber = positiveInteger(one(number.value, 0x02));
+    // toBeRevoked is applied on the ordinary and MTC single-CRL paths and refused everywhere it cannot be (draft-102).
+    const announced = ext.get(OID.toBeRevoked);
+    if (announced) {
+      if (crlIssuer) bad('CRL_INDIRECT_UNSUPPORTED');
+      if (allowDelta) bad('CRL_DELTA_UNSUPPORTED');
+      if (negativeEvidence || mlDsaIssuer) bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
+      toBeRevoked = toBeRevokedGroups(announced.value, thisUpdate);
+    }
     for (const [id, item] of ext) if (item.critical &&
-        !(id === OID.issuingDistributionPoint && partition) &&
+        !(id === OID.issuingDistributionPoint && partition) && id !== OID.toBeRevoked &&
         !((negativeEvidence || allowDelta) && id === OID.deltaCrlIndicator))
       bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
   }
@@ -322,7 +372,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (reasonsMask && (directMtcCa || mlDsaIssuer)) bad('CRL_PARTITION_UNSUPPORTED');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked,
     status: matches.length && matches[0].reason !== 8 ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
@@ -437,6 +487,8 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
   const signers = delta.signerSha256 === base.signerSha256 ||
     (rolloverSigners.includes(base.signerSha256) && rolloverSigners.includes(delta.signerSha256));
   const big = hex => BigInt(`0x${hex}`);
+  // A base carrying toBeRevoked is not combined with a delta (draft-102).
+  if (base.toBeRevoked.length) bad('CRL_DELTA_UNSUPPORTED');
   // A base or delta limited to some reasons is not combined (draft-97).
   if (base.reasonsMask || delta.reasonsMask) bad('CRL_PARTITION_UNSUPPORTED');
   if (base.baseCrlNumber !== null || delta.baseCrlNumber === null || base.crlNumber === null ||
