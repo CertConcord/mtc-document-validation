@@ -938,6 +938,18 @@ assert.equal(laterHeadChain.format,'original-later-head-chain-corpus-v1');
 assert.equal(laterHeadChainCases.format,'original-later-head-chain-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-later-head-chain')
   .map(x=>[x.id,x.expected]),laterHeadChainCases.cases.map(x=>[x.id,x.expected]));
+const custodyChained=json('vectors/raw-custody-chained.json');
+const custodyChainedCases=json('vectors/raw-custody-chained-cases.json');
+assert.equal(custodyChained.format,'original-custody-chained-corpus-v1');
+assert.equal(custodyChainedCases.format,'original-custody-chained-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-custody-chained')
+  .map(x=>[x.id,x.expected]),custodyChainedCases.cases.map(x=>[x.id,x.expected]));
+const deadlineWindow=json('vectors/raw-deadline-window.json');
+const deadlineWindowCases=json('vectors/raw-deadline-window-cases.json');
+assert.equal(deadlineWindow.format,'original-deadline-window-corpus-v1');
+assert.equal(deadlineWindowCases.format,'original-deadline-window-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-deadline-window')
+  .map(x=>[x.id,x.expected]),deadlineWindowCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

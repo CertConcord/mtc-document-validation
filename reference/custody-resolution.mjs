@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, headObservation, witnessHead} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, witnessHead, laterHeadEntries} from './history-resolution.mjs';
 import {assertSuccessorSwitch, assessRawTransferClaims, parseTransferEntry, splitTransferEntry,
   verifyTransferEntry} from './raw-transfer-claims.mjs';
 
@@ -114,49 +114,42 @@ export function resolveCustodyHistory(input) {
   const laterSets = new Map();
   const previousValues = new Set(handoffs.map(x => x.row.previousSha256));
   const observedItems = new Map(observations.map(x => [x.row.handoffId, JSON.stringify(x.row.items)]));
-  // Each later head extends the one before it; only its new entries are read.
-  let seen = [];
-  for (const later of laterHeads) {
-    if (!later.anchor || later.anchor.treeSize !== logged.result.treeSize ||
-        later.anchor.rootSha256 !== logged.result.rootSha256)
-      fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    const next = witnessHead(publicationPolicy, later, evaluatedAt);
-    const added = next.entries.slice(logged.result.treeSize);
-    if (added.length < seen.length || seen.some((e, i) => !Buffer.from(e).equals(Buffer.from(added[i]))))
-      fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    for (const entry of added.slice(seen.length)) {
-      const item = parseTransferEntry(entry);
-      if (!ours(item)) continue;
-      if (item.kind === 'observation') {
-        verifyTransferEntry(item, policy.observerPublicKeySpkiBase64);
-        const prior = observedItems.get(item.row.handoffId);
-        if (prior !== undefined && prior !== JSON.stringify(item.row.items))
-          fail('TRANSFER_BYTES_MISMATCH');
-        // An observation of a switching handoff lists the successor set's items.
-        if (laterSets.get(item.row.handoffId) === successor?.sha256 &&
-            (item.row.requiredSetSha256 !== successor.sha256 || item.row.items.some(x =>
-              !successor.items.some(y => y.id === x.id && y.sha256 === x.sha256)))) fail('TRANSFER_OBSERVATION');
-        continue;
-      }
-      if (!keys.has(item.row.toId) || !keys.has(item.row.fromId)) fail('HISTORY_ROSTER_MISMATCH');
-      verifyTransferEntry(item, keys.get(item.row.fromId), keys.get(item.row.toId));
-      if (previousValues.has(item.row.previousSha256)) fail('HISTORY_FORK');
-      if (item.row.previousSha256 !== sha(lastRaw)) fail('HISTORY_SEQUENCE_GAP');
-      if (item.row.acceptedAt <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
-      if (item.row.requiredSetSha256 !== currentSet) {
-        if (!successor || currentSet !== policy.requiredSetSha256 || item.row.requiredSetSha256 !== successor.sha256)
-          fail('TRANSFER_SET_GAP');
-        assertSuccessorSwitch({successor, before: lastRow, switching: item.row});
-        if (item.row.itemIds.some(id => !successor.items.some(x => x.id === id))) fail('TRANSFER_HANDOFF');
-        currentSet = successor.sha256;
-      } else if (successor && currentSet === policy.requiredSetSha256 && item.row.acceptedAt >= successor.selectedAt)
-        fail('TRANSFER_SET_TIME');
-      laterSets.set(item.row.id, currentSet);
-      previousValues.add(item.row.previousSha256);
-      lastRaw = item.raw;
-      lastRow = item.row;
+  // Later heads chain under the shared section 3.3.2 rule; only the entries each adds are read.
+  for (const {entry, notAfter} of laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt,
+      premises.publicationDeadlineSeconds)) {
+    const item = parseTransferEntry(entry);
+    if (!ours(item)) continue;
+    if (item.kind === 'observation') {
+      verifyTransferEntry(item, policy.observerPublicKeySpkiBase64);
+      const prior = observedItems.get(item.row.handoffId);
+      if (prior !== undefined && prior !== JSON.stringify(item.row.items))
+        fail('TRANSFER_BYTES_MISMATCH');
+      // An observation of a switching handoff lists the successor set's items.
+      if (laterSets.get(item.row.handoffId) === successor?.sha256 &&
+          (item.row.requiredSetSha256 !== successor.sha256 || item.row.items.some(x =>
+            !successor.items.some(y => y.id === x.id && y.sha256 === x.sha256)))) fail('TRANSFER_OBSERVATION');
+      continue;
     }
-    seen = added;
+    if (!keys.has(item.row.toId) || !keys.has(item.row.fromId)) fail('HISTORY_ROSTER_MISMATCH');
+    verifyTransferEntry(item, keys.get(item.row.fromId), keys.get(item.row.toId));
+    if (previousValues.has(item.row.previousSha256)) fail('HISTORY_FORK');
+    if (item.row.previousSha256 !== sha(lastRaw)) fail('HISTORY_SEQUENCE_GAP');
+    // A handoff first included after another later head is accepted after that head's issuedAt less
+    // the deadline; an observation's time is its handoff's, so it needs no separate bound.
+    if (item.row.acceptedAt <= knowledgeThrough || (notAfter !== null && item.row.acceptedAt <= notAfter))
+      fail('HISTORY_BACKDATED_RECORD');
+    if (item.row.requiredSetSha256 !== currentSet) {
+      if (!successor || currentSet !== policy.requiredSetSha256 || item.row.requiredSetSha256 !== successor.sha256)
+        fail('TRANSFER_SET_GAP');
+      assertSuccessorSwitch({successor, before: lastRow, switching: item.row});
+      if (item.row.itemIds.some(id => !successor.items.some(x => x.id === id))) fail('TRANSFER_HANDOFF');
+      currentSet = successor.sha256;
+    } else if (successor && currentSet === policy.requiredSetSha256 && item.row.acceptedAt >= successor.selectedAt)
+      fail('TRANSFER_SET_TIME');
+    laterSets.set(item.row.id, currentSet);
+    previousValues.add(item.row.previousSha256);
+    lastRaw = item.raw;
+    lastRow = item.row;
   }
 
   const observedAt = new Map(observations.map(x => [x.row.handoffId, x.row.observedAt]));
