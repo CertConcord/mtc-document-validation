@@ -1023,6 +1023,22 @@
     {"id":"custody-successor-pending-switch-unlisted-item","expected":"TRANSFER_HANDOFF","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-admission-before-handoff","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
     {"id":"custody-successor-pending-switch-after-required-handoff-at-admission","expected":"TRANSFER_SET_TIME","component":"raw-custody-successor-later"},
-    {"id":"custody-successor-switch-without-successor-policy-ignored","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"}
+    {"id":"custody-successor-switch-without-successor-policy-ignored","expected":"HISTORY_FACTS_RESOLVED","component":"raw-custody-successor-later"},
+    {"id":"mtc-mldsa44-ca","expected":"ISSUANCE_PROVEN","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-ca-ed25519-mirror","expected":"ISSUANCE_PROVEN","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-ca-and-mirror","expected":"ISSUANCE_PROVEN","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-key-shared-by-ca-and-mirror","expected":"ISSUANCE_PROVEN","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-signature-one-byte-short","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-signature-one-byte-long","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-signature-other-subtree","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-signature-with-context","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-signature-over-checkpoint-text","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-shared-key-signature-replayed-under-other-id","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-mirror-signature-missing","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa65-key-unsupported","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
+    {"id":"mtc-hash-mldsa44-key-unsupported","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-key-with-parameters","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-key-wrong-length","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
+    {"id":"mtc-mldsa44-key-trailing-byte","expected":"MTC_POLICY","component":"raw-mtc-mldsa"}
   ]
 }

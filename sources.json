@@ -1,5 +1,5 @@
 {
-  "reviewDate": "2026-11-29",
+  "reviewDate": "2026-11-30",
   "sources": [
     {
       "id": "mtc",
@@ -48,6 +48,13 @@
       "sha256": "cd81178e04afeb4e64d26c4523d840c9d29f5ec2564b7c99fc72d859fd858bd3",
       "bytes": 37977,
       "retrievedAt": "2026-11-26T21:10:13.040111Z"
+    },
+    {
+      "id": "tlogCosignature",
+      "url": "https://raw.githubusercontent.com/C2SP/C2SP/b2dd9892338af7009733a4575a6da05811ffae6c/tlog-cosignature.md",
+      "sha256": "9cf3f0ef2690319697fcbb4d1e823b593d90a1769912fdcb859ab89a3f924fbe",
+      "bytes": 10715,
+      "retrievedAt": "2026-11-30T00:27:31Z"
     },
     {
       "id": "rfc3161",
