@@ -331,9 +331,26 @@ export function assessRawTimestamp({responseDer, requestDer, coveredDer,
   }
 }
 
+// The imprint hash of a token's TSTInfo: 'sha256', 'sha512', or null for any
+// other algorithm or structure, which the token check then reports itself.
+export function tokenImprintAlgorithm(tokenDer) {
+  try {
+    const contentInfo = children(expect(one(Buffer.from(tokenDer), 0x30), 0x30));
+    const signed = children(expect(children(expect(contentInfo[1], 0xa0))[0], 0x30));
+    const encapsulated = children(expect(signed[2], 0x30));
+    const info = children(one(content(expect(children(expect(encapsulated[1], 0xa0))[0], 0x04)), 0x30));
+    const name = oid(children(expect(children(expect(info[2], 0x30))[0], 0x30))[0]);
+    return name === OID.sha256 ? 'sha256' : name === SHA512_OID ? 'sha512' : null;
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return null;
+    throw error;
+  }
+}
+
 // ERS embeds the original CMS ContentInfo, not a TimeStampResp. The request is
 // checked when retained; no response status is inferred from a bare token.
-// imprintAlgorithm (section 4.2 renewal chains only): 'sha512' admits a SHA-512 imprint instead of SHA-256.
+// imprintAlgorithm: 'sha512' admits a SHA-512 imprint instead of SHA-256, for section
+// 4.2 renewal chains and for archive timestamps (sections 6.3, 6.5, 6.6).
 export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
   tsaDer, issuerDer, policy, admitAtsHashIndex = false, imprintAlgorithm = 'sha256'}) {
   if (![tokenDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||

@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
-import {assessRawTimestampToken} from './raw-timestamp.mjs';
+import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -203,13 +203,22 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       // characters of every preceding etsiU element (without JSON quotes), in order.
       // Every token of an arcTst verifies under one admitted TSA, no TSA twice, and
       // starts no earlier than the latest upper bound of the element before it.
+      // The tokens of one arcTst share an imprint algorithm, SHA-256 or SHA-512, not
+      // weaker than that of the arcTst before it.
       let previousUpper = BigInt(stamp.claimedUpperBoundMicros);
+      let previousAlgorithm = 'sha256';
       archiveTimestamps = archives.map(({index, value}) => {
         const covered = Buffer.from(`${jws.payload}.${jws.protected}.${jws.signature}.` + items.slice(0, index).join(''), 'ascii');
         const used = new Set();
-        const claims = container(value, true).map(tokenDer => {
+        const tokens = container(value, true);
+        const algorithms = tokens.map(tokenDer => tokenImprintAlgorithm(tokenDer) ?? 'sha256');
+        const algorithm = algorithms[0];
+        if (algorithms.some(a => a !== algorithm)) fail('JADES_ARCHIVE_ALGORITHM_MIXED');
+        if (algorithm === 'sha256' && previousAlgorithm === 'sha512') fail('JADES_ARCHIVE_ALGORITHM_DOWNGRADE');
+        previousAlgorithm = algorithm;
+        const claims = tokens.map(tokenDer => {
           const attempts = admitted.map(a => assessRawTimestampToken({tokenDer, coveredDer: covered,
-            tsaDer: a.tsaDer, issuerDer: a.issuerDer, policy: a.policy}));
+            tsaDer: a.tsaDer, issuerDer: a.issuerDer, policy: a.policy, imprintAlgorithm: algorithm}));
           const at = attempts.findIndex(c => c.decision === 'SIGNED_CLAIM');
           // Report the attempt under the TSA that signed the token, if any did.
           const signer = attempts.find(c => c.reasons[0] !== 'TIMESTAMP_SIGNER_MISMATCH') ?? attempts[0];

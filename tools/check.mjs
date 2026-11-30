@@ -672,6 +672,16 @@ for(const item of [timestampMlDsa.covered,timestampMlDsa.issuer,timestampMlDsa.c
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
 }
 for(const v of timestampMlDsaCases.cases)assert(Object.hasOwn(timestampMlDsa.tokens,v.token)&&Object.hasOwn(timestampMlDsa.policies,v.tsa),v.id);
+const archiveSha512=json('vectors/raw-archive-sha512.json');
+const archiveSha512Cases=json('vectors/raw-archive-sha512-cases.json');
+assert.equal(archiveSha512.format,'original-archive-sha512-corpus-v1');
+assert.equal(archiveSha512Cases.format,'original-archive-sha512-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-sha512')
+  .map(x=>[x.id,x.expected]),archiveSha512Cases.cases.map(x=>[x.id,x.expected]));
+for(const v of archiveSha512Cases.cases){
+  const group={cades:archiveSha512.cades.signedData,pades:archiveSha512.pades.pdf,jades:archiveSha512.jades.jws}[v.format];
+  assert(group&&Object.hasOwn(group,v.item),v.id);
+}
 const ersSha512=json('vectors/raw-ers-sha512.json');
 const ersSha512Cases=json('vectors/raw-ers-sha512-cases.json');
 assert.equal(ersSha512.format,'original-ers-sha512-renewal-corpus-v1');
