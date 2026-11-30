@@ -63,7 +63,8 @@ export function assessRawMtcRelativeIssuance({certificateDer, policy,
       referenceTreeSize: checkpoint.treeSize,
       referenceRootSha256: checkpoint.rootHash.toString('hex'),
       admittedRoles: checkpoint.admittedRoles,
-      claimedTimestamps: checkpoint.claimedTimestamps};
+      claimedTimestamps: checkpoint.claimedTimestamps,
+      cosignatures: checkpoint.cosignatures};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED',

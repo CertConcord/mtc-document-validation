@@ -1039,6 +1039,18 @@
     {"id":"mtc-hash-mldsa44-key-unsupported","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
     {"id":"mtc-mldsa44-key-with-parameters","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
     {"id":"mtc-mldsa44-key-wrong-length","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
-    {"id":"mtc-mldsa44-key-trailing-byte","expected":"MTC_POLICY","component":"raw-mtc-mldsa"}
+    {"id":"mtc-mldsa44-key-trailing-byte","expected":"MTC_POLICY","component":"raw-mtc-mldsa"},
+    {"id":"mtc-ed25519-mirror-signature-one-byte-short","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa"},
+    {"id":"mtc-ed25519-mirror-signature-one-byte-long","expected":"MTC_SIGNATURE","component":"raw-mtc-mldsa"},
+    {"id":"mtc-relative-mldsa44-ca-ed25519-mirror","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-ca-and-mirror","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-key-shared-by-ca-and-mirror","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-checkpoint-one-byte-short","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-checkpoint-one-byte-long","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-checkpoint-ed25519-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-ed25519-checkpoint-mldsa44-length","expected":"MTC_CHECKPOINT_FORMAT","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-checkpoint-with-context","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-checkpoint-over-text-format","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-relative-mldsa"},
+    {"id":"mtc-relative-mldsa44-ca-checkpoint-replayed-as-mirror","expected":"MTC_CHECKPOINT_ORIGIN","component":"raw-mtc-relative-mldsa"}
   ]
 }
