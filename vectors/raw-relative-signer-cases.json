@@ -67,7 +67,7 @@
       "item": "cades-timestamp",
       "timestamp": true,
       "expected": "CADES_INPUT",
-      "mutation": "with-lt"
+      "mutation": "lt-with-mtc-policy"
     },
     {
       "id": "relative-signer-pades-relative-with-lt",
@@ -75,7 +75,7 @@
       "item": "pades",
       "timestamp": true,
       "expected": "PADES_INPUT",
-      "mutation": "with-lt"
+      "mutation": "lt-with-mtc-policy"
     },
     {
       "id": "relative-signer-jades-relative-with-lt",
@@ -83,7 +83,7 @@
       "item": "jades-timestamp",
       "timestamp": true,
       "expected": "JADES_INPUT",
-      "mutation": "with-lt"
+      "mutation": "lt-with-mtc-policy"
     },
     {
       "id": "relative-signer-cades-standalone-policy",

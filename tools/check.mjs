@@ -714,6 +714,12 @@ assert.equal(relativeSigner.format,'original-relative-signer-corpus-v1');
 assert.equal(relativeSignerCases.format,'original-relative-signer-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-relative-signer')
   .map(x=>[x.id,x.expected]),relativeSignerCases.cases.map(x=>[x.id,x.expected]));
+const relativeStatus=json('vectors/raw-relative-status.json');
+const relativeStatusCases=json('vectors/raw-relative-status-cases.json');
+assert.equal(relativeStatus.format,'original-relative-status-corpus-v1');
+assert.equal(relativeStatusCases.format,'original-relative-status-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-relative-status')
+  .map(x=>[x.id,x.expected]),relativeStatusCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
