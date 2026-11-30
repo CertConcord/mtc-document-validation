@@ -79,6 +79,29 @@ export function witnessHead(publicationPolicy, input, evaluatedAt) {
   return {result, issuedAt, entries: input.entries};
 }
 
+// draft-78 candidate: the entries the later heads add, in order, shared by sections 3.3.2 and 3.3.3.
+// Later heads chain: the first has the resolution head as its section 3.3.1 anchor and each next one the
+// previous later head, so consecutive heads are proven consistent (section 3.3.1 already requires a larger
+// tree than the anchor); issuedAt strictly increases. Each added entry carries notAfter: for an entry first included after another later head,
+// that head's issuedAt less the publication deadline, by which the entry would have been published had it
+// been announced then (null for the first later head, where knowledgeThrough already applies).
+export function laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt, deadlineSeconds) {
+  let previous = {treeSize: logged.result.treeSize, rootSha256: logged.result.rootSha256, issuedAt: logged.issuedAt};
+  let notAfter = null;
+  const added = [];
+  for (const later of laterHeads) {
+    const anchor = later.anchor;
+    if (!anchor || anchor.treeSize !== previous.treeSize || anchor.rootSha256 !== previous.rootSha256)
+      fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
+    const next = witnessHead(publicationPolicy, later, evaluatedAt);
+    if (next.issuedAt <= previous.issuedAt) fail('HISTORY_LATER_HEAD_ORDER');
+    for (const entry of next.entries.slice(previous.treeSize)) added.push({entry, notAfter});
+    notAfter = next.issuedAt - deadlineSeconds;
+    previous = {treeSize: next.result.treeSize, rootSha256: next.result.rootSha256, issuedAt: next.issuedAt};
+  }
+  return added;
+}
+
 // Converts source-signed authority claims into history.mjs facts only under
 // independently admitted source-fidelity premises. Without them the bounded
 // authority and publication results are returned unchanged.
@@ -141,21 +164,17 @@ export function resolveAuthorityHistory(input) {
   }
 
   const rotationKeys = rotationKeyMap(authorityPolicy);
-  for (const later of laterHeads) {
-    if (!later.anchor || later.anchor.treeSize !== logged.result.treeSize ||
-        later.anchor.rootSha256 !== logged.result.rootSha256)
-      fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    const next = witnessHead(publicationPolicy, later, evaluatedAt);
-    for (const entry of next.entries.slice(logged.result.treeSize)) {
-      const item = parseAuthorityEntry(entry);
-      const stream = streams.get(streamKey(item.record));
-      if (!stream) continue;
-      applyAuthorityRecord(stream.state, item, rotationKeys);
-      if (item.record.sequence <= stream.lastSequence) fail('HISTORY_FORK');
-      if (item.record.sequence !== stream.lastSequence + 1) fail('HISTORY_SEQUENCE_GAP');
-      if (item.record.announcedAt <= stream.knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
-      stream.lastSequence = item.record.sequence;
-    }
+  for (const {entry, notAfter} of laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt,
+      premises.publicationDeadlineSeconds)) {
+    const item = parseAuthorityEntry(entry);
+    const stream = streams.get(streamKey(item.record));
+    if (!stream) continue;
+    applyAuthorityRecord(stream.state, item, rotationKeys);
+    if (item.record.sequence <= stream.lastSequence) fail('HISTORY_FORK');
+    if (item.record.sequence !== stream.lastSequence + 1) fail('HISTORY_SEQUENCE_GAP');
+    if (item.record.announcedAt <= stream.knowledgeThrough ||
+        (notAfter !== null && item.record.announcedAt <= notAfter)) fail('HISTORY_BACKDATED_RECORD');
+    stream.lastSequence = item.record.sequence;
   }
 
   const facts = [];

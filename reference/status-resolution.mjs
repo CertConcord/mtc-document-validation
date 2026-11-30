@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, headObservation, witnessHead} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -109,23 +109,19 @@ export function resolveStatusHistory(input) {
       knowledgeFrom: selected.issuedAt, knowledgeThrough,
       decision: selected.status === 'GOOD' ? 'ALLOW' : 'UNKNOWN'}];
 
-  for (const later of laterHeads) {
-    if (!later.anchor || later.anchor.treeSize !== logged.result.treeSize ||
-        later.anchor.rootSha256 !== logged.result.rootSha256)
-      fail('HISTORY_LATER_HEAD_NOT_EXTENDING');
-    const next = witnessHead(publicationPolicy, later, evaluatedAt);
-    for (const entry of next.entries.slice(logged.result.treeSize)) {
-      const record = observe(entry, context);
-      if (!record) continue;
-      if (record.issuedAt <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
-      if (record.status === 'HELD' && record.holdTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
-      if (record.status !== 'REVOKED') continue;
-      if (record.revocationTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
-      if (stream.compromiseMode === 'use-invalidity-date' && record.invalidityDate !== null &&
-          record.invalidityDate <= knowledgeThrough)
-        facts.push({...base, stateFrom: record.invalidityDate, stateUntil: FOREVER,
-          knowledgeFrom: record.issuedAt, knowledgeThrough: FOREVER, decision: 'DENY'});
-    }
+  for (const {entry, notAfter} of laterHeadEntries(publicationPolicy, logged, laterHeads, evaluatedAt,
+      premises.publicationDeadlineSeconds)) {
+    const record = observe(entry, context);
+    if (!record) continue;
+    if (record.issuedAt <= knowledgeThrough || (notAfter !== null && record.issuedAt <= notAfter))
+      fail('HISTORY_BACKDATED_RECORD');
+    if (record.status === 'HELD' && record.holdTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
+    if (record.status !== 'REVOKED') continue;
+    if (record.revocationTime <= knowledgeThrough) fail('HISTORY_BACKDATED_RECORD');
+    if (stream.compromiseMode === 'use-invalidity-date' && record.invalidityDate !== null &&
+        record.invalidityDate <= knowledgeThrough)
+      facts.push({...base, stateFrom: record.invalidityDate, stateUntil: FOREVER,
+        knowledgeFrom: record.issuedAt, knowledgeThrough: FOREVER, decision: 'DENY'});
   }
   return {decision: 'HISTORY_FACTS_RESOLVED', reason: null, premises,
     stream: {...base, kind: stream.kind, recordSha256: selected.recordSha256,

@@ -932,6 +932,12 @@ assert.equal(laterRotation.format,'original-later-rotation-corpus-v1');
 assert.equal(laterRotationCases.format,'original-later-rotation-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-later-rotation')
   .map(x=>[x.id,x.expected]),laterRotationCases.cases.map(x=>[x.id,x.expected]));
+const laterHeadChain=json('vectors/raw-later-head-chain.json');
+const laterHeadChainCases=json('vectors/raw-later-head-chain-cases.json');
+assert.equal(laterHeadChain.format,'original-later-head-chain-corpus-v1');
+assert.equal(laterHeadChainCases.format,'original-later-head-chain-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-later-head-chain')
+  .map(x=>[x.id,x.expected]),laterHeadChainCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
