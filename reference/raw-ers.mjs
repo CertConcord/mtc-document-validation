@@ -78,11 +78,20 @@ function archive(value) {
 }
 
 // RFC 4998 section 4.1 cryptoInfos ([0] IMPLICIT SEQUENCE OF Attribute): only the ETSI
-// certificate-values and revocation-values attributes (CRLs only) are taken; they
+// certificate-values and revocation-values attributes (CRLs and OCSP responses) are taken; they
 // carry validation data and never appoint a TSA or a trust anchor.
 const CERT_VALUES = '1.2.840.113549.1.9.16.2.23', REVOCATION_VALUES = '1.2.840.113549.1.9.16.2.24';
+const der = (tag, value) => {
+  const n = value.length;
+  const length = n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255]
+    : [0x83, n >> 16, (n >> 8) & 255, n & 255];
+  return Buffer.concat([Buffer.from([tag, ...length]), value]);
+};
+// OCSPResponse {successful, responseBytes {id-pkix-ocsp-basic, OCTET STRING BasicOCSPResponse}}.
+const ocspResponse = basic => der(0x30, Buffer.concat([Buffer.from('0a0100', 'hex'),
+  der(0xa0, der(0x30, Buffer.concat([Buffer.from('06092b0601050507300101', 'hex'), der(0x04, basic)])))]));
 function cryptoInfos(node) {
-  const out = {certificates: [], crls: []};
+  const out = {certificates: [], crls: [], ocsps: []};
   const attributes = children(node);
   if (!attributes.length) bad('ERS_RECORD_STRUCTURE');
   const seen = new Set();
@@ -100,13 +109,17 @@ function cryptoInfos(node) {
       for (const c of children(expect(values[0], 0x30))) out.certificates.push(Buffer.from(raw(expect(c, 0x30))));
       continue;
     }
-    // RevocationValues: crlVals [0] EXPLICIT SEQUENCE OF CertificateList; OCSP or other values unsupported.
+    // RevocationValues: crlVals [0] EXPLICIT SEQUENCE OF CertificateList, ocspVals [1] EXPLICIT
+    // SEQUENCE OF BasicOCSPResponse (wrapped here as a successful OCSPResponse); other values unsupported.
     for (const field of children(expect(values[0], 0x30))) {
-      if (field.tag !== 0xa0) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
-      for (const crl of children(expect(children(field)[0], 0x30))) out.crls.push(Buffer.from(raw(expect(crl, 0x30))));
+      if (field.tag === 0xa0) {
+        for (const crl of children(expect(children(field)[0], 0x30))) out.crls.push(Buffer.from(raw(expect(crl, 0x30))));
+      } else if (field.tag === 0xa1) {
+        for (const basic of children(expect(children(field)[0], 0x30))) out.ocsps.push(ocspResponse(Buffer.from(raw(expect(basic, 0x30)))));
+      } else bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
     }
   }
-  for (const list of [out.certificates, out.crls])
+  for (const list of [out.certificates, out.crls, out.ocsps])
     if (list.some((b, i) => list.findIndex(c => c.equals(b)) !== i)) bad('ERS_CRYPTO_INFOS_DUPLICATE');
   return out;
 }
@@ -117,7 +130,7 @@ function record(bytes) {
     bad('ERS_VERSION_UNSUPPORTED');
   const algorithms = children(expect(fields[1], 0x30)).map(item => algorithm(item));
   let at = 2;
-  const infos = fields[at]?.tag === 0xa0 ? cryptoInfos(fields[at++]) : {certificates: [], crls: []};
+  const infos = fields[at]?.tag === 0xa0 ? cryptoInfos(fields[at++]) : {certificates: [], crls: [], ocsps: []};
   if (fields[at]?.tag === 0xa1) bad('ERS_ENCRYPTION_UNSUPPORTED');
   if (at !== fields.length - 1) bad('ERS_RECORD_STRUCTURE');
   const chains = children(expect(fields[at], 0x30)).map(chain => {
@@ -177,10 +190,11 @@ function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
 // initial ArchiveTimeStamp then needs a reduced hash tree whose first level holds
 // each of their hashes, and only timestamp renewal is accepted.
 // crls (section 6.4): further CRLs carried beside the record, used like those of cryptoInfos.
-export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = []}) {
+export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = []}) {
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
-      !alsoBoundDer.every(Buffer.isBuffer) || !Array.isArray(crls) || !crls.every(Buffer.isBuffer))
+      !alsoBoundDer.every(Buffer.isBuffer) || !Array.isArray(crls) || !crls.every(Buffer.isBuffer) ||
+      !Array.isArray(ocsps) || !ocsps.every(Buffer.isBuffer))
     throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
   const evidenceSha256 = hex(evidenceDer);
   try {
@@ -261,7 +275,8 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
     }
     // Sections 4.2 and 6.4 with the archive TSA revocation rule of section 6.3: every
     // ArchiveTimeStamp, in chain order, against the CRLs of cryptoInfos and those given.
-    const tsaCheck = archiveTsaStatus({stamps: timing, admitted: authorities, crls: [...chains.infos.crls, ...crls]});
+    const tsaCheck = archiveTsaStatus({stamps: timing, admitted: authorities, crls: [...chains.infos.crls, ...crls],
+      ocsps: [...chains.infos.ocsps, ...ocsps]});
     observations.forEach((o, k) => Object.assign(o, tsaCheck.statuses[k]));
     if (tsaCheck.failure?.decision === 'REJECTED') bad(tsaCheck.failure.code);
     if (tsaCheck.failure) return {decision: 'INDETERMINATE', reasons: [tsaCheck.failure.code], evidenceSha256, observations,

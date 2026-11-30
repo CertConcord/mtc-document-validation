@@ -423,7 +423,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
     // Archive TSA revocation evidence among the DSS CRLs, used only negatively.
-    const tsaCheck = documentTimestamps.length ? archiveTsaStatus({stamps: timing, admitted, crls: dss.crls}) : null;
+    const tsaCheck = documentTimestamps.length ? archiveTsaStatus({stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps}) : null;
     if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
     documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;

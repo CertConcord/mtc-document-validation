@@ -199,12 +199,12 @@ function firstGroup(token) {
 // clause 5.3) holds a section 4.2 EvidenceRecord whose first data group holds
 // the SHA-256 of the ContentInfo without that attribute and of the document.
 // crls: the CRLs of SignedData.crls, evidence about the record's TSAs beside cryptoInfos.
-function evidenceBinding({entry, contentInfo, documentDer, evidence, crls}) {
+function evidenceBinding({entry, contentInfo, documentDer, evidence, crls, ocsps}) {
   const record = children(one(entry.token, 0x30));
   const chains = children(record[record.length - 1]);
   const timestampEvidence = chains.map(chain => children(chain).map(() => evidence));
   const result = assessRawErs({evidenceDer: entry.token, objectDer: contentInfo, timestampEvidence,
-    alsoBoundDer: [documentDer], crls});
+    alsoBoundDer: [documentDer], crls, ocsps});
   if (result.decision !== 'BOUND_CLAIMS')
     fail(result.reasons[0] === 'ERS_TREE_BINDING' ? 'CADES_ERS_UNPROTECTED' : result.reasons[0]);
   const first = result.observations[0], last = result.observations[result.observations.length - 1];
@@ -217,7 +217,7 @@ function evidenceBinding({entry, contentInfo, documentDer, evidence, crls}) {
 // appendix A). Step k: exactly one unordered attribute binds the ContentInfo that
 // keeps the k-1 attributes already ordered and removes the others. No binding
 // attribute rejects as unprotected; more than one rejects as ambiguous order.
-function evidenceChain({entries, ancestors, documentDer, evidence, crls}) {
+function evidenceChain({entries, ancestors, documentDer, evidence, crls, ocsps}) {
   if (entries.length > 8) fail('CADES_ERS_ATTRIBUTES_UNSUPPORTED');
   const results = [];
   let remaining = [...entries], previousUpper = null;
@@ -233,7 +233,7 @@ function evidenceChain({entries, ancestors, documentDer, evidence, crls}) {
     // Every parallel value is verified; each starts no earlier than the latest
     // upper bound of the attribute before it.
     const values = binding[0].tokens.map(token =>
-      evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence, crls}));
+      evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence, crls, ocsps}));
     if (previousUpper !== null && values.some(v => v.lowerMicros < previousUpper)) fail('CADES_ERS_TIME_ORDER');
     const uppers = values.map(v => BigInt(v.upperMicros));
     const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
@@ -529,7 +529,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       // added after a record rejects as unprotected.
       const evidenceResults = recordEntries.length ? evidenceChain({entries: recordEntries,
         ancestors: [info0, info[1], sdNode, signerInfosNode, signerInfos[0], si[6]], documentDer, evidence,
-        crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes)}) : null;
+        crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes),
+        ocsps: revocationRecords(crlsNode).filter(r => r.kind === 'OCSP').map(r => r.bytes)}) : null;
       // The section 6.3 chain names what was present at the first archive timestamp,
       // which the section 6.2 checks then use.
       if (archive !== undefined) {
@@ -540,7 +541,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
           stamp: timestampResult, first: archiveResult.first});
         // Archive TSA revocation evidence among the CRLs, used only negatively.
         const tsaCheck = archiveTsaStatus({stamps: archiveResult.timing, admitted,
-          crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes)});
+          crls: revocationRecords(crlsNode).filter(r => r.kind === 'CRL').map(r => r.bytes),
+          ocsps: revocationRecords(crlsNode).filter(r => r.kind === 'OCSP').map(r => r.bytes)});
         if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
         archiveResult.stamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
         archiveResult.tsaCheck = tsaCheck;

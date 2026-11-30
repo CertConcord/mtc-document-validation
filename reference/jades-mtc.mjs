@@ -185,7 +185,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
     if (!verify(null, Buffer.from(`${jws.protected}.${jws.payload}`, 'ascii'), key, signature)) fail('JADES_SIGNATURE');
 
     const {found: etsiU, items, archives, later} = unsigned(jws.header);
-    let stamp = null, longTerm = null, archiveTimestamps = [], crlEvidence = [], tsaCheck = null;
+    let stamp = null, longTerm = null, archiveTimestamps = [], crlEvidence = [], ocspEvidence = [], tsaCheck = null;
     if (archives.length && archive === undefined) fail('JADES_ETSIU_UNADMITTED');
     if (timestamp === undefined) {
       if (Object.keys(etsiU).length) fail('JADES_ETSIU_UNADMITTED');
@@ -222,6 +222,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
         longTerm = assessLongTermValues({carried, records: [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')],
           laterRecords, lt, timestamp, certificateDer, stamp});
         crlEvidence = [...list('crlVals', 'CRL'), ...laterRecords].filter(x => x.kind === 'CRL').map(x => x.bytes);
+        ocspEvidence = [...list('ocspVals', 'OCSP'), ...laterRecords].filter(x => x.kind === 'OCSP').map(x => x.bytes);
       }
     }
     if (archive !== undefined) {
@@ -269,7 +270,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, tim
       });
       // Archive TSA revocation evidence among the carried CRLs, used only negatively;
       // the parallel tokens of one arcTst share a position.
-      tsaCheck = archiveTsaStatus({stamps: timing, admitted, crls: crlEvidence});
+      tsaCheck = archiveTsaStatus({stamps: timing, admitted, crls: crlEvidence, ocsps: ocspEvidence});
       if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
       archiveTimestamps.flatMap(a => a.tokens).forEach((token, k) => Object.assign(token, tsaCheck.statuses[k]));
     }
