@@ -1,5 +1,6 @@
 import {createHash, verify} from 'node:crypto';
-import {MTC_ALGORITHMS, certificate, admittedResponder, digest, classicSignatureProfile, strictEcdsaSignature} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
+  strictEcdsaSignature} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -136,9 +137,11 @@ export function ocspCertificates(recordDer) {
 
 // negativeEvidence (section 6.3 negative evidence only): more than one SingleResponse for the
 // target is accepted and every one is returned in targetResponses.
+// mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
+// certificate the caller has already proven under the admitted issuance policy.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
-  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false}) {
-  if (directMtcCa && responderDer) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
+  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false}) {
+  if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
   if (outer.length < 1 || outer.length > 2) bad('DER_MALFORMED');
@@ -191,7 +194,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (!responderMatches(responderId, signer)) bad('OCSP_RESPONDER_ID_MISMATCH');
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
-  if (responderDer) admittedResponder(signer, issuer, producedAt);
+  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, issuer, producedAt);
   if (!pure && !classic && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);

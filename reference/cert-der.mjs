@@ -191,6 +191,39 @@ export function admittedResponder(responder, issuer, producedAt) {
     bad('RESPONDER_REVOCATION_UNRESOLVED');
 }
 
+// The outer signatureAlgorithm of a certificate, as its DER bytes.
+export function outerSignatureAlgorithm(bytes) {
+  const parts = children(one(Buffer.from(bytes), 0x30));
+  if (parts.length !== 3) bad('DER_MALFORMED');
+  return Buffer.from(raw(expect(parts[1], 0x30)));
+}
+
+// Section 3.2 delegated responder on the direct MTC path. Its certificate is an MTC certificate of the
+// same CA, proven by its MTCProof before this runs, as MTC -08 section 5.4 forbids a cosigner key from
+// signing a TBSCertificate. It is not a CA, its keyUsage allows digitalSignature, its EKU includes
+// id-kp-OCSPSigning (others may also appear), and it carries id-pkix-ocsp-nocheck: checking the responder's
+// own status would need a recursive status check, so without nocheck the record is unsupported here.
+export function admittedMtcResponder(responder, issuer, producedAt) {
+  if (!responder.issuer.equals(issuer.subject)) bad('RESPONDER_NOT_DELEGATED');
+  if (producedAt < responder.validFrom || producedAt > responder.validUntil)
+    bad('RESPONDER_CERT_TIME');
+  rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck],
+    'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  const basic = responder.extensions.get(OID.basicConstraints);
+  if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
+      content(x).length === 1 && content(x)[0] === 0xff)) bad('RESPONDER_CA_CONSTRAINT');
+  const usage = responder.extensions.get(OID.keyUsage);
+  if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x80))
+    bad('RESPONDER_USAGE');
+  const eku = responder.extensions.get(OID.extendedKeyUsage);
+  if (!eku) bad('RESPONDER_EKU');
+  const ocspSigningDer = Buffer.from('06082b06010505070309', 'hex');
+  if (!children(one(eku.value, 0x30)).some(id => raw(id).equals(ocspSigningDer))) bad('RESPONDER_EKU');
+  const noCheck = responder.extensions.get(OID.ocspNoCheck);
+  if (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex')))
+    bad('OCSP_RESPONDER_NOCHECK_UNSUPPORTED');
+}
+
 // Section 4.1 signature profiles for TSA-path status records (the mlDsaIssuer option of the
 // CRL and OCSP parsers): RSA PKCS #1 v1.5 with SHA-256, SHA-384 or SHA-512 (NULL or absent
 // parameters, RFC 4055 section 5), ECDSA P-256 with SHA-256 or P-384 with SHA-384

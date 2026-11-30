@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
+import {ocspCertificates} from './ocsp-der.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -36,6 +37,12 @@ function observe(entry, context) {
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
+  // An MTC OCSP record that carries one certificate names its section 3.2 delegated responder.
+  if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined)) {
+    const certs = ocspCertificates(entry);
+    if (certs.length > 1) fail('OCSP_RESPONDER_CERT_UNSUPPORTED');
+    if (certs.length === 1) input.responderDer = certs[0];
+  }
   const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
     : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;

@@ -2061,6 +2061,25 @@
     {"id":"retirement-successors-signed-by-first-log-key-at-its-until","expected":"PUBLICATION_LOG_KEY_RETIRED","component":"raw-retirement-successors"},
     {"id":"retirement-successors-signed-by-second-log-key-without-list","expected":"PUBLICATION_HEAD","component":"raw-retirement-successors"},
     {"id":"retirement-successors-second-log-key-is-inventory-key","expected":"RETIREMENT_KEY","component":"raw-retirement-successors"},
-    {"id":"retirement-successors-second-log-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-retirement-successors"}
+    {"id":"retirement-successors-second-log-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-retirement-successors"},
+    {"id":"mtc-delegated-ed25519-good","expected":"GOOD","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-mldsa44-revoked","expected":"REVOKED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-extra-eku","expected":"GOOD","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-no-eku","expected":"RESPONDER_EKU","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-eku-without-ocsp-signing","expected":"RESPONDER_EKU","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-no-nocheck","expected":"OCSP_RESPONDER_NOCHECK_UNSUPPORTED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-no-digital-signature","expected":"RESPONDER_USAGE","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-responder-is-ca","expected":"RESPONDER_CA_CONSTRAINT","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-produced-before-responder-validity","expected":"OCSP_SIGNER_CERT_TIME","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-responder-key-is-cosigner-key","expected":"MTC_STATUS_RESPONDER_COSIGNER_KEY","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-responder-proof-other-cosigner","expected":"MTC_COSIGNER_QUORUM","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-responder-of-other-ca","expected":"MTC_ISSUER","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-responder-id-mismatch","expected":"OCSP_RESPONDER_ID_MISMATCH","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-cosigner-signed-record-with-delegate","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-direct-cosigner-signature","expected":"MTC_STATUS_DELEGATION_DIRECT_SIGNATURE","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-direct-other-key","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-ca-without-delegate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-with-certificate","expected":"HISTORY_FACTS_RESOLVED","component":"raw-mtc-delegated-responder"},
+    {"id":"mtc-delegated-history-without-certificate","expected":"OCSP_SIGNING_KEY_USAGE","component":"raw-mtc-delegated-responder"}
   ]
 }
