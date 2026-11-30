@@ -902,6 +902,12 @@ assert.equal(inventoryRotation.format,'original-inventory-rotation-corpus-v1');
 assert.equal(inventoryRotationCases.format,'original-inventory-rotation-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-inventory-rotation')
   .map(x=>[x.id,x.expected]),inventoryRotationCases.cases.map(x=>[x.id,x.expected]));
+const archiveTransfer=json('vectors/raw-archive-transfer.json');
+const archiveTransferCases=json('vectors/raw-archive-transfer-cases.json');
+assert.equal(archiveTransfer.format,'original-archive-transfer-corpus-v1');
+assert.equal(archiveTransferCases.format,'original-archive-transfer-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-transfer')
+  .map(x=>[x.id,x.expected]),archiveTransferCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
