@@ -46,7 +46,10 @@ function revocations(admitted, crls, ocsps) {
         const delegated = ocspCertificates(der).map(c => attempt(der, c)).filter(Boolean);
         r = delegated.length === 1 ? delegated[0] : null;
       }
-      if (r && r.status === 'REVOKED' && r.revocationTime <= r.producedAt) found.push(r);
+      // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it
+      // may not follow producedAt, and a revocation listed after it is ignored.
+      if (r && r.status === 'REVOKED' && r.thisUpdate <= r.producedAt &&
+          r.revocationTime <= r.thisUpdate) found.push(r);
     }
     if (!found.length) return null;
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
