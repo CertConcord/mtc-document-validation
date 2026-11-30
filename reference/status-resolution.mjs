@@ -80,7 +80,9 @@ function observe(entry, context) {
   // inputs); without either the target is an ordinary certificate.
   const assess = (responderDer, proof = {}, signerDer) => {
     const base = signerDer === undefined ? input : {...input, [stream.kind === 'CRL' ? 'crlSignerDer' : 'ocspSignerDer']: signerDer};
+    // A carried delegate on a stream that names the CA's new key may have been issued by it (draft-90).
     const one = responderDer === undefined ? base : {...base, responderDer,
+      ...(stream.kind === 'OCSP' && ocspSignerDer !== undefined ? {ocspSignerDer} : {}),
       ...(responderCrlDer === undefined ? {} : {responderCrlDer}),
       ...(proof.mtcPolicy === undefined ? {} : {responderMtcPolicy: proof.mtcPolicy}),
       ...(proof.relative === undefined ? {} : {responderRelative: proof.relative})};

@@ -67,8 +67,8 @@
       "signer": "signer-new-key",
       "record": "ocsp-new-key-good",
       "responder": "responder-placeholder",
-      "expected": "UNSUPPORTED",
-      "reason": "OCSP_SIGNER_UNSUPPORTED"
+      "expected": "REJECTED",
+      "reason": "RESPONDER_CA_CONSTRAINT"
     }
   ],
   "historyCases": [

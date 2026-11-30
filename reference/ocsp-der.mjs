@@ -4,7 +4,7 @@ import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, di
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
-import {crlExtensionOids, parseCrl} from './crl-der.mjs';
+import {assertCrlSignerAki, crlExtensionOids, parseCrl} from './crl-der.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -172,6 +172,12 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
   }
 }
 
+const signedBy = (cert, issuer) => { try { return cert.x509.verify(issuer.x509.publicKey); } catch { return false; } };
+const keyUsageBit = (cert, mask) => {
+  const usage = cert.extensions.get('2.5.29.15');
+  return !!usage && (bitString(one(usage.value, 0x03)).bytes[0] & mask) !== 0;
+};
+
 // RFC 6960 section 4.2.2.2.1, the CRL option: a delegated responder's own status shown by one complete CRL
 // that its issuer signs directly, one level, with no OCSP check of the responder. The CRL is issued at or
 // after producedAt, so that a revocation published only after the response but dated before it is shown,
@@ -262,8 +268,18 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
   // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
-  if (responderDer && responderCrl) responderStatusByCrl({crl: responderCrl, responder: signer, issuer, producedAt, directMtcCa});
-  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, issuer, producedAt, responderCrl !== null);
+  // A delegate's issuer is the target's issuer or, after a key rollover (draft-90), the CA's new key when the old
+  // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
+  // new key then needs keyCertSign, and the delegate's CRL is read under it with cRLSign and the draft-88 AKI rule.
+  let delegateIssuer = issuer;
+  if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer) && signedBy(signer, ocspSigner)) {
+    delegateIssuer = ocspSigner;
+    if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
+    if (responderCrl) assertCrlSignerAki(responderCrl.der, ocspSigner);
+  }
+  if (responderDer && responderCrl)
+    responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
+  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt, responderCrl !== null);
   if (profile.rsaKey && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
