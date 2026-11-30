@@ -1749,11 +1749,21 @@
     {"id":"partitioned-crl-delta-crl","expected":"CRL_DELTA_UNSUPPORTED","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-idp-names-other-uri","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-idp-only-some-reasons","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
-    {"id":"partitioned-crl-idp-user-certificates-without-point","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
+    {"id":"partitioned-crl-idp-user-certificates-without-point","expected":"REVOKED","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-idp-user-certificates-with-point","expected":"REVOKED","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-idp-user-certificates-ca-target","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-tsa-idp-names-other-uri","expected":"TSA_CRL_DISTRIBUTION_POINT_MISMATCH","component":"raw-partitioned-crl"},
     {"id":"partitioned-crl-cades-b-lt-idp-names-admitted-uri","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-partitioned-crl"},
-    {"id":"partitioned-crl-cades-b-lt-idp-names-other-uri","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"}
+    {"id":"partitioned-crl-cades-b-lt-idp-names-other-uri","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-partitioned-crl"},
+    {"id":"flags-only-idp-user-certificates-unlisted-serial","expected":"GOOD","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-user-certificates-ca-target","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-user-certificates-only-some-reasons","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-ca-certificates-only","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-tsa-without-cdp","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-tsa-without-cdp-empty-idp","expected":"DER_MALFORMED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-tsa-without-cdp-point-idp","expected":"CRL_PARTITION_UNSUPPORTED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-user-certificates-uri-not-in-cdp","expected":"CRL_DISTRIBUTION_NOT_ADMITTED","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-tsa-with-cdp","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-flags-only-idp"},
+    {"id":"flags-only-idp-cades-b-lt","expected":"CADES_LT_BOUND_CLAIMS","component":"raw-flags-only-idp"}
   ]
 }

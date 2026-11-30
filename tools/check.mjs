@@ -846,6 +846,12 @@ assert.equal(partitionedCrl.format,'original-partitioned-crl-corpus-v1');
 assert.equal(partitionedCrlCases.format,'original-partitioned-crl-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-partitioned-crl')
   .map(x=>[x.id,x.expected]),partitionedCrlCases.cases.map(x=>[x.id,x.expected]));
+const flagsOnlyIdp=json('vectors/raw-flags-only-idp.json');
+const flagsOnlyIdpCases=json('vectors/raw-flags-only-idp-cases.json');
+assert.equal(flagsOnlyIdp.format,'original-flags-only-idp-corpus-v1');
+assert.equal(flagsOnlyIdpCases.format,'original-flags-only-idp-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-flags-only-idp')
+  .map(x=>[x.id,x.expected]),flagsOnlyIdpCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');

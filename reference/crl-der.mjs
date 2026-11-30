@@ -92,7 +92,7 @@ function partitionScope(value) {
 // the admitted URI; onlySomeReasons, an indirect CRL, or a partition of CA or attribute
 // certificates is out of scope, and onlyContainsUserCerts excludes a CA target.
 function positivePartition(value, target) {
-  let uris = null;
+  let uris = null, userOnly = false;
   for (const field of children(one(value, 0x30))) {
     if (field.tag === 0xa0) {
       const names = children(field);
@@ -106,11 +106,18 @@ function positivePartition(value, target) {
         ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
     if (content(field)[0] !== 0xff) continue;
     if (field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
+    userOnly = true;
     const basic = target.extensions.get(certificateOid.basicConstraints);
     if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff))
       bad('CRL_PARTITION_UNSUPPORTED');
   }
-  if (!uris?.length) bad('CRL_PARTITION_UNSUPPORTED');
+  // Without a distributionPoint, a partition of all end-entity certificates (onlyContainsUserCerts)
+  // covers an end-entity target as a complete CRL does (draft-65, RFC 5280 section 6.3.3(b)(2)).
+  if (uris === null && userOnly) return null;
+  // An IDP with no distribution point and no TRUE flag is empty, which RFC 5280 section 5.2.5
+  // forbids issuers to produce.
+  if (uris === null) bad('DER_MALFORMED');
+  if (!uris.length) bad('CRL_PARTITION_UNSUPPORTED');
   return uris;
 }
 
