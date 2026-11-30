@@ -4,9 +4,13 @@ import {assessRawPublicationWitness} from './raw-publication-witness.mjs';
 import {MTC_ALGORITHMS} from './cert-der.mjs';
 
 const MANIFEST_DOMAIN=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v1\0','ascii');
+const MANIFEST_DOMAIN_V2=Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0','ascii');
 const RECEIPT_DOMAIN=Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0','ascii');
 const manifestKeys=['version','profileId','issuerId','logId','retiredAt',
   'documentThrough','declaredAt','claimedFinalHeadSha256','items'];
+// draft-70 candidate: a renewal inventory names its sequence and its predecessor's SHA-256.
+const manifestKeysV2=['version','profileId','issuerId','logId','retiredAt',
+  'documentThrough','declaredAt','claimedFinalHeadSha256','sequence','previousInventorySha256','items'];
 const itemKeys=['id','role','sha256','retainThrough'];
 const receiptKeys=['version','archiveId','itemId','sha256','observedAt'];
 const requiredRoles=['original-document','detached-signature','mtc-certificate',
@@ -60,7 +64,7 @@ function key(value){
   let parsed;
   try{parsed=createPublicKey({key:der,format:'der',type:'spki'});}
   catch{fail('RETIREMENT_KEY');}
-  // Ed25519, ML-DSA-44 or ML-DSA-87 in canonical DER (section 4 table).
+  // Ed25519, ML-DSA-44, ML-DSA-65 or ML-DSA-87 in canonical DER (section 4 table).
   if(!Object.hasOwn(MTC_ALGORITHMS,parsed.asymmetricKeyType)||
      !parsed.export({format:'der',type:'spki'}).equals(der))fail('RETIREMENT_KEY');
   return {parsed,der};
@@ -118,6 +122,22 @@ function expectedPublicationItems(publication){
 // can establish availability of that set at one claimed check time only.
 // Neither the inventory nor the claimed final head proves all real actions.
 export function assessRawRetirementClosure({policy,publication,manifest,retrieved,checkAt}){
+  return close({policy,publication,retrieved,checkAt},[manifest],false);
+}
+
+// draft-70 candidate: a renewal chain of version 2 inventories under the same inventory key. Each
+// names its sequence and its predecessor's SHA-256, declares later than it, keeps every earlier
+// item with the same role and digest and no shorter retention, and adds only
+// preservation-evidence items; the last inventory closes the required set as in version 1.
+export function assessRetirementChain({policy,publication,chain,retrieved,checkAt}){
+  if(!Array.isArray(chain)||!chain.length)fail('RETIREMENT_INPUT');
+  const manifests=[];
+  const count=chain.length;
+  for(let i=0;i<count;i++)manifests.push(chain[i]);
+  return close({policy,publication,retrieved,checkAt},manifests,true);
+}
+
+function close({policy,publication,retrieved,checkAt},manifests,renewal){
   if(!policy||!Array.isArray(retrieved))
     fail('RETIREMENT_INPUT');
   const selectedRequired=policy.required;
@@ -162,16 +182,41 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
   const witness=assessRawPublicationWitness({
     policy:{logId,monitorId,logPublicKeySpkiBase64:logSpki,
       monitorPublicKeySpkiBase64:monitorSpki},...original,anchor,knownAt:checkAt});
-  const claim=signed(manifest,MANIFEST_DOMAIN,inventoryKey.parsed,
-    manifestKeys,'RETIREMENT_MANIFEST');
+  const claims=manifests.map(envelope=>signed(envelope,renewal?MANIFEST_DOMAIN_V2:MANIFEST_DOMAIN,
+    inventoryKey.parsed,renewal?manifestKeysV2:manifestKeys,'RETIREMENT_MANIFEST'));
+  for(const [index,{record:c}] of claims.entries()){
+    if(c.version!==(renewal?2:1)||c.profileId!==profileId||c.issuerId!==issuerId||
+       c.logId!==logId||c.retiredAt!==retiredAt||
+       c.documentThrough!==documentThrough||!time(c.declaredAt)||
+       c.declaredAt<retiredAt||c.declaredAt<witness.observedAt||
+       c.declaredAt>checkAt||
+       c.claimedFinalHeadSha256!==witness.headSha256||!Array.isArray(c.items))
+      fail('RETIREMENT_MANIFEST');
+    let prior='';
+    for(const item of c.items){
+      if(!item||JSON.stringify(Object.keys(item))!==JSON.stringify(itemKeys)||
+         !label(item.id)||!label(item.role)||!hex(item.sha256)||
+         !time(item.retainThrough)||item.retainThrough<documentThrough||
+         item.id<=prior)fail('RETIREMENT_MANIFEST_SCOPE');
+      prior=item.id;
+    }
+    if(!renewal)continue;
+    const previous=index?claims[index-1]:null;
+    if(c.sequence!==index||c.previousInventorySha256!==(previous?sha(previous.raw):null)||
+       (previous&&c.declaredAt<=previous.record.declaredAt))fail('RETIREMENT_CHAIN_BROKEN');
+    if(!previous)continue;
+    const now=new Map(c.items.map(item=>[item.id,item]));
+    for(const old of previous.record.items){
+      const kept=now.get(old.id);
+      if(!kept||kept.role!==old.role||kept.sha256!==old.sha256)fail('RETIREMENT_CHAIN_ITEM_DROPPED');
+      if(kept.retainThrough<old.retainThrough)fail('RETIREMENT_CHAIN_RETENTION_SHORTENED');
+    }
+    const before=new Set(previous.record.items.map(item=>item.id));
+    if(c.items.some(item=>!before.has(item.id)&&item.role!=='preservation-evidence'))
+      fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
+  }
+  const claim=claims[claims.length-1];
   const m=claim.record;
-  if(m.version!==1||m.profileId!==profileId||m.issuerId!==issuerId||
-     m.logId!==logId||m.retiredAt!==retiredAt||
-     m.documentThrough!==documentThrough||!time(m.declaredAt)||
-     m.declaredAt<retiredAt||m.declaredAt<witness.observedAt||
-     m.declaredAt>checkAt||
-     m.claimedFinalHeadSha256!==witness.headSha256||!Array.isArray(m.items))
-    fail('RETIREMENT_MANIFEST');
   const expected=expectedPublicationItems(original);
   for(const item of required){
     if(expected.has(item.id))fail('RETIREMENT_INPUT');
@@ -192,9 +237,10 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
     byId.set(item.id,item);
     prior=item.id;
   }
+  const chained=renewal?{chainLength:claims.length,manifestSha256s:claims.map(x=>sha(x.raw))}:{};
   if(checkAt>documentThrough)return {decision:'OUT_OF_SCOPE',
     publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
-    manifestSha256:sha(claim.raw),checkAt,reasons:[]};
+    manifestSha256:sha(claim.raw),...chained,checkAt,reasons:[]};
   const provided=new Map();
   const retrievedCount=retrieved.length;
   for(let i=0;i<retrievedCount;i++){
@@ -233,5 +279,5 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
   return {decision:reasons.some(x=>x.code==='RETIREMENT_BYTES_MISMATCH')?
     'REJECTED':reasons.length?'INDETERMINATE':'BOUND_RETIREMENT_RETRIEVAL_CLAIMS',
   publication:witness.decision,claimedFinalHeadSha256:witness.headSha256,
-  manifestSha256:sha(claim.raw),checkAt,itemCount:byId.size,reasons};
+  manifestSha256:sha(claim.raw),...chained,checkAt,itemCount:byId.size,reasons};
 }
