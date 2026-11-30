@@ -1461,6 +1461,18 @@
     {"id":"history-relative-record-other-key","expected":"OCSP_SIGNATURE_INVALID","component":"raw-history-relative"},
     {"id":"history-relative-both-policies","expected":"HISTORY_INPUT","component":"raw-history-relative"},
     {"id":"history-relative-other-certificate-checkpoints","expected":"MTC_CONSISTENCY","component":"raw-history-relative"},
-    {"id":"history-relative-standalone-policy","expected":"MTC_COSIGNER_QUORUM","component":"raw-history-relative"}
+    {"id":"history-relative-standalone-policy","expected":"MTC_COSIGNER_QUORUM","component":"raw-history-relative"},
+    {"id":"archive-tsa-duplicate-crl-superseded-and-compromise","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-crl-later-entry-first","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-crl-entry-reason-unsupported","expected":"ARCHIVE_TSA_REASON_UNSUPPORTED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-ocsp-good-then-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-ocsp-two-good","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-ocsp-revocation-after-own-this-update","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-crl-later-entry-compromise-covered","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-crl-later-entry-compromise-uncovered","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-ocsp-delegated-good-then-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
+    {"id":"archive-tsa-duplicate-signature-tsa-crl-duplicate","expected":"SIGNATURE_TSA_REVOKED","component":"raw-archive-tsa-duplicate"},
+    {"id":"retirement-duplicate-crl-entries","expected":"CRL_DUPLICATE_TARGET","component":"raw-archive-tsa-duplicate"},
+    {"id":"retirement-duplicate-ocsp-responses","expected":"TSA_OCSP_DUPLICATE_TARGET","component":"raw-archive-tsa-duplicate"}
   ]
 }

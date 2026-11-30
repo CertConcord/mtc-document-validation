@@ -24,7 +24,8 @@ function revocations(admitted, crls, ocsps) {
       try {
         const crl = parseCrl({recordDer: der, target, issuer, allowNoDistributionPoint: true,
           ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true});
-        return crl.status === 'REVOKED' && !crl.hasFutureRevocation ? [crl] : [];
+        // Every entry the CRL lists for the serial counts (targetEntries).
+        return crl.hasFutureRevocation ? [] : crl.targetEntries;
       } catch (error) {
         if (error instanceof DerError) return [];
         throw error;
@@ -35,7 +36,7 @@ function revocations(admitted, crls, ocsps) {
     // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
     const attempt = (der, responderDer) => {
       try {
-        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true});
+        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true, allTargets: true});
       } catch (error) {
         if (!(error instanceof DerError)) throw error;
         return null;
@@ -49,8 +50,10 @@ function revocations(admitted, crls, ocsps) {
       }
       // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it
       // may not follow producedAt, and a revocation listed after it is ignored.
-      if (r && r.status === 'REVOKED' && r.thisUpdate <= r.producedAt &&
-          r.revocationTime <= r.thisUpdate) found.push(r);
+      // Every SingleResponse for the target counts; good and unknown contribute nothing.
+      for (const single of r ? r.targetResponses : [])
+        if (single.status === 'REVOKED' && single.thisUpdate <= r.producedAt &&
+            single.revocationTime <= single.thisUpdate) found.push(single);
     }
     if (!found.length) return null;
     if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))

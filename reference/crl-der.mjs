@@ -156,11 +156,14 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     !target.extensions.has(certificateOid.crlDistributionPoints))
     ? null : distributionUri(target);
   const matches = entries.filter(entry => entry.serial === target.serial);
-  if (matches.length > 1) bad('CRL_DUPLICATE_TARGET');
+  // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
+  if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, thisUpdate, nextUpdate,
     status: matches.length ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: matches[0]?.revocationTime ?? null,
     reason: matches[0]?.reason ?? null,
-    invalidityDate: matches[0]?.invalidityDate ?? null};
+    invalidityDate: matches[0]?.invalidityDate ?? null,
+    ...(negativeEvidence ? {targetEntries: matches.map(({revocationTime, reason, invalidityDate}) =>
+      ({revocationTime, reason, invalidityDate}))} : {})};
 }
