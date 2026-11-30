@@ -139,6 +139,18 @@
       "certificate": "mldsa-ca-one",
       "policy": "trailingByte",
       "expected": "MTC_POLICY"
+    },
+    {
+      "id": "mtc-ed25519-mirror-signature-one-byte-short",
+      "certificate": "ed25519-mirror-signature-short",
+      "policy": "caOnly",
+      "expected": "MTC_SIGNATURE"
+    },
+    {
+      "id": "mtc-ed25519-mirror-signature-one-byte-long",
+      "certificate": "ed25519-mirror-signature-long",
+      "policy": "caOnly",
+      "expected": "MTC_SIGNATURE"
     }
   ]
 }

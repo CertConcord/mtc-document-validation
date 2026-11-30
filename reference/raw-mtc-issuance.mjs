@@ -282,8 +282,9 @@ export function assessRawMtcIssuance({certificateDer, policy}) {
       const idHex = signature.id.toString('hex');
       const cosigner = admitted.cosigners.get(idHex);
       if (!cosigner) continue;
-      // An ML-DSA-44 signature is exactly 2420 bytes (FIPS 204).
-      if (cosigner.algorithm === 'ml-dsa-44' && signature.value.length !== 2420) fail('MTC_SIGNATURE');
+      // The admitted key fixes the signature length: 2420 bytes for ML-DSA-44
+      // (FIPS 204), 64 bytes for Ed25519 (RFC 8032).
+      if (signature.value.length !== (cosigner.algorithm === 'ml-dsa-44' ? 2420 : 64)) fail('MTC_SIGNATURE');
       const message = cosignedSubtree(cosigner.name,
         logId.origin, parsed.start, parsed.end, root);
       // No context argument: pure ML-DSA verifies with the empty context.

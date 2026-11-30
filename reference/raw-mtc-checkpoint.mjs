@@ -72,7 +72,9 @@ export function verifyMtcReferenceCheckpoint({reference, signatures, admitted,
     if (seen.has(idHex)) fail('MTC_CHECKPOINT_FORMAT');
     const message = snapshotMtcBuffer(item.message, 'MTC_CHECKPOINT_FORMAT');
     const signature = snapshotMtcBuffer(item.signature, 'MTC_CHECKPOINT_FORMAT');
-    if (signature.length !== 64)
+    // The admitted key fixes the algorithm: an Ed25519 signature is 64 bytes,
+    // an ML-DSA-44 signature 2420 bytes (pure, empty context; tlog-cosignature).
+    if (signature.length !== (cosigner.algorithm === 'ml-dsa-44' ? 2420 : 64))
       fail('MTC_CHECKPOINT_FORMAT');
     const rawProof = item.consistencyProof;
     const consistencyProof = rawProof === undefined ? undefined :
@@ -84,7 +86,7 @@ export function verifyMtcReferenceCheckpoint({reference, signatures, admitted,
     if (!selected && consistencyProof === undefined)
       selected = {treeSize: parsed.treeSize, rootHash: Buffer.from(parsed.root)};
     roles.add(cosigner.role);
-    parsedSignatures.push({idHex, ...parsed, consistencyProof});
+    parsedSignatures.push({idHex, role: cosigner.role, algorithm: cosigner.algorithm, ...parsed, consistencyProof});
   }
   if (!selected || !required.every(role => roles.has(role)))
     fail('MTC_CHECKPOINT_QUORUM');
@@ -105,5 +107,7 @@ export function verifyMtcReferenceCheckpoint({reference, signatures, admitted,
   return {treeSize: selected.treeSize, rootHash: Buffer.from(selected.rootHash),
     admittedRoles: [...roles].sort(),
     claimedTimestamps: parsedSignatures.map(item => ({idHex: item.idHex,
-      timestamp: item.timestamp.toString()}))};
+      timestamp: item.timestamp.toString()})),
+    cosignatures: parsedSignatures.map(item => ({cosignerIdHex: item.idHex,
+      role: item.role, algorithm: item.algorithm}))};
 }
