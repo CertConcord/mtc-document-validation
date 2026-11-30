@@ -1377,6 +1377,13 @@
     {"id":"tsa-cdp-crl-issuer","expected":"TSA_CRL_SCOPE_UNSUPPORTED","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-scope-without-cdp","expected":"TSA_RETIREMENT_INPUT","component":"raw-tsa-cdp-retirement"},
     {"id":"tsa-cdp-policy-uri-missing","expected":"TSA_RETIREMENT_INPUT","component":"raw-tsa-cdp-retirement"},
-    {"id":"tsa-cdp-ocsp-ignores-cdp","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"}
+    {"id":"tsa-cdp-ocsp-ignores-cdp","expected":"BOUNDED_PRE_REVOCATION_CLAIM","component":"raw-tsa-cdp-retirement"},
+    {"id":"archive-tsa-cdp-two-points-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-ldap-compromise-covered","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-crl-issuer-revoked","expected":"ARCHIVE_TSA_REVOKED","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-reasons-compromise-uncovered","expected":"ARCHIVE_TSA_KEY_COMPROMISE","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-two-points-not-listed","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-idp-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"},
+    {"id":"archive-tsa-cdp-delta-crl-ignored","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-cdp"}
   ]
 }

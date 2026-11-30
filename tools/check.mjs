@@ -696,6 +696,12 @@ assert.equal(tsaCdp.format,'original-tsa-cdp-retirement-corpus-v1');
 assert.equal(tsaCdpCases.format,'original-tsa-cdp-retirement-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-tsa-cdp-retirement')
   .map(x=>[x.id,x.expected]),tsaCdpCases.cases.map(x=>[x.id,x.expected]));
+const archiveCdp=json('vectors/raw-archive-tsa-cdp.json');
+const archiveCdpCases=json('vectors/raw-archive-tsa-cdp-cases.json');
+assert.equal(archiveCdp.format,'original-archive-tsa-cdp-corpus-v1');
+assert.equal(archiveCdpCases.format,'original-archive-tsa-cdp-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-archive-tsa-cdp')
+  .map(x=>[x.id,x.expected]),archiveCdpCases.cases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
