@@ -22,7 +22,8 @@ function revocations(admitted, crls, ocsps) {
     }
     const found = crls.flatMap(der => {
       try {
-        const crl = parseCrl({recordDer: der, target, issuer, allowNoDistributionPoint: true, mlDsaIssuer: true});
+        const crl = parseCrl({recordDer: der, target, issuer, allowNoDistributionPoint: true,
+          ignoreTargetDistributionPoint: true, mlDsaIssuer: true});
         return crl.status === 'REVOKED' && !crl.hasFutureRevocation ? [crl] : [];
       } catch (error) {
         if (error instanceof DerError) return [];

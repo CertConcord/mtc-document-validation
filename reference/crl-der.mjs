@@ -65,7 +65,7 @@ function revokedEntry(value) {
 // mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
 // own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
 export function parseCrl({recordDer, target, issuer, directMtcCa = false,
-  allowNoDistributionPoint = false, mlDsaIssuer = false}) {
+  allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false}) {
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
@@ -129,8 +129,10 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
   // The issuer-wide, no-CDP path is used only by a caller that explicitly
   // admits this direct complete CRL source. IDP and delta CRLs were rejected
   // above, and the caller must bind the target to this issuer independently.
-  const distributionPoint = allowNoDistributionPoint &&
-    !target.extensions.has(certificateOid.crlDistributionPoints)
+  // ignoreTargetDistributionPoint (section 6.3 negative evidence only): a complete CRL covers every
+  // certificate of its issuer (RFC 5280 section 5.2.5), whatever the target's CDP form.
+  const distributionPoint = ignoreTargetDistributionPoint || (allowNoDistributionPoint &&
+    !target.extensions.has(certificateOid.crlDistributionPoints))
     ? null : distributionUri(target);
   const matches = entries.filter(entry => entry.serial === target.serial);
   if (matches.length > 1) bad('CRL_DUPLICATE_TARGET');
