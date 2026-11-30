@@ -1923,6 +1923,20 @@
     {"id":"transfer-observer-observer-key-is-archive-key","expected":"RETIREMENT_KEY","component":"raw-transfer-observer"},
     {"id":"transfer-observer-required-above-list","expected":"RETIREMENT_INPUT","component":"raw-transfer-observer"},
     {"id":"transfer-observer-archive-key-is-rotation-key","expected":"RETIREMENT_KEY","component":"raw-transfer-observer"},
-    {"id":"transfer-observer-rotation-back-to-retired-key","expected":"RETIREMENT_ROTATION_KEY_UNKNOWN","component":"raw-transfer-observer"}
+    {"id":"transfer-observer-rotation-back-to-retired-key","expected":"RETIREMENT_ROTATION_KEY_UNKNOWN","component":"raw-transfer-observer"},
+    {"id":"preservation-ers-renewed","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-two-records","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-without-policy","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-broken-without-policy","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-tsa-revoked-before-initial","expected":"RETIREMENT_PRESERVATION_INVALID","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-last-chain-compromised","expected":"RETIREMENT_PRESERVATION_INDETERMINATE","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-other-object","expected":"RETIREMENT_PRESERVATION_INVALID","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-broken","expected":"RETIREMENT_PRESERVATION_INVALID","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-not-an-evidence-record","expected":"RETIREMENT_PRESERVATION_UNSUPPORTED","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-evidence-record-unsupported","expected":"RETIREMENT_PRESERVATION_UNSUPPORTED","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-valid-and-indeterminate","expected":"RETIREMENT_PRESERVATION_INDETERMINATE","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-unsupported-and-rejected","expected":"RETIREMENT_PRESERVATION_UNSUPPORTED","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-object-not-original-document","expected":"RETIREMENT_INPUT","component":"raw-preservation-ers"},
+    {"id":"preservation-ers-timestamp-evidence-missing","expected":"RETIREMENT_INPUT","component":"raw-preservation-ers"}
   ]
 }
