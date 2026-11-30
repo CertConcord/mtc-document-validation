@@ -56,7 +56,7 @@ function revocations(admitted, crls, ocsps) {
             single.revocationTime <= single.thisUpdate) found.push(single);
     }
     if (!found.length) return null;
-    // draft-69 candidate: certificateHold suspends the TSA from its date (RFC 5280 section 5.3.1);
+    // CertificateHold suspends the TSA from its date (RFC 5280 section 5.3.1);
     // it is not a revocation, and its release cannot be shown here.
     const holds = found.filter(r => r.reason === 6).map(r => r.revocationTime);
     const holdMicros = holds.length ? BigInt(Math.min(...holds)) * 1000000n : null;

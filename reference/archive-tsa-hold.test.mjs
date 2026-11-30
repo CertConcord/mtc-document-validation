@@ -35,7 +35,7 @@ test('archive TSA hold corpus records exact bytes', () => {
   }
 });
 
-// Section 4.3: a hold of the retirement token's TSA (draft-69 candidate).
+// Section 4.3: a hold of the retirement token's TSA.
 function retirement(vector) {
   const coherent = load('coherent-document-evidence.json');
   const t = load(corpus.retirement.tokenCorpus).tokens.rsa;

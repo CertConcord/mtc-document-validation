@@ -9,7 +9,7 @@ const eventKeys = ['version','kind','sourceId','sequence','previousSha256','prof
   'role','subjectId','scope','announcedAt','stateFrom','stateUntil','decision'];
 const sealKeys = ['version','kind','sourceId','sequence','previousSha256','profileId',
   'role','subjectId','scope','announcedAt','through'];
-// draft-71 candidate: a rotate record, signed by the current source key, names the SHA-256 of the
+// A rotate record, signed by the current source key, names the SHA-256 of the
 // next key's canonical SubjectPublicKeyInfo; later records of the stream are signed by that key.
 const rotateKeys = ['version','kind','sourceId','sequence','previousSha256','profileId',
   'role','subjectId','scope','announcedAt','nextKeySpkiSha256','effectiveFrom'];
@@ -121,7 +121,7 @@ export function rotationKeyMap(policy) {
 
 // One record of a stream under its current key state {key, retired, effectiveFrom, rotationAllowed,
 // rotationKeySha256s, allowedAlgorithms}; a rotate record moves the state to the next key. Shared by
-// section 3.3 and the section 3.3.2 later heads (draft-77 candidate), so both apply one rule.
+// section 3.3 and the section 3.3.2 later heads, so both apply one rule.
 export function applyAuthorityRecord(stream, {raw, signature, record}, rotationKeys) {
   const der = key => key.export({format:'der', type:'spki'});
   const signedBy = key => signature.length === MTC_ALGORITHMS[key.asymmetricKeyType].signatureLength &&

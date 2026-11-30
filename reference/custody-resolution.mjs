@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, headObservation, witnessHead, laterHeadEntries} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, witnessHead, laterHeadEntries, capturePublicationPolicy} from './history-resolution.mjs';
 import {assertSuccessorSwitch, assessRawTransferClaims, parseTransferEntry, splitTransferEntry,
   verifyTransferEntry} from './raw-transfer-claims.mjs';
 
@@ -47,10 +47,7 @@ export function resolveCustodyHistory(input) {
   const premises = capturePremises(input.premises);
   const resolutionHead = captureHead(input.resolutionHead);
   const laterInput = input.laterHeads === undefined ? [] : input.laterHeads;
-  const publicationPolicy = input.publicationPolicy && {
-    logId: input.publicationPolicy.logId, monitorId: input.publicationPolicy.monitorId,
-    logPublicKeySpkiBase64: input.publicationPolicy.logPublicKeySpkiBase64,
-    monitorPublicKeySpkiBase64: input.publicationPolicy.monitorPublicKeySpkiBase64};
+  const publicationPolicy = capturePublicationPolicy(input.publicationPolicy);
   if (!printable(profileId) || !Array.isArray(laterInput) || !instant(evaluatedAt) ||
       !publicationPolicy || !Array.isArray(input.supplied)) fail('HISTORY_INPUT');
   const laterHeads = [];

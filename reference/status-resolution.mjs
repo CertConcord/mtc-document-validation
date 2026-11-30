@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead} from './history-resolution.mjs';
+import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
@@ -39,7 +39,7 @@ function observe(entry, context) {
   const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
     : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
-  // draft-68 candidate: a held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
+  // A held certificate is suspended from holdTime (RFC 5280 section 5.3.1).
   const held = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'].includes(result.reasons[0]);
   if (!held && result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
   if (!['GOOD', 'REVOKED', 'UNKNOWN'].includes(result.status)) fail('HISTORY_STATUS_RECORD');
@@ -64,10 +64,7 @@ export function resolveStatusHistory(input) {
   const premises = capturePremises(input.premises);
   const resolutionHead = captureHead(input.resolutionHead);
   const laterInput = input.laterHeads === undefined ? [] : input.laterHeads;
-  const publicationPolicy = input.publicationPolicy && {
-    logId: input.publicationPolicy.logId, monitorId: input.publicationPolicy.monitorId,
-    logPublicKeySpkiBase64: input.publicationPolicy.logPublicKeySpkiBase64,
-    monitorPublicKeySpkiBase64: input.publicationPolicy.monitorPublicKeySpkiBase64};
+  const publicationPolicy = capturePublicationPolicy(input.publicationPolicy);
   if (!Buffer.isBuffer(input.targetDer) || !Buffer.isBuffer(input.issuerDer) ||
       !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
       (input.mtcPolicy !== undefined && input.relative !== undefined))
