@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, bitString, children, expect, one, positiveInteger, raw} from './der.mjs';
-import {certificate} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 
 // A bounded certificate-signature check for MTC revisions 07 and 08, which
 // share one wire format. It does not perform PKIX path, status,
@@ -11,7 +11,8 @@ const CA_NAME_OID = Buffer.from('06082b06010505071903', 'hex');
 const LABEL = Buffer.from('subtree/v1\n\0', 'ascii');
 // Admitted cosigner algorithms and their exact signature lengths: Ed25519
 // (RFC 8032), ML-DSA-44 and ML-DSA-87 (FIPS 204, pure, empty context).
-export const MTC_SIGNATURE_LENGTHS = Object.freeze({'ed25519': 64, 'ml-dsa-44': 2420, 'ml-dsa-87': 4627});
+export const MTC_SIGNATURE_LENGTHS = Object.freeze(Object.fromEntries(
+  Object.entries(MTC_ALGORITHMS).map(([type, item]) => [type, item.signatureLength])));
 const fail = code => { throw new DerError(code); };
 const hash = (...parts) => createHash('sha256').update(Buffer.concat(parts)).digest();
 const hex = value => typeof value === 'string' && /^(?:[a-f0-9]{2})+$/.test(value);

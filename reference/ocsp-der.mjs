@@ -1,5 +1,5 @@
 import {createHash, verify} from 'node:crypto';
-import {certificate, admittedResponder, digest} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate, admittedResponder, digest} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -139,7 +139,11 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
   if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
   const signedAlgorithm = algorithm(basic[1]);
-  const expectedAlgorithm = directMtcCa ? OID.ed25519 : OID.rsaSha256;
+  // A direct MTC CA (or its responder) signs with the algorithm of its key.
+  const direct = directMtcCa ?
+    MTC_ALGORITHMS[(responderDer ? certificate(responderDer) : issuer).x509.publicKey.asymmetricKeyType] : null;
+  if (directMtcCa && !direct) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const expectedAlgorithm = directMtcCa ? direct.oid : OID.rsaSha256;
   if (signedAlgorithm !== expectedAlgorithm ||
       (directMtcCa && children(basic[1]).length !== 1))
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
@@ -166,11 +170,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
   if (responderDer) admittedResponder(signer, issuer, producedAt);
-  if (signer.x509.publicKey.asymmetricKeyType !== (directMtcCa ? 'ed25519' : 'rsa'))
+  if (!directMtcCa && signer.x509.publicKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   try {
-    if (directMtcCa && signature.bytes.length !== 64)
-      bad('OCSP_SIGNATURE_INVALID');
     if (!verify(directMtcCa ? null : 'RSA-SHA256', signed,
       signer.x509.publicKey, signature.bytes))
       bad('OCSP_SIGNATURE_INVALID');
