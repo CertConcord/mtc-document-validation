@@ -87,10 +87,12 @@ function observe(entry, context) {
   // whose key verifies the record's signature is selected (as on the section 4.3 TSA paths), two are
   // ambiguous, and the selected one is then checked under every section 3.2 rule. When the stream lists
   // responder proofs, keyed by certificate SHA-256, the selected certificate must be listed.
-  if (stream.kind === 'OCSP' && (relative !== undefined || mtcPolicy !== undefined) && signerFailure(result.reasons[0])) {
+  // Ordinary streams select a carried delegate by the same rule (draft-87).
+  if (stream.kind === 'OCSP' && signerFailure(result.reasons[0])) {
     // A carried certificate of the CA's own key is the CA, not a delegate: the CA attempt already decided it.
     const caKey = spkiOf(issuerDer);
-    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der)}),
+    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der,
+      {directMtcCa: relative !== undefined || mtcPolicy !== undefined})}),
       x => x.signs && !spkiOf(x.der)?.equals(caKey));
     if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
     if (selected) {

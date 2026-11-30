@@ -1021,6 +1021,12 @@ assert.equal(responderCrlCases.format,'original-responder-crl-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-responder-crl')
   .map(x=>[x.id,x.expected]),[...responderCrlCases.cases,...responderCrlCases.mtcCases,...responderCrlCases.historyCases]
   .map(x=>[x.id,x.reason??x.expected]));
+const ordinaryHistoryDelegate=json('vectors/raw-ordinary-history-delegate.json');
+const ordinaryHistoryDelegateCases=json('vectors/raw-ordinary-history-delegate-cases.json');
+assert.equal(ordinaryHistoryDelegate.format,'original-ordinary-history-delegate-der-v1');
+assert.equal(ordinaryHistoryDelegateCases.format,'original-ordinary-history-delegate-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ordinary-history-delegate')
+  .map(x=>[x.id,x.expected]),ordinaryHistoryDelegateCases.historyCases.map(x=>[x.id,x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
