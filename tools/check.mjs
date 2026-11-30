@@ -639,6 +639,27 @@ for(const [id,item] of Object.entries(custodyMlDsa.signedRecords))
   }
 for(const v of custodyMlDsaCases.cases)
   for(const name of [v.head??custodyMlDsaCases.defaults.head,...v.laterHeads??[]])assert(Object.hasOwn(custodyMlDsa.heads,name),v.id);
+const authorityMlDsa=json('vectors/raw-authority-mldsa.json');
+const authorityMlDsaCases=json('vectors/raw-authority-mldsa-cases.json');
+assert.equal(authorityMlDsa.format,'original-authority-mldsa-corpus-v1');
+assert.equal(authorityMlDsaCases.format,'original-authority-mldsa-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-authority-mldsa')
+  .map(x=>[x.id,x.expected]),authorityMlDsaCases.cases.map(x=>[x.id,x.expected]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-authority-mldsa-entry')
+  .map(x=>[x.id,x.expected]),authorityMlDsaCases.entryCases.map(x=>[x.id,x.expected]));
+for(const item of Object.values(authorityMlDsa.objects)){
+  assert.equal(createHash('sha256').update(Buffer.from(item.rawBase64,'base64')).digest('hex'),item.rawSha256);
+  assert.equal(createHash('sha256').update(Buffer.from(item.signatureBase64,'base64')).digest('hex'),item.signatureSha256);
+}
+for(const v of authorityMlDsaCases.cases)for(const id of v.records)assert(Object.hasOwn(authorityMlDsa.objects,id),v.id);
+for(const v of authorityMlDsaCases.entryCases)assert(Object.hasOwn(authorityMlDsa.entries,v.entry),v.id);
+const retirementMlDsa=json('vectors/raw-retirement-mldsa.json');
+const retirementMlDsaCases=json('vectors/raw-retirement-mldsa-cases.json');
+assert.equal(retirementMlDsa.format,'original-retirement-mldsa-v1');
+assert.equal(retirementMlDsaCases.format,'original-retirement-mldsa-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-retirement-mldsa')
+  .map(x=>[x.id,x.expected]),retirementMlDsaCases.cases.map(x=>[x.id,x.expected]));
+for(const v of retirementMlDsaCases.cases)assert(Object.hasOwn(retirementMlDsa.bundles,v.bundle),v.id);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')
