@@ -585,6 +585,21 @@ for(const [id,item] of Object.entries(statusMlDsa.objects)){
 }
 for(const v of statusMlDsaCases.cases)for(const name of [v.record,v.issuer??statusMlDsaCases.defaults.issuer,v.target??statusMlDsaCases.defaults.target])
   assert(Object.hasOwn(statusMlDsa.objects,name),v.id+': '+name);
+const cadesMlDsa=json('vectors/raw-cades-mldsa.json');
+const cadesMlDsaCases=json('vectors/raw-cades-mldsa-cases.json');
+assert.equal(cadesMlDsa.format,'original-cades-mldsa-signer-corpus-v1');
+assert.equal(cadesMlDsaCases.format,'original-cades-mldsa-signer-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cades-mldsa')
+  .map(x=>[x.id,x.expected]),cadesMlDsaCases.cases.map(x=>[x.id,x.expected]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-cades-mldsa-pades')
+  .map(x=>[x.id,x.expected]),cadesMlDsaCases.padesCases.map(x=>[x.id,x.expected]));
+for(const item of [cadesMlDsa.document,...Object.values(cadesMlDsa.certificates),...Object.values(cadesMlDsa.signedData),...Object.values(cadesMlDsa.pdfs)]){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
+for(const v of cadesMlDsaCases.cases)assert(Object.hasOwn(cadesMlDsa.signedData,v.signedData)&&Object.hasOwn(cadesMlDsa.certificates,v.certificate),v.id);
+for(const v of cadesMlDsaCases.padesCases)assert(Object.hasOwn(cadesMlDsa.pdfs,v.pdf)&&Object.hasOwn(cadesMlDsa.certificates,v.certificate),v.id);
 const mtcConsistency=json('vectors/raw-mtc-consistency.json');
 assert.equal(mtcConsistency.format,'original-mtc07-subtree-consistency-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-consistency')

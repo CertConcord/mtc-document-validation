@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
-import {certificate} from './cert-der.mjs';
+import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
@@ -378,9 +378,13 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     algorithm(si[2], OID.sha512);
     const attributesNode = expect(si[3], 0xa0);
     const attributes = signedAttributes(attributesNode);
-    algorithm(si[4], OID.ed25519);
+    // The signer's algorithm follows the signing certificate's key: Ed25519
+    // (RFC 8419) or ML-DSA-44/87 (RFC 9882), parameters absent.
+    const key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'});
+    const signerAlgorithm = MTC_ALGORITHMS[key.asymmetricKeyType];
+    if (!signerAlgorithm) fail('CADES_ALGORITHM');
+    algorithm(si[4], signerAlgorithm.oid);
     const signature = Buffer.from(content(expect(si[5], 0x04)));
-    if (signature.length !== 64) fail('CADES_SIGNATURE');
     const unsigned = si[6] ? children(expect(si[6], 0xa1)) : [];
     if (si.length > 7) fail('CADES_STRUCTURE');
 
@@ -409,9 +413,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
 
     const signed = Buffer.from(raw(attributesNode));
     signed[0] = 0x31;
-    const key = createPublicKey({key: cert.spkiDer, format: 'der', type: 'spki'});
-    if (key.asymmetricKeyType !== 'ed25519' || !verify(null, signed, key, signature))
-      fail('CADES_SIGNATURE');
+    // Pure signature over the DER SignedAttributes; no context for ML-DSA.
+    if (!verify(null, signed, key, signature)) fail('CADES_SIGNATURE');
 
     let timestampResult = null, longTermResult = null, archiveResult = null, recordResult = null;
     if (lt !== undefined) {
