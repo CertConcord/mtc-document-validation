@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
-import {assessRawTimestampToken} from './raw-timestamp.mjs';
+import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -386,10 +386,15 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
         lt, timestamp, certificateDer, stamp: cades.timestamp});
     } else if (dss) fail('PADES_DSS_UNADMITTED');
     // Document timestamps run forward from the signature timestamp's upper bound.
+    // Each imprints with SHA-256 or SHA-512, not weaker than the one before it.
     let previousUpper = cades.timestamp && BigInt(cades.timestamp.claimedUpperBoundMicros);
+    let previousAlgorithm = 'sha256';
     const documentTimestamps = stamps.map(({token, covered}) => {
+      const algorithm = tokenImprintAlgorithm(token) ?? 'sha256';
+      if (algorithm === 'sha256' && previousAlgorithm === 'sha512') fail('PADES_DOC_TIMESTAMP_ALGORITHM_DOWNGRADE');
+      previousAlgorithm = algorithm;
       const claim = assessRawTimestampToken({tokenDer: token, coveredDer: covered, tsaDer: archive.tsaDer,
-        issuerDer: archive.issuerDer, policy: archive.policy});
+        issuerDer: archive.issuerDer, policy: archive.policy, imprintAlgorithm: algorithm});
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'PADES_DOC_TIMESTAMP');
       if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('PADES_LTA_TIME_ORDER');
       previousUpper = BigInt(claim.claimedUpperBoundMicros);

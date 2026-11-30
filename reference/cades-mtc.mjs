@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
-import {assessRawTimestampToken} from './raw-timestamp.mjs';
+import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawErs} from './raw-ers.mjs';
 
@@ -117,15 +117,16 @@ function carriedHashIndex(tokenDer) {
   return value ? Buffer.from(raw(value)) : Buffer.alloc(0);
 }
 
-function hashIndex(der) {
+// hashIndAlgorithm is the archive token's imprint algorithm (clause 5.5.2).
+function hashIndex(der, algorithm) {
   const fields = children(one(der, 0x30));
   if (fields.length !== 4) fail('CADES_LTA_HASH_INDEX');
   const algorithmFields = children(expect(fields[0], 0x30));
   const name = oid(algorithmFields[0]);
   if (name === OID.sha1) fail('CADES_LTA_HASH_ALGORITHM_UNSUPPORTED');
-  if (algorithmFields.length !== 1 || name !== OID.sha256) fail('CADES_LTA_HASH_ALGORITHM');
+  if (algorithmFields.length !== 1 || name !== OID[algorithm]) fail('CADES_LTA_HASH_ALGORITHM');
   const list = node => children(expect(node, 0x30)).map(x => Buffer.from(content(expect(x, 0x04))).toString('hex'));
-  return {certificates: list(fields[1]), crls: list(fields[2]), unsigned: list(fields[3])};
+  return {algorithm, certificates: list(fields[1]), crls: list(fields[2]), unsigned: list(fields[3])};
 }
 
 // Entries must name exactly the present elements, in their order.
@@ -230,34 +231,40 @@ function evidenceChain({entries, ancestors, documentDer, evidence}) {
 // clause 5.5.3 input of EN 319 122-1 V1.3.1; its ats-hash-index-v3 covers every
 // certificate, status record and unsigned value present when it was made. The
 // archive timestamps form one chain, each covering all earlier ones, and each
-// lower bound is no earlier than the upper bound before it.
+// lower bound is no earlier than the upper bound before it. Each archive timestamp
+// hashes with its imprint algorithm, SHA-256 or SHA-512, and is not weaker than
+// the one before it.
 function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, documentDer, signerFields,
   archive, signatureStamp}) {
-  const h = bytes => digest('sha256', bytes).toString('hex');
-  const certificates = children(certificatesNode).map(n => h(raw(n)));
-  const crls = children(crlsNode).map(n => h(raw(n)));
-  const hashed = values.filter(v => !v.evidence).map(v => ({...v, hash: h(v.hashed)}));
+  const h = (algorithm, bytes) => digest(algorithm, bytes).toString('hex');
+  const hashed = values.filter(v => !v.evidence);
   const archives = hashed.filter(v => v.archive);
   if (!archives.length) fail('CADES_LTA_ARCHIVE_MISSING');
-  const prefix = Buffer.concat([contentTypeDer, digest('sha256', documentDer), ...signerFields]);
   const checked = archives.map(entry => {
+    const algorithm = tokenImprintAlgorithm(entry.token) ?? 'sha256';
     const indexDer = carriedHashIndex(entry.token);
+    const prefix = Buffer.concat([contentTypeDer, digest(algorithm, documentDer), ...signerFields]);
     const stamp = assessRawTimestampToken({tokenDer: entry.token, coveredDer: Buffer.concat([prefix, indexDer]),
-      tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy, admitAtsHashIndex: true});
+      tsaDer: archive.tsaDer, issuerDer: archive.issuerDer, policy: archive.policy, admitAtsHashIndex: true,
+      imprintAlgorithm: algorithm});
     if (stamp.decision !== 'SIGNED_CLAIM') fail(stamp.reasons[0] ?? 'CADES_LTA_TIMESTAMP');
-    const index = hashIndex(indexDer);
-    const covers = archives.filter(other => other !== entry && index.unsigned.includes(other.hash));
+    const index = hashIndex(indexDer, algorithm);
+    const covers = archives.filter(other => other !== entry && index.unsigned.includes(h(algorithm, other.hashed)));
     return {entry, stamp, index, covers};
   });
   checked.sort((a, b) => a.covers.length - b.covers.length);
   let previousUpper = BigInt(signatureStamp.claimedUpperBoundMicros);
+  const RANK = {sha256: 0, sha512: 1};
   // Ordered by how many other archive timestamps each covers; the unsigned index
   // comparison then requires every earlier one and none of the later ones.
   return checked.map((item, position) => {
+    const algorithm = item.index.algorithm;
+    if (position > 0 && RANK[algorithm] < RANK[checked[position - 1].index.algorithm])
+      fail('CADES_LTA_ALGORITHM_DOWNGRADE');
     const later = new Set(checked.slice(position).map(x => x.entry));
-    compareIndex(item.index.certificates, certificates);
-    compareIndex(item.index.crls, crls);
-    compareIndex(item.index.unsigned, hashed.filter(v => !later.has(v)).map(v => v.hash));
+    compareIndex(item.index.certificates, children(certificatesNode).map(n => h(algorithm, raw(n))));
+    compareIndex(item.index.crls, children(crlsNode).map(n => h(algorithm, raw(n))));
+    compareIndex(item.index.unsigned, hashed.filter(v => !later.has(v)).map(v => h(algorithm, v.hashed)));
     const lower = BigInt(item.stamp.genTimeMicros) - BigInt(item.stamp.accuracyMicros);
     if (lower < previousUpper) fail('CADES_LTA_TIME_ORDER');
     previousUpper = BigInt(item.stamp.claimedUpperBoundMicros);
