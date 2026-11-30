@@ -124,7 +124,7 @@ export function assessRawRetirementClosure({policy,publication,manifest,retrieve
   if(!Array.isArray(selectedRequired))fail('RETIREMENT_INPUT');
   const profileId=policy.profileId,issuerId=policy.issuerId;
   // An absent form is standalone; such a policy does not retain a relative signer's proof.
-  const certificateForm=policy.mtcCertificateForm??'standalone';
+  const certificateForm=policy.mtcCertificateForm===undefined?'standalone':policy.mtcCertificateForm;
   if(!['standalone','relative'].includes(certificateForm))fail('RETIREMENT_INPUT');
   const retiredAt=policy.retiredAt,documentThrough=policy.documentThrough;
   const archiveId=policy.archiveId;

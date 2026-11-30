@@ -74,6 +74,12 @@
       "expected": "RETIREMENT_INPUT"
     },
     {
+      "id": "retirement-relative-null-certificate-form",
+      "policy": "nullForm",
+      "bundle": "standaloneFive",
+      "expected": "RETIREMENT_INPUT"
+    },
+    {
       "id": "retirement-standalone-explicit-form",
       "policy": "standaloneExplicit",
       "bundle": "standaloneFive",

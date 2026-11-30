@@ -1451,7 +1451,16 @@
     {"id":"retirement-relative-inventory-without-proof-items","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"},
     {"id":"retirement-relative-inventory-without-reference-checkpoint","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"},
     {"id":"retirement-relative-unknown-certificate-form","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
+    {"id":"retirement-relative-null-certificate-form","expected":"RETIREMENT_INPUT","component":"raw-retirement-relative"},
     {"id":"retirement-standalone-explicit-form","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"raw-retirement-relative"},
-    {"id":"retirement-standalone-inventory-with-extra-proof-items","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"}
+    {"id":"retirement-standalone-inventory-with-extra-proof-items","expected":"RETIREMENT_MANIFEST_SCOPE","component":"raw-retirement-relative"},
+    {"id":"history-relative-ocsp-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-relative"},
+    {"id":"history-relative-mldsa87-target-ocsp-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-relative"},
+    {"id":"history-relative-crl-resolves","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-relative"},
+    {"id":"history-relative-crl-revoked","expected":"HISTORY_FACTS_RESOLVED","component":"raw-history-relative"},
+    {"id":"history-relative-record-other-key","expected":"OCSP_SIGNATURE_INVALID","component":"raw-history-relative"},
+    {"id":"history-relative-both-policies","expected":"HISTORY_INPUT","component":"raw-history-relative"},
+    {"id":"history-relative-other-certificate-checkpoints","expected":"MTC_CONSISTENCY","component":"raw-history-relative"},
+    {"id":"history-relative-standalone-policy","expected":"MTC_COSIGNER_QUORUM","component":"raw-history-relative"}
   ]
 }

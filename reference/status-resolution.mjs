@@ -26,7 +26,7 @@ function captureStream(value) {
 
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, mtcPolicy, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, mtcPolicy, relative, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     stateAt: evaluatedAt, knownAt: evaluatedAt,
@@ -34,8 +34,10 @@ function observe(entry, context) {
       crlDistributionPoint: stream.crlDistributionPoint, compromiseMode: stream.compromiseMode},
     admittedReceipt: {recordSha256: createHash('sha256').update(entry).digest('hex'),
       observedAt: evaluatedAt, sourceId: stream.sourceId}};
-  const result = mtcPolicy === undefined
-    ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
+  // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
+  // inputs); without either the target is an ordinary certificate.
+  const result = relative !== undefined ? assessRawMtcStatus({...input, relative})
+    : mtcPolicy === undefined ? assessRawStatus(input) : assessRawMtcStatus({...input, mtcPolicy});
   if (OTHER_TARGET.includes(result.reasons[0])) return null;
   if (result.reasons.length && !TIME_ONLY.includes(result.reasons[0])) fail(result.reasons[0]);
   if (!['GOOD', 'REVOKED', 'UNKNOWN'].includes(result.status)) fail('HISTORY_STATUS_RECORD');
@@ -65,12 +67,13 @@ export function resolveStatusHistory(input) {
     logPublicKeySpkiBase64: input.publicationPolicy.logPublicKeySpkiBase64,
     monitorPublicKeySpkiBase64: input.publicationPolicy.monitorPublicKeySpkiBase64};
   if (!Buffer.isBuffer(input.targetDer) || !Buffer.isBuffer(input.issuerDer) ||
-      !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy)
+      !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
+      (input.mtcPolicy !== undefined && input.relative !== undefined))
     fail('HISTORY_INPUT');
   const laterHeads = [];
   for (let i = 0, n = laterInput.length; i < n; i++) laterHeads.push(captureHead(laterInput[i]));
   const context = {stream, targetDer: Buffer.from(input.targetDer),
-    issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, evaluatedAt};
+    issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative, evaluatedAt};
 
   const logged = witnessHead(publicationPolicy, resolutionHead, evaluatedAt);
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});

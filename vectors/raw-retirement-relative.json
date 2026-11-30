@@ -720,6 +720,52 @@
         }
       ],
       "mtcCertificateForm": "standalone"
+    },
+    "nullForm": {
+      "profileId": "documents:v1",
+      "issuerId": "mtc-ca:Q",
+      "retiredAt": 210,
+      "documentThrough": 400,
+      "archiveId": "archive:successor-A",
+      "inventoryPublicKeySpkiBase64": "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",
+      "archivePublicKeySpkiBase64": "MIIFMjALBglghkgBZQMEAxEDggUhAABxc9QWoNsfjlNNzhF9RJdT6rqahyESA66DeEyyqbFzrBHJulBRHAjjEcIikFEwks89JFfgYk5z04PSBIsvzk2pvJ8LDuCOvyLfgXQzzOVePn5KdVx9EBW6IzJmwsqxZaMZvrOhMInBma+K2x+gbfAEzEhS6kLPptFMSqvfrTocZXhxh2txYkz/2jdilb7R46ibPo4zofUI2SHXg+CoEFBFu1z8yHM2HyLLVf6ujthMx482KAkEuzwdS8vjg9qjpz/3g3eMj8wVxhi51ETtQ4CibxduiPF32z52BPF+t/pFfKeYx302dcIdWVC8b+B/XLPBW/x74Me7EWp5quAlyGTsXkxtJyLHqI02b6E8CaVN4AmnNrst6eAZYoEQxdzjvI0btqPsCgGMnvXBHwCweT4OrMprCM6NvCOJrwWklff2YmTNnA7m7RL1vw2/3TKH1hu5BS20GWofVHAP1zauEH/wEcEv48KgKeuuOAakcr8YRA4VIp3A8XU6Bhnm4yQPTmknD2wWld8DaVrZRRb50tMZWCsJMyZyU/BMIg3QLjO+mIgKnjPL8esB3EfPuE/Bt7Z1lltHBJFa1ywlg4iZYFeuuuvGeW3Y915z2enYef2i4APG51FXwfzLwvYHTk7PbCDHHRJyTzzRg6UZb8NsFJQI8sricAx8t1lkIWZ+SU6NfaZeMD8MeM0j+qX+e03BiGLl2q8Ln4atN36fN2l85zRvNPNNtFpX8IsX96iWJTWMizJnL82dB2K4aTqcbrCqisYOVUV0sPX9cZooCd4dRYc64gPrGdXFazHMex6PcE7RYy6kCBjLDqeo/VQ6QvRIOafqTDx3VHGJRsnIGIieM3PPLBg/sR3idaVA+Yy6Q5zDi7Ah1OpLd7A5OvWBjrTCpKdxmdzhv+GKkkMX1nrki4aA1S7JkIlNHXXbN9zwwvzfTrlSkJaIBhZyJZME02xXJJ//MtofPITCM6DoKdIk0oQro6dFPd+N66SQgr0LwWPUFQVTusWmM3IRlEhlhNui9vezdFBdcD8VP4WPvci+4olWugqni8JmLfTIBkLrY7lczlypDmoqneKa7SFY5I1t1z1gRY2aS8aSqLylueNM5+V3xBPSmn15hs6srjgnF3cOKCdK9hv5oSmh1uUzNq6wlGWshd9SFUFmFlBb4yyUKlc/XJrRKVTwgNqz7TYIFHaqiJeFEzK9nXbI8jYi39o2lb4S7sqt/VtCMda6VeZo50kA1PYFhb2EdgYJGhAbVqrq7Djw4PFwCeJzz+EJsUhelSSpVjfRT8Fjmy7k6Dmp0rDRJEkjfdqg/uKP8WFb6DDgKzcpOGFC8vDAKfAyQWWtQgaSyZReu2Ue8R6K5ZK4kYeUjpFMXXGlLxVVGEiwraqVf8rGiuEn1zCgceUghEoWmYQCNq/Bo5Y6tGAhe/mFKz4+fs89f7vwWujWq1RkdpYU+vYyupw3Zx+Y/biZVDe1x3BXdKKtn2U6+vR5U4SU17mZIedvOgjqfSubeL00qNCRePeiufJ+kHu1Ioz/mH50yA49AL5U2Vg7Gk0bw3Jyry5OLHeHq40tRdKLGigP885/jryo1et/fNsd55jrG3UxaJ5xH9TxsprlKtFx/hFv1fKMy/xjelGZH62Hi2sQo4tyiVunyV0rFDaUWzpsBFKWKgUkZjcJrCcetP86ABh+Linl2m6MN8u38hQCsbrrA8D4yUP0N6BRDENN7Ztur62B23dVSpVMt2FR3hD0OUUfSPU=",
+      "publicationPolicy": {
+        "logId": "application-authority-log-A",
+        "monitorId": "independent-monitor-A",
+        "logPublicKeySpkiBase64": "MCowBQYDK2VwAyEABeiqnuQDbzPmDUtDT0P0crcsVkSyfxMoc48YcLxmsIw=",
+        "monitorPublicKeySpkiBase64": "MCowBQYDK2VwAyEAJnbBFUS2EypnnqssCVy/RDLlsDzgh/qyLsQCqM/x3Hs="
+      },
+      "publicationAnchor": {
+        "treeSize": 2,
+        "rootSha256": "e975b6bb9c0200376ec83426349f8fefe565d30d878ac3d48992dbe5f8e8bfec"
+      },
+      "required": [
+        {
+          "id": "document",
+          "role": "original-document"
+        },
+        {
+          "id": "document-signature",
+          "role": "detached-signature"
+        },
+        {
+          "id": "mtc-certificate",
+          "role": "mtc-certificate"
+        },
+        {
+          "id": "historical-status",
+          "role": "historical-status"
+        },
+        {
+          "id": "authority-history",
+          "role": "authority-history"
+        },
+        {
+          "id": "preservation-evidence",
+          "role": "preservation-evidence"
+        }
+      ],
+      "mtcCertificateForm": null
     }
   },
   "bundles": {
