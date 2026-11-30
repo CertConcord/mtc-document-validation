@@ -1,6 +1,7 @@
 import {X509Certificate, createHash} from 'node:crypto';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw} from './der.mjs';
+import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -112,8 +113,9 @@ export function signerConstraints(cert) {
       content(x).length === 1 && content(x)[0] === 0xff)) bad('SIGNER_CA_CONSTRAINT');
 }
 
+// link: the code prefix of the issued certificate for the pinned-link rules (draft-59).
 export function admittedIssuer(target, issuer, expectedSha256, stateAt,
-  criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED') {
+  criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', link = 'ISSUER') {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');
   if (!target.issuer.equals(issuer.subject)) bad('TARGET_ISSUER_MISMATCH');
   try { if (!target.x509.verify(issuer.x509.publicKey)) bad('TARGET_ISSUER_MISMATCH'); }
@@ -122,7 +124,8 @@ export function admittedIssuer(target, issuer, expectedSha256, stateAt,
     bad('TARGET_SIGNATURE_UNSUPPORTED');
   }
   issuerConstraints(target, issuer, stateAt);
-  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage], criticalCode);
+  rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, ...ISSUER_EXTENSIONS], criticalCode);
+  pinnedLink(issuer, target, link);
 }
 
 // The caller has already verified the exact target's MTCProof. This checks the
@@ -162,8 +165,10 @@ export function admittedResponder(responder, issuer, producedAt) {
   }
   if (producedAt < responder.validFrom || producedAt > responder.validUntil)
     bad('RESPONDER_CERT_TIME');
-  rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck],
-    'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  rejectUnprocessedCritical(responder, [OID.basicConstraints, OID.keyUsage, OID.extendedKeyUsage, OID.ocspNoCheck,
+    ...SUBJECT_EXTENSIONS], 'RESPONDER_CRITICAL_EXTENSION_UNSUPPORTED');
+  // The issuer was admitted for its own role; the link rules also bind its delegate.
+  pinnedLink(issuer, responder, 'RESPONDER');
   const basic = responder.extensions.get(OID.basicConstraints);
   if (!basic || children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
       content(x).length === 1 && content(x)[0] === 0xff)) bad('RESPONDER_CA_CONSTRAINT');
