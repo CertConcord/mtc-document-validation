@@ -26,8 +26,7 @@
     {
       "id": "responder-crl-crl-after-not-after-with-expired-certs",
       "crl": "crl-after-not-after-expired-certs",
-      "expected": "UNSUPPORTED",
-      "reason": "RESPONDER_CRL_EXPIRED_CERTS_UNSUPPORTED"
+      "expected": "GOOD"
     },
     {
       "id": "responder-crl-revoked-before-produced-at",

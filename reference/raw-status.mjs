@@ -47,9 +47,10 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     fail('RAW_STATUS_INPUT');
 
   const recordSha256 = digest(recordDer);
-  let observation, baseThisUpdate = null, reasonParts = [];
+  let observation, baseThisUpdate = null, reasonParts = [], targetNotAfter = null;
   try {
     const target = certificate(targetDer);
+    targetNotAfter = target.validUntil;
     const issuer = certificate(issuerDer);
     const admission = admitTarget(target, issuer, policy, stateAt, kind);
     // An indirect CRL issuer for an ordinary target (RFC 5280 sections 5.2.5 and 6.3.3).
@@ -238,6 +239,12 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);
   }
+  // A CRL issued after the target's notAfter may have dropped it (RFC 5280 section 3.3): its absence shows nothing unless
+  // the CRL keeps expired certificates from a time at or before that notAfter (expiredCertsOnCRL, draft-99), which the
+  // MTC path does not read.
+  if (kind === 'CRL' && !negativeEvidence && observation.thisUpdate > targetNotAfter &&
+      (directMtcCa || observation.expiredCertsOnCrl === null || observation.expiredCertsOnCrl > targetNotAfter))
+    return decision('INDETERMINATE', 'CRL_TARGET_EXPIRED_BEFORE_CRL', observed);
   // A listed entry decides whatever its reason (RFC 5280 section 6.3.3); the absence of one shows no revocation only
   // when the reasons covered reach every reason (interim_reasons_mask), draft-97.
   if (kind === 'CRL' && observation.reasonsMask && !ALL_REASON_FLAGS.every(f => observation.reasonsMask.includes(f)))
