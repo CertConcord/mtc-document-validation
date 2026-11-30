@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
-import {assessRawTimestampToken, tokenImprintAlgorithm} from './raw-timestamp.mjs';
+import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
 const fail = code => { throw new DerError(code); };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -367,8 +367,9 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('PADES_INPUT');
-  if (archive !== undefined && (lt === undefined || !archive || !Buffer.isBuffer(archive.tsaDer) ||
-      !Buffer.isBuffer(archive.issuerDer) || !archive.policy)) fail('PADES_INPUT');
+  // The archive admission is one TSA or an array of one to four distinct TSAs.
+  const admitted = archive === undefined ? null : archiveAuthorities(archive);
+  if (archive !== undefined && (lt === undefined || !admitted)) fail('PADES_INPUT');
   const pdfSha256 = digest(pdfBytes);
   try {
     const revs = revisions(pdfBytes);
@@ -393,12 +394,16 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, ti
       const algorithm = tokenImprintAlgorithm(token) ?? 'sha256';
       if (algorithm === 'sha256' && previousAlgorithm === 'sha512') fail('PADES_DOC_TIMESTAMP_ALGORITHM_DOWNGRADE');
       previousAlgorithm = algorithm;
-      const claim = assessRawTimestampToken({tokenDer: token, coveredDer: covered, tsaDer: archive.tsaDer,
-        issuerDer: archive.issuerDer, policy: archive.policy, imprintAlgorithm: algorithm});
+      // The token verifies only under the admitted TSA its sid names.
+      const at = selectTimestampAuthority(token, admitted);
+      if (at < 0) fail('TIMESTAMP_SIGNER_MISMATCH');
+      const tsa = admitted[at];
+      const claim = assessRawTimestampToken({tokenDer: token, coveredDer: covered, tsaDer: tsa.tsaDer,
+        issuerDer: tsa.issuerDer, policy: tsa.policy, imprintAlgorithm: algorithm});
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'PADES_DOC_TIMESTAMP');
       if (BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros) < previousUpper) fail('PADES_LTA_TIME_ORDER');
       previousUpper = BigInt(claim.claimedUpperBoundMicros);
-      return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros};
+      return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256};
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
     return {decision: documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS' : longTerm ? 'PADES_LT_BOUND_CLAIMS'

@@ -1194,6 +1194,25 @@
     {"id":"archive-sha512-jades-arctst-sha512-first","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-archive-sha512"},
     {"id":"archive-sha512-jades-arctst-sha256-after-sha512","expected":"JADES_ARCHIVE_ALGORITHM_DOWNGRADE","component":"raw-archive-sha512"},
     {"id":"archive-sha512-jades-arctst-mixed-algorithms","expected":"JADES_ARCHIVE_ALGORITHM_MIXED","component":"raw-archive-sha512"},
-    {"id":"archive-sha512-jades-arctst-sha384-after-sha256","expected":"TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED","component":"raw-archive-sha512"}
+    {"id":"archive-sha512-jades-arctst-sha384-after-sha256","expected":"TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED","component":"raw-archive-sha512"},
+    {"id":"archive-rotation-cades-rsa-then-mldsa","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-rsa-then-mldsa-admitted-reversed","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-rsa-then-mldsa-same-issuer-admitted","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-rsa-then-mldsa-twin-admitted-first","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-rsa-then-mldsa-only-rsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-second-names-rsa-other-key","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-right-sid-other-certificate","expected":"TIMESTAMP_SIGNATURE_INVALID","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-same-issuer-and-serial-admitted","expected":"CADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-five-tsas-admitted","expected":"CADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-tsa-admitted-twice","expected":"CADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-cades-no-tsa-admitted","expected":"CADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-pades-rsa-then-mldsa","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-pades-rsa-then-mldsa-same-issuer-admitted","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-pades-rsa-then-mldsa-only-rsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-pades-rsa-then-mldsa-only-mldsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-pades-five-tsas-admitted","expected":"PADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-jades-same-issuer-and-serial-admitted","expected":"JADES_INPUT","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-jades-sha384-rsa-admitted-first","expected":"TIMESTAMP_IMPRINT_ALGORITHM_UNSUPPORTED","component":"raw-archive-tsa-rotation"},
+    {"id":"archive-rotation-jades-mldsa-arctst-only-rsa-admitted","expected":"TIMESTAMP_SIGNER_MISMATCH","component":"raw-archive-tsa-rotation"}
   ]
 }
