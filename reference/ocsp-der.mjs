@@ -134,10 +134,10 @@ export function ocspCertificates(recordDer) {
   }
 }
 
-// allTargets (section 6.3 negative evidence only): more than one SingleResponse for the
+// negativeEvidence (section 6.3 negative evidence only): more than one SingleResponse for the
 // target is accepted and every one is returned in targetResponses.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
-  directMtcCa = false, mlDsaIssuer = false, allTargets = false}) {
+  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false}) {
   if (directMtcCa && responderDer) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -209,7 +209,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   }
   const matches = responses.filter(x => targetIdMatches(x.id, target, issuer));
   if (!matches.length) bad('OCSP_TARGET_NOT_FOUND');
-  if (matches.length > 1 && (!allTargets || requestDer)) bad('OCSP_DUPLICATE_TARGET');
+  if (matches.length > 1 && (!negativeEvidence || requestDer)) bad('OCSP_DUPLICATE_TARGET');
   let requestNonce = null;
   if (requestDer) {
     const request = requestCertIdAndNonce(requestDer);
@@ -218,10 +218,11 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (requestNonce && (!responseNonce || !requestNonce.equals(responseNonce)))
       bad('OCSP_NONCE_MISMATCH');
     if (!requestNonce && responseNonce) bad('OCSP_UNSOLICITED_NONCE_UNSUPPORTED');
-  } else if (responseNonce) bad('OCSP_NONCE_REQUEST_MISSING');
+  // Under negativeEvidence (negative evidence) a nonce is replay protection only and need not be matched.
+  } else if (responseNonce && !negativeEvidence) bad('OCSP_NONCE_REQUEST_MISSING');
   return {recordSha256: digest(record), signerSha256: signer.sha256,
     targetSerial: target.serial, producedAt, responseNonce: responseNonce?.toString('hex') ?? null,
     requestNonce: requestNonce?.toString('hex') ?? null,
     ...Object.fromEntries(Object.entries(matches[0]).filter(([key]) => key !== 'id')),
-    ...(allTargets ? {targetResponses: matches.map(({id, ...single}) => single)} : {})};
+    ...(negativeEvidence ? {targetResponses: matches.map(({id, ...single}) => single)} : {})};
 }

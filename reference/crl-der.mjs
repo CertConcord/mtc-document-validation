@@ -125,7 +125,9 @@ export function parseCrl({recordDer, target, issuer, directMtcCa = false,
     bad('CRL_SIGNER_CERT_TIME');
   let nextUpdate = null;
   if ([0x17, 0x18].includes(fields[at]?.tag)) nextUpdate = encodedTime(fields[at++]);
-  if (nextUpdate === null || nextUpdate <= thisUpdate) bad('CRL_TIME_UNSUPPORTED');
+  // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
+  if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
+    bad('CRL_TIME_UNSUPPORTED');
   let entries = [];
   if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(revokedEntry);
   if (!hasVersion && entries.some(entry => entry.hasExtensions))
