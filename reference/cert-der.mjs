@@ -165,6 +165,8 @@ export function admittedIssuer(target, issuer, expectedSha256, stateAt,
   }
   issuerConstraints(target, issuer, stateAt);
   rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, ...ISSUER_EXTENSIONS], criticalCode);
+  // A CA certificate never carries noRevAvail (RFC 9608 section 3): ISSUER_ or TIMESTAMP_ISSUER_NO_REVOCATION_CONFLICT.
+  if (issuer.extensions.has('2.5.29.56')) bad(criticalCode.replace('CRITICAL_EXTENSION_UNSUPPORTED', 'NO_REVOCATION_CONFLICT'));
   pinnedLink(issuer, target, link);
 }
 
@@ -179,6 +181,7 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
   const usage = issuerConstraints(target, issuer, stateAt);
   rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, OID.mtcCaSha256, ...ISSUER_EXTENSIONS],
     'MTC_CA_CRITICAL_EXTENSION_UNSUPPORTED');
+  if (issuer.extensions.has('2.5.29.56')) bad('MTC_CA_NO_REVOCATION_CONFLICT');
   // The pinned MTC CA representation over the MTC certificate it stands for (draft-61).
   pinnedLink(issuer, target, 'MTC_TARGET');
   if (!issuer.spkiDer.equals(caSpki))

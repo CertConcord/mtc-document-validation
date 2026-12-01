@@ -40,7 +40,7 @@ function captureStream(value) {
 const spkiOf = der => { try { return new X509Certificate(der).publicKey.export({format: 'der', type: 'spki'}); } catch { return null; } };
 
 // Reasons of a CA attempt that say only that the CA did not sign the record, or may not sign OCSP.
-const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNATURE_INVALID',
+const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNER_PRIVATE_KEY_USAGE', 'OCSP_SIGNATURE_INVALID',
   'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED', 'OCSP_SIGNING_KEY_USAGE']);
 const signerFailure = reason => SIGNER_REASONS.has(reason);
 

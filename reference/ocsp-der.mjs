@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  noRevocationAvailable, strictEcdsaSignature} from './cert-der.mjs';
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -189,6 +189,7 @@ export function admitOcspSigner(signer, issuer, admittedSha256) {
   if (signer.sha256 !== admittedSha256) bad('OCSP_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('OCSP_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('OCSP_SIGNER_SAME_KEY');
+  if (signer.extensions.has('2.5.29.56')) bad('OCSP_SIGNER_NO_REVOCATION_CONFLICT');
   return signer;
 }
 
@@ -298,6 +299,8 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (!responderMatches(responderId, signer)) bad('OCSP_RESPONDER_ID_MISMATCH');
   if (producedAt < signer.validFrom || producedAt > signer.validUntil)
     bad('OCSP_SIGNER_CERT_TIME');
+  // A CA key signs the response at producedAt, inside its privateKeyUsagePeriod (X.509 section 9.2.2.5).
+  if (!responderDer && outsideKeyUsage(signer, producedAt)) bad('OCSP_SIGNER_PRIVATE_KEY_USAGE');
   // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
   // A delegate's issuer is the target's issuer or, after a key rollover (draft-90), the CA's new key when the old
   // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
