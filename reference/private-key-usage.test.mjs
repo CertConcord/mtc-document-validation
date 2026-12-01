@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {assessRawStatus} from './raw-status.mjs';
+import {assessRawStatus, assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
@@ -12,7 +12,7 @@ const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, impor
 const corpus = load('raw-private-key-usage.json');
 const vectors = load('raw-private-key-usage-cases.json');
 const signerVectors = load('raw-signer-key-usage-cases.json');
-const tsa = load(corpus.corpora.tsa);
+const tsa = load(corpus.corpora.tsa), mtc = load(corpus.corpora.mtc);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const b64 = value => Buffer.from(value, 'base64');
 const d = id => b64(corpus.objects[id].derBase64);
@@ -44,6 +44,13 @@ function run(item) {
     const tsaDer = d(item.tsa), issuerDer = d('tsa-issuer');
     return assessRawTimestampToken({tokenDer: d(`token-${item.tsa}`), coveredDer: b64(tsa.covered.base64), tsaDer, issuerDer,
       policy: {tsaSha256: sha(tsaDer), issuerSha256: sha(issuerDer), policyOid: tsa.policyOid, maxAccuracyMicros: 2000000}});
+  }
+  if (item.form === 'mtc-responder') {
+    const m = id => b64(mtc.objects[id].derBase64), record = d(`ocsp-by-${item.responder}`);
+    return assessRawMtcStatus({kind: 'OCSP', recordDer: record, targetDer: m('target-long'), issuerDer: m('ca'), responderDer: d(item.responder),
+      stateAt: Date.parse('2026-06-05T12:00:00Z') / 1000, knownAt: Date.parse('2026-06-06T00:00:00Z') / 1000, mtcPolicy: structuredClone(mtc.mtcPolicy),
+      policy: {issuerSha256: mtc.objects.ca.sha256, sourceId, compromiseMode: 'revocation-time-only'},
+      admittedReceipt: {recordSha256: sha(record), observedAt: Date.parse('2026-06-06T00:00:00Z') / 1000, sourceId}});
   }
   const record = item.form === 'unknown' ? d('ocsp-unknown-critical-freshest') : d(`ocsp-by-${item.responder}`);
   return assessRawStatus({kind: 'OCSP', recordDer: record, targetDer: d(item.form === 'unknown' ? 'target-critical-freshest' : 'target-plain'),

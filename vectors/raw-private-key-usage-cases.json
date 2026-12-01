@@ -42,6 +42,33 @@
       "reason": "DER_MALFORMED"
     },
     {
+      "id": "private-key-usage-tsa-inverted-period",
+      "form": "tsa",
+      "tsa": "tsa-inverted",
+      "expected": "REJECTED",
+      "reason": "TIMESTAMP_TSA_PRIVATE_KEY_USAGE"
+    },
+    {
+      "id": "private-key-usage-tsa-extra-element",
+      "form": "tsa",
+      "tsa": "tsa-extra-element",
+      "expected": "REJECTED",
+      "reason": "DER_MALFORMED"
+    },
+    {
+      "id": "private-key-usage-mtc-responder-in-period",
+      "form": "mtc-responder",
+      "responder": "mtc-responder-in-period",
+      "expected": "GOOD"
+    },
+    {
+      "id": "private-key-usage-mtc-responder-produced-after-not-after",
+      "form": "mtc-responder",
+      "responder": "mtc-responder-after-not-after",
+      "expected": "REJECTED",
+      "reason": "RESPONDER_PRIVATE_KEY_USAGE"
+    },
+    {
       "id": "private-key-usage-responder-in-period",
       "form": "responder",
       "responder": "responder-in-period",

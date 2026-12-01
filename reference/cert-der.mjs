@@ -45,7 +45,8 @@ export function noRevocationAvailable(cert, role) {
 }
 
 // privateKeyUsagePeriod (X.509 (10/2019) section 9.2.2.5, id-ce 16): notBefore [0] and notAfter [1], GeneralizedTime, at
-// least one present (DER_MALFORMED otherwise), bound when the private key may sign. X.509 says it "shall always be flagged as
+// least one present and nothing after them (DER_MALFORMED otherwise), bound when the private key may sign; a notBefore after
+// the notAfter leaves no time inside the period. X.509 says it "shall always be flagged as
 // non-critical"; a critical copy stays refused by the critical-extension rule of the certificate's role, which runs first.
 // Returns null when absent, else {notBefore, notAfter} in seconds (either may be null).
 export function privateKeyUsagePeriod(cert) {
@@ -55,8 +56,7 @@ export function privateKeyUsagePeriod(cert) {
   let at = 0, notBefore = null, notAfter = null;
   if (fields[at]?.tag === 0x80) notBefore = encodedTime({...fields[at++], tag: 0x18});
   if (fields[at]?.tag === 0x81) notAfter = encodedTime({...fields[at++], tag: 0x18});
-  if (at !== fields.length || (notBefore === null && notAfter === null) || (notBefore !== null && notAfter !== null && notBefore > notAfter))
-    bad('DER_MALFORMED');
+  if (at !== fields.length || (notBefore === null && notAfter === null)) bad('DER_MALFORMED');
   return {notBefore, notAfter};
 }
 // Whether a signing time lies outside the certificate's private key usage period.
