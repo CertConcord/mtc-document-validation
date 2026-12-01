@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesForPdf, assessLongTermValues} from './cades-mtc.mjs';
-import {assertSignerCovered, certificate} from './cert-der.mjs';
+import {assertSignerCovered, assertTimestampDelay, certificate} from './cert-der.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
@@ -368,8 +368,22 @@ function signingCertificatePresent(signedData, certificateDer) {
 // revision with one ETSI.CAdES.detached signature field: the ByteRange bytes are
 // the section 6.1 document, and at B-LT the DSS of a later revision carries the
 // section 6.2 certificates and status records.
-export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, relative, timestamp, lt, archive}) {
+// A /M value D:YYYYMMDDHHmmSS followed by Z or an offset +HH'mm' or -HH'mm', as UTC seconds. Read only with a time-stamp
+// delay constraint: a value that names no calendar time (month 13, hour 24, an offset hour above 23, a day past the end of
+// its month) is then PADES_SIGNING_TIME.
+function pdfDateSeconds(m) {
+  const [, y, mo, d, h, mi, s, zone, zh, zm] = /^D:(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(Z|([+-]\d{2})'(\d{2})'?)$/.exec(m);
+  if (+mo < 1 || +mo > 12 || +d < 1 || +d > new Date(Date.UTC(+y, +mo, 0)).getUTCDate() || +h > 23 || +mi > 59 || +s > 59 ||
+      (zone !== 'Z' && (Math.abs(+zh) > 23 || +zm > 59))) fail('PADES_SIGNING_TIME');
+  const local = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s) / 1000;
+  return zone === 'Z' ? local : local - (zh[0] === '-' ? -1 : 1) * (Math.abs(+zh) * 3600 + +zm * 60);
+}
+
+export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, relative, timestamp, lt, archive,
+  timestampDelaySeconds}) {
   if (!Buffer.isBuffer(pdfBytes) || !Buffer.isBuffer(certificateDer)) fail('PADES_INPUT');
+  if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
+      timestampDelaySeconds < 0)) fail('PADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('PADES_INPUT');
@@ -385,6 +399,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   try {
     const revs = revisions(pdfBytes);
     const signed = signedRevision(pdfBytes, revs);
+    // With a time-stamp delay constraint /M must name a calendar time, checked before any INDETERMINATE outcome.
+    const claimed = timestampDelaySeconds === undefined ? undefined : pdfDateSeconds(signed.signingTime);
     const {dss, atFirst, atLast, stamps} = laterRevisions(pdfBytes, revs, signed, archive !== undefined);
     const cades = assessCadesForPdf({signedDataDer: signed.signedData, documentDer: signed.signedBytes,
       certificateDer, ...(relative === undefined ? {mtcPolicy} : {relative}), ...(timestamp ? {timestamp} : {})});
@@ -438,6 +454,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
     documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
     // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
     if (cades.timestamp) assertSignerCovered(certificate(certificateDer), cades.timestamp.claimedUpperBoundMicros);
+    // The claimed signing time is /M.
+    if (timestampDelaySeconds !== undefined) assertTimestampDelay(claimed, timestampDelaySeconds, cades.timestamp.claimedUpperBoundMicros);
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
@@ -456,7 +474,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
       : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS',
-        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code)
+        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN', 'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'].includes(error.code)
         ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, pdfSha256};
   }

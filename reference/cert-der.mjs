@@ -89,6 +89,14 @@ export function assertSignerCovered(cert, upperMicros) {
   if (period?.notAfter != null && at > BigInt(period.notAfter) * 1000000n) bad('SIGNER_PRIVATE_KEY_USAGE_UNPROVEN');
 }
 
+// Section 6 (EN 319 102-1 V1.4.1 section 5.5.4 step 5): with a time-stamp delay constraint, the claimed signing time
+// (seconds) plus the delay must be after the signature timestamp's proven upper bound; without a claimed signing time
+// the constraint cannot be met. Both are INDETERMINATE.
+export function assertTimestampDelay(claimedSeconds, delaySeconds, upperMicros) {
+  if (claimedSeconds === undefined) bad('TIMESTAMP_DELAY_SIGNING_TIME_MISSING');
+  if ((BigInt(claimedSeconds) + BigInt(delaySeconds)) * 1000000n <= BigInt(upperMicros)) bad('TIMESTAMP_DELAY_EXCEEDED');
+}
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));

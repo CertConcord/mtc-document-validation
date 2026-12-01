@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, certificate, privateKeyUsagePeriod,
+import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestampDelay, certificate, privateKeyUsagePeriod,
   signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
@@ -139,8 +139,11 @@ const sameSet = (list, expected) => list.length === expected.length && expected.
 // Section 6.6. A JAdES baseline signature (TS 119 182-1 V1.2.1) in flattened JWS
 // JSON serialization with an attached payload, signed with Ed25519 (RFC 9864) or ML-DSA (RFC 9964) by
 // one retained standalone MTC certificate.
-export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, relative, timestamp, lt, archive}) {
+export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, relative, timestamp, lt, archive,
+  timestampDelaySeconds}) {
   if (typeof jwsJson !== 'string' || !Buffer.isBuffer(certificateDer)) fail('JADES_INPUT');
+  if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
+      timestampDelaySeconds < 0)) fail('JADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
@@ -292,6 +295,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
     }
     // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
     if (stamp) assertSignerCovered(cert, stamp.claimedUpperBoundMicros);
+    // The claimed signing time is iat.
+    if (timestampDelaySeconds !== undefined) assertTimestampDelay(header.iat, timestampDelaySeconds, stamp.claimedUpperBoundMicros);
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
@@ -310,7 +315,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
       : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS',
-        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code)
+        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN', 'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'].includes(error.code)
         ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, jwsSha256};
   }
