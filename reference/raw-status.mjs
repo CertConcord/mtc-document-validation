@@ -71,6 +71,8 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         throw new DerError('CRL_INDIRECT_UNSUPPORTED');
       crlIssuer = certificate(crlIssuerDer);
       if (crlIssuer.sha256 !== policy.crlIssuerSha256) throw new DerError('CRL_ISSUER_NOT_ADMITTED');
+      // A CRL issuer's certificate never carries noRevAvail (RFC 9608 section 3).
+      if (crlIssuer.extensions.has('2.5.29.56')) throw new DerError('CRL_ISSUER_NO_REVOCATION_CONFLICT');
       // An ordinary target's CRL issuer is issued one level below its issuer; an MTC target's was proven
       // as a delegate of the CA above.
       if (!directMtcCa) {

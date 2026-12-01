@@ -191,7 +191,7 @@ export function assessRawTsaRetirement(input) {
 
 // Errors that only say this signer did not sign the response, or is not an authorized
 // delegate; any other error is about the response itself.
-const SIGNER_ERRORS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME',
+const SIGNER_ERRORS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_TIME', 'OCSP_SIGNER_PRIVATE_KEY_USAGE',
   'OCSP_SIGNATURE_INVALID', 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED']);
 const signerError = code => SIGNER_ERRORS.has(code) || code.startsWith('RESPONDER_');
 const OCSP_CODES = {OCSP_TARGET_NOT_FOUND: 'TSA_OCSP_TARGET_NOT_FOUND',

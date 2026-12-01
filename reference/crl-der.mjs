@@ -1,7 +1,7 @@
 import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid} from './cert-der.mjs';
+  OID as certificateOid, outsideKeyUsage} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -340,6 +340,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const thisUpdate = encodedTime(fields[at++]);
   if (thisUpdate < issuer.validFrom || thisUpdate > issuer.validUntil)
     bad('CRL_SIGNER_CERT_TIME');
+  // The CRL is signed at thisUpdate, which must lie in the signing key's privateKeyUsagePeriod (X.509 section 9.2.2.5).
+  if (outsideKeyUsage(issuer, thisUpdate)) bad('CRL_SIGNER_PRIVATE_KEY_USAGE');
   let nextUpdate = null;
   if ([0x17, 0x18].includes(fields[at]?.tag)) nextUpdate = encodedTime(fields[at++]);
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
@@ -501,6 +503,8 @@ export function admitCrlSigner(signer, issuer, admittedSha256) {
   if (signer.sha256 !== admittedSha256) bad('CRL_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('CRL_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('CRL_SIGNER_SAME_KEY');
+  // A CA certificate never carries noRevAvail (RFC 9608 section 3).
+  if (signer.extensions.has('2.5.29.56')) bad('CRL_SIGNER_NO_REVOCATION_CONFLICT');
   return signer;
 }
 

@@ -1169,6 +1169,11 @@ assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-private-k
   .map(x=>[x.id,x.expected]),keyUsageCases.cases.map(x=>[x.id,x.reason??x.expected]));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-signer-key-usage')
   .map(x=>[x.id,x.expected]),signerKeyUsageCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const caKeyUsageCases=json('vectors/raw-ca-key-usage-cases.json');
+assert.equal(json('vectors/raw-ca-key-usage.json').format,'original-ca-key-usage-der-v1');
+assert.equal(caKeyUsageCases.format,'original-ca-key-usage-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-ca-key-usage')
+  .map(x=>[x.id,x.expected]),caKeyUsageCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
