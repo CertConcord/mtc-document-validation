@@ -100,6 +100,26 @@
       "reason": "CRL_ISSUER_NO_REVOCATION_CONFLICT"
     },
     {
+      "id": "ca-key-usage-crl-new-key-signer-after-period",
+      "issuer": "ca-period-ends-after",
+      "kind": "CRL",
+      "record": "crl-by-new-key",
+      "crlSigner": "new-key-signer-period-ends-before",
+      "expected": "REJECTED",
+      "reason": "CRL_SIGNER_PRIVATE_KEY_USAGE"
+    },
+    {
+      "id": "ca-key-usage-crl-indirect-issuer-after-period",
+      "issuer": "ca-period-ends-after",
+      "kind": "CRL",
+      "record": "crl-by-indirect-issuer",
+      "crlIssuer": "crl-issuer-period-ends-before",
+      "target": "target-indirect",
+      "distributionPoint": "http://status.example.test/ca-key-usage-indirect.crl",
+      "expected": "REJECTED",
+      "reason": "CRL_SIGNER_PRIVATE_KEY_USAGE"
+    },
+    {
       "id": "ca-key-usage-mtc-crl-after-period",
       "form": "mtc",
       "issuer": "mtc-ca-period-ends-before",

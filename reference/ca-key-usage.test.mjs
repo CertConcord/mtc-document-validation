@@ -56,11 +56,11 @@ function run(item) {
     }
   }
   const record = d(item.record);
-  return assessRawStatus({kind: item.kind, recordDer: record, targetDer: d('target'), issuerDer: d(item.issuer), stateAt: item.stateAt ?? corpus.stateAt,
+  return assessRawStatus({kind: item.kind, recordDer: record, targetDer: d(item.target ?? 'target'), issuerDer: d(item.issuer), stateAt: item.stateAt ?? corpus.stateAt,
     knownAt: corpus.knownAt, ...(item.crlSigner ? {crlSignerDer: d(item.crlSigner)} : {}), ...(item.ocspSigner ? {ocspSignerDer: d(item.ocspSigner)} : {}),
     ...(item.crlIssuer ? {crlIssuerDer: d(item.crlIssuer)} : {}),
     policy: {issuerSha256: corpus.objects[item.issuer].sha256, sourceId, compromiseMode: 'revocation-time-only',
-      ...(item.kind === 'CRL' ? {crlDistributionPoint: corpus.distributionPoint} : {}),
+      ...(item.kind === 'CRL' ? {crlDistributionPoint: item.distributionPoint ?? corpus.distributionPoint} : {}),
       ...(item.crlSigner ? {crlSignerSha256: corpus.objects[item.crlSigner].sha256} : {}),
       ...(item.ocspSigner ? {ocspSignerSha256: corpus.objects[item.ocspSigner].sha256} : {}),
       ...(item.crlIssuer ? {crlIssuerSha256: corpus.objects[item.crlIssuer].sha256} : {})},

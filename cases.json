@@ -2606,6 +2606,8 @@
     {"id":"ca-key-usage-crl-signer-no-rev-avail","expected":"CRL_SIGNER_NO_REVOCATION_CONFLICT","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-ocsp-signer-no-rev-avail","expected":"OCSP_SIGNER_NO_REVOCATION_CONFLICT","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-crl-issuer-no-rev-avail","expected":"CRL_ISSUER_NO_REVOCATION_CONFLICT","component":"raw-ca-key-usage"},
+    {"id":"ca-key-usage-crl-new-key-signer-after-period","expected":"CRL_SIGNER_PRIVATE_KEY_USAGE","component":"raw-ca-key-usage"},
+    {"id":"ca-key-usage-crl-indirect-issuer-after-period","expected":"CRL_SIGNER_PRIVATE_KEY_USAGE","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-mtc-crl-after-period","expected":"CRL_SIGNER_PRIVATE_KEY_USAGE","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-mtc-ca-no-rev-avail","expected":"MTC_CA_NO_REVOCATION_CONFLICT","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-tsa-issuer-no-rev-avail","expected":"TIMESTAMP_ISSUER_NO_REVOCATION_CONFLICT","component":"raw-ca-key-usage"},
