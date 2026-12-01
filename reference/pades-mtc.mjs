@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
-import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
+import {assessCadesForPdf, assessLongTermValues} from './cades-mtc.mjs';
+import {assertSignerCovered, certificate} from './cert-der.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
@@ -385,7 +386,7 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
     const revs = revisions(pdfBytes);
     const signed = signedRevision(pdfBytes, revs);
     const {dss, atFirst, atLast, stamps} = laterRevisions(pdfBytes, revs, signed, archive !== undefined);
-    const cades = assessCadesMtcSignature({signedDataDer: signed.signedData, documentDer: signed.signedBytes,
+    const cades = assessCadesForPdf({signedDataDer: signed.signedData, documentDer: signed.signedBytes,
       certificateDer, ...(relative === undefined ? {mtcPolicy} : {relative}), ...(timestamp ? {timestamp} : {})});
     if (cades.decision !== 'CADES_BOUND_CLAIMS') return {decision: cades.decision, reason: cades.reason, pdfSha256};
     signingCertificatePresent(signed.signedData, certificateDer);
@@ -435,11 +436,14 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
         upperMicros: BigInt(cades.timestamp.claimedUpperBoundMicros)}}) : null;
     if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
     documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
+    // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
+    if (cades.timestamp) assertSignerCovered(certificate(certificateDer), cades.timestamp.claimedUpperBoundMicros);
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
       mtcRevision: cades.mtcRevision, certificateSha256: cades.certificateSha256,
+      signerCertificateValidity: cades.signerCertificateValidity,
       ...(cades.signerPrivateKeyUsagePeriod ? {signerPrivateKeyUsagePeriod: cades.signerPrivateKeyUsagePeriod} : {}),
       issuance: cades.issuance, ...(cades.relativeIssuance ? {relativeIssuance: cades.relativeIssuance} : {}),
       timestamp: cades.timestamp && {...cades.timestamp, ...(tsaCheck?.signatureStatus ?? {})},
@@ -451,7 +455,8 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
-      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE'].includes(error.code)
+      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS',
+        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code)
         ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, pdfSha256};
   }

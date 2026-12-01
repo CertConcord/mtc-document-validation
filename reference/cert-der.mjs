@@ -72,6 +72,23 @@ export function basicConstraintsCa(cert) {
   return !!basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x).length === 1 && content(x)[0] === 0xff);
 }
 
+// Section 6 (EN 319 102-1 V1.4.1 section 5.5.4 step 4): the signature exists by the signature timestamp's proven upper
+// bound U (microseconds). U before the signing certificate's notBefore, or before the start of its privateKeyUsagePeriod,
+// proves the signature was made before then (REJECTED).
+export function assertSignerStarted(cert, upperMicros) {
+  const at = BigInt(upperMicros), period = privateKeyUsagePeriod(cert);
+  if (at < BigInt(cert.validFrom) * 1000000n) bad('SIGNER_CERT_NOT_YET_VALID');
+  if (period?.notBefore != null && at < BigInt(period.notBefore) * 1000000n) bad('SIGNER_PRIVATE_KEY_USAGE_NOT_STARTED');
+}
+
+// U after notAfter, or after the end of the privateKeyUsagePeriod, leaves the signature possibly made after it
+// (INDETERMINATE); U equal to notAfter passes.
+export function assertSignerCovered(cert, upperMicros) {
+  const at = BigInt(upperMicros), period = privateKeyUsagePeriod(cert);
+  if (at > BigInt(cert.validUntil) * 1000000n) bad('SIGNER_CERT_OUT_OF_BOUNDS');
+  if (period?.notAfter != null && at > BigInt(period.notAfter) * 1000000n) bad('SIGNER_PRIVATE_KEY_USAGE_UNPROVEN');
+}
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));

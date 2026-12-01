@@ -1,6 +1,7 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
-import {MTC_ALGORITHMS, certificate, privateKeyUsagePeriod, signerConstraints} from './cert-der.mjs';
+import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, certificate, privateKeyUsagePeriod,
+  signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
@@ -478,8 +479,17 @@ function pairDeltas(records, evaluate) {
 // optional signature timestamp to one retained standalone MTC certificate.
 // MTC issuance comes from section 3.4; status, authority, history and
 // preservation stay with their own sections.
-export function assessCadesMtcSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, relative,
-  timestamp, lt, archive, evidence}) {
+export function assessCadesMtcSignature(input) {
+  return cadesSignature(input, false);
+}
+
+// For PAdES, which decides the signer's upper-bound times itself after its own checks.
+export function assessCadesForPdf(input) {
+  return cadesSignature(input, true);
+}
+
+function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, relative,
+  timestamp, lt, archive, evidence}, deferCoverage) {
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
   // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
   // lt.mtcPolicy is then not given.
@@ -503,7 +513,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!signer.proven) fail(issuance.reason);
     const cert = certificate(certificateDer);
     signerConstraints(cert);
-    // Reported, not decided: the caller compares notAfter with the signing time's proven upper bound (draft 105).
+    // Reported; with a signature timestamp also decided below (draft 105).
     const keyUsagePeriod = privateKeyUsagePeriod(cert);
     const info0 = one(signedDataDer, 0x30);
     const info = children(info0);
@@ -580,6 +590,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         tsaDer: timestamp.tsaDer, issuerDer: timestamp.issuerDer, policy: timestamp.policy});
       if (timestampResult.decision !== 'SIGNED_CLAIM')
         fail(timestampResult.reasons[0] ?? 'CADES_TIMESTAMP');
+      assertSignerStarted(cert, timestampResult.claimedUpperBoundMicros);
       // Without section 6.3 the section 6.2 checks come first, as before.
       if (archive === undefined) longTermResult = longTerm({certificatesNode, crlsNode, lt, timestamp, certificateDer,
         stamp: timestampResult});
@@ -630,7 +641,10 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
         policy: timestamp.policy});
       if (timestampResult.decision !== 'SIGNED_CLAIM')
         fail(timestampResult.reasons[0] ?? 'CADES_TIMESTAMP');
+      assertSignerStarted(cert, timestampResult.claimedUpperBoundMicros);
     } else if (unsigned.length) fail('CADES_UNSIGNED_ATTRIBUTE');
+    // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
+    if (timestampResult && !deferCoverage) assertSignerCovered(cert, timestampResult.claimedUpperBoundMicros);
     // An unsupported newest claim leaves the result indeterminate; the existence
     // time falls back to the newest archive timestamp still supported.
     const unsupported = archiveResult?.tsaCheck.failure;
@@ -640,6 +654,7 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
       : 'CADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null,
       signedDataSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details,
+      signerCertificateValidity: {notBefore: cert.validFrom, notAfter: cert.validUntil},
       ...(keyUsagePeriod ? {signerPrivateKeyUsagePeriod: keyUsagePeriod} : {}),
       signatureSha256: digest('sha256', signature).toString('hex'),
       timestamp: timestampResult && {genTime: timestampResult.genTime,
@@ -658,7 +673,8 @@ export function assessCadesMtcSignature({signedDataDer, documentDer, certificate
     if (!(error instanceof DerError)) throw error;
     // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
     const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
-      'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE'].includes(error.code);
+      'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE',
+      'SIGNER_CERT_OUT_OF_BOUNDS', 'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code);
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }
