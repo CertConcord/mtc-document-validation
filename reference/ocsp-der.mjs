@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage} from './cert-der.mjs';
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -189,6 +189,11 @@ export function admitOcspSigner(signer, issuer, admittedSha256) {
   if (signer.sha256 !== admittedSha256) bad('OCSP_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('OCSP_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('OCSP_SIGNER_SAME_KEY');
+  // It reads basicConstraints (cA when it issues a delegate), keyUsage (digitalSignature, keyCertSign for a delegate it
+  // issues, cRLSign for that delegate's CRL) and subjectKeyIdentifier (the AKI rule of that CRL); any other critical
+  // extension is unsupported (section 2.2).
+  rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], 'OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
+  basicConstraintsCa(signer);
   if (signer.extensions.has('2.5.29.56')) bad('OCSP_SIGNER_NO_REVOCATION_CONFLICT');
   return signer;
 }
@@ -309,6 +314,8 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer) && signedBy(signer, ocspSigner)) {
     delegateIssuer = ocspSigner;
     if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
+    // A key that signs a certificate is a CA key (RFC 5280 section 6.1.4 (k)).
+    if (!basicConstraintsCa(ocspSigner)) bad('OCSP_SIGNER_CA_CONSTRAINT');
     if (responderCrl) assertCrlSignerAki(responderCrl.der, ocspSigner);
   }
   if (responderDer && responderCrl)
