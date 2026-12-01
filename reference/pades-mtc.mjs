@@ -373,9 +373,17 @@ function signingCertificatePresent(signedData, certificateDer) {
 // its month) is then PADES_SIGNING_TIME.
 function pdfDateSeconds(m) {
   const [, y, mo, d, h, mi, s, zone, zh, zm] = /^D:(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(Z|([+-]\d{2})'(\d{2})'?)$/.exec(m);
-  if (+mo < 1 || +mo > 12 || +d < 1 || +d > new Date(Date.UTC(+y, +mo, 0)).getUTCDate() || +h > 23 || +mi > 59 || +s > 59 ||
+  // setUTCFullYear keeps years 0 to 99 in their own century, which Date.UTC would move to 1900 to 1999.
+  const utc = (month, day, hour = 0, minute = 0, second = 0) => {
+    const t = new Date(0);
+    t.setUTCFullYear(+y, month, day);
+    t.setUTCHours(hour, minute, second, 0);
+    return t.getTime() / 1000;
+  };
+  const days = new Date(utc(+mo, 0) * 1000).getUTCDate();
+  if (+mo < 1 || +mo > 12 || +d < 1 || +d > days || +h > 23 || +mi > 59 || +s > 59 ||
       (zone !== 'Z' && (Math.abs(+zh) > 23 || +zm > 59))) fail('PADES_SIGNING_TIME');
-  const local = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s) / 1000;
+  const local = utc(+mo - 1, +d, +h, +mi, +s);
   return zone === 'Z' ? local : local - (zh[0] === '-' ? -1 : 1) * (Math.abs(+zh) * 3600 + +zm * 60);
 }
 

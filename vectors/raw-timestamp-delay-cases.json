@@ -161,6 +161,67 @@
       "expected": "PADES_BOUND_CLAIMS"
     },
     {
+      "id": "timestamp-delay-pades-february-29-non-leap-constrained",
+      "item": "pades-b-t-feb-29-2026",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62,
+      "expected": "REJECTED",
+      "reason": "PADES_SIGNING_TIME"
+    },
+    {
+      "id": "timestamp-delay-pades-february-29-leap-constrained",
+      "item": "pades-b-t-feb-29-2028",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 0,
+      "expected": "PADES_BOUND_CLAIMS"
+    },
+    {
+      "id": "timestamp-delay-pades-hour-24-constrained",
+      "item": "pades-b-t-hour-24",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62,
+      "expected": "REJECTED",
+      "reason": "PADES_SIGNING_TIME"
+    },
+    {
+      "id": "timestamp-delay-pades-offset-hour-24-constrained",
+      "item": "pades-b-t-offset-hour-24",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62,
+      "expected": "REJECTED",
+      "reason": "PADES_SIGNING_TIME"
+    },
+    {
+      "id": "timestamp-delay-pades-offset-minute-60-constrained",
+      "item": "pades-b-t-offset-minute-60",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62,
+      "expected": "REJECTED",
+      "reason": "PADES_SIGNING_TIME"
+    },
+    {
+      "id": "timestamp-delay-pades-year-50-at-upper",
+      "item": "pades-b-t-year-0050",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62385296001,
+      "expected": "INDETERMINATE",
+      "reason": "TIMESTAMP_DELAY_EXCEEDED"
+    },
+    {
+      "id": "timestamp-delay-pades-year-50-after-upper",
+      "item": "pades-b-t-year-0050",
+      "level": "b-t",
+      "scenario": "valid",
+      "delaySeconds": 62385296002,
+      "expected": "PADES_BOUND_CLAIMS"
+    },
+    {
       "id": "timestamp-delay-pades-lt-status-rejected-first",
       "item": "pades-b-lt-expired",
       "level": "b-lt",
