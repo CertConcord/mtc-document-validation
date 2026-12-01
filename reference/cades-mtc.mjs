@@ -1,6 +1,6 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
-import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, certificate, privateKeyUsagePeriod,
+import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestampDelay, certificate, privateKeyUsagePeriod,
   signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
@@ -489,8 +489,10 @@ export function assessCadesForPdf(input) {
 }
 
 function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, relative,
-  timestamp, lt, archive, evidence}, deferCoverage) {
+  timestamp, lt, archive, evidence, timestampDelaySeconds}, deferCoverage) {
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
+  if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
+      timestampDelaySeconds < 0)) fail('CADES_INPUT');
   // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
   // lt.mtcPolicy is then not given.
   if (relative !== undefined && lt !== undefined) {
@@ -645,6 +647,9 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
     } else if (unsigned.length) fail('CADES_UNSIGNED_ATTRIBUTE');
     // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
     if (timestampResult && !deferCoverage) assertSignerCovered(cert, timestampResult.claimedUpperBoundMicros);
+    // Section 6.1 admits no signing-time attribute, so a time-stamp delay constraint cannot be met.
+    if (timestampDelaySeconds !== undefined)
+      assertTimestampDelay(undefined, timestampDelaySeconds, timestampResult.claimedUpperBoundMicros);
     // An unsupported newest claim leaves the result indeterminate; the existence
     // time falls back to the newest archive timestamp still supported.
     const unsupported = archiveResult?.tsaCheck.failure;
@@ -674,7 +679,8 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
     // An evidence-record TSA status that leaves the newest claim unsupported is indeterminate.
     const indeterminate = ['ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
       'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE',
-      'SIGNER_CERT_OUT_OF_BOUNDS', 'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code);
+      'SIGNER_CERT_OUT_OF_BOUNDS', 'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN',
+      'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'].includes(error.code);
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : indeterminate ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, signedDataSha256};
   }

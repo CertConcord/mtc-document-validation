@@ -1184,6 +1184,11 @@ assert.equal(json('vectors/raw-signer-validity.json').format,'original-signer-va
 assert.equal(signerValidityCases.format,'original-signer-validity-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-signer-validity')
   .map(x=>[x.id,x.expected]),signerValidityCases.cases.map(x=>[x.id,x.reason??x.expected]));
+const timestampDelayCases=json('vectors/raw-timestamp-delay-cases.json');
+assert.equal(json('vectors/raw-timestamp-delay.json').format,'original-timestamp-delay-corpus-v1');
+assert.equal(timestampDelayCases.format,'original-timestamp-delay-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-timestamp-delay')
+  .map(x=>[x.id,x.expected]),timestampDelayCases.cases.map(x=>[x.id,x.reason??x.expected]));
 const tsaOcspDelegated=json('vectors/raw-tsa-ocsp-delegated.json');
 const tsaOcspDelegatedCases=json('vectors/raw-tsa-ocsp-delegated-cases.json');
 assert.equal(tsaOcspDelegated.format,'original-tsa-ocsp-delegated-corpus-v1');
