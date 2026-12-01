@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, rejectUnprocessedCritical,
-  OID as certOID} from './cert-der.mjs';
+  OID as certOID, outsideKeyUsage} from './cert-der.mjs';
 import {SUBJECT_EXTENSIONS} from './pinned-constraints.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
   positiveInteger, raw, smallInteger} from './der.mjs';
@@ -281,6 +281,8 @@ function tsaAuthority(tsa, issuer, policy, genTime) {
   // Sections 4.3 and 6.3 read the TSA certificate's cRLDistributionPoints.
   rejectUnprocessedCritical(tsa, [certOID.basicConstraints, certOID.keyUsage, certOID.extendedKeyUsage,
     certOID.crlDistributionPoints, ...SUBJECT_EXTENSIONS], 'TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED');
+  // The TSA signs the token at genTime, which must lie in its private key usage period (X.509 section 9.2.2.5).
+  if (outsideKeyUsage(tsa, genTime)) bad('TIMESTAMP_TSA_PRIVATE_KEY_USAGE');
   const eku = tsa.extensions.get(certOID.extendedKeyUsage);
   if (!eku || !eku.critical) bad('TIMESTAMP_TSA_EKU');
   const usages = children(one(eku.value, 0x30));
