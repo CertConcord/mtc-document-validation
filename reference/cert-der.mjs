@@ -65,6 +65,13 @@ export const outsideKeyUsage = (cert, at) => {
   return !!period && ((period.notBefore !== null && at < period.notBefore) || (period.notAfter !== null && at > period.notAfter));
 };
 
+// Whether a certificate's basicConstraints asserts cA, read with the DER parse admittedIssuer uses; a malformed value is
+// DER_MALFORMED. The signer roles of section 2.2 read it at admission (draft 105).
+export function basicConstraintsCa(cert) {
+  const basic = cert.extensions.get(OID.basicConstraints);
+  return !!basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x).length === 1 && content(x)[0] === 0xff);
+}
+
 export function certificate(bytes) {
   const encoded = Buffer.from(bytes);
   const parts = children(one(encoded, 0x30));

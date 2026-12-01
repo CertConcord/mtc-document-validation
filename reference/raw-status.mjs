@@ -1,4 +1,4 @@
-import {certificate, admittedIssuer, admittedMtcIssuer, digest, noRevocationAvailable, outerSignatureAlgorithm} from './cert-der.mjs';
+import {certificate, admittedIssuer, admittedMtcIssuer, digest, noRevocationAvailable, outerSignatureAlgorithm, rejectUnprocessedCritical, basicConstraintsCa} from './cert-der.mjs';
 import {DerError} from './der.mjs';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired} from './ocsp-der.mjs';
@@ -71,6 +71,11 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
         throw new DerError('CRL_INDIRECT_UNSUPPORTED');
       crlIssuer = certificate(crlIssuerDer);
       if (crlIssuer.sha256 !== policy.crlIssuerSha256) throw new DerError('CRL_ISSUER_NOT_ADMITTED');
+      // Its key signs the CRL, which reads keyUsage (cRLSign); basicConstraints is read here and its cA decides nothing for a
+      // key that only signs CRLs. Any other critical extension is unsupported (section 2.2), for an ordinary issuer and an
+      // MTC delegate in the CRL-issuer role (draft-95) alike.
+      rejectUnprocessedCritical(crlIssuer, ['2.5.29.19', '2.5.29.15'], 'CRL_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED');
+      basicConstraintsCa(crlIssuer);
       // A CRL issuer's certificate never carries noRevAvail (RFC 9608 section 3).
       if (crlIssuer.extensions.has('2.5.29.56')) throw new DerError('CRL_ISSUER_NO_REVOCATION_CONFLICT');
       // An ordinary target's CRL issuer is issued one level below its issuer; an MTC target's was proven
@@ -99,7 +104,7 @@ function assessStatus({kind, recordDer, targetDer, issuerDer, responderDer,
     if (crlIssuerSignerDer !== undefined) {
       // For an MTC target the new key was proven as a delegate of the CA in the CRL-issuer role (draft-95).
       if ((directMtcCa && admission?.mtcCrlIssuerSigner !== true) || negativeEvidence) throw new DerError('CRL_SIGNER_UNSUPPORTED');
-      crlIssuerSigner = admitCrlSigner(certificate(crlIssuerSignerDer), crlIssuer, policy.crlIssuerSignerSha256);
+      crlIssuerSigner = admitCrlSigner(certificate(crlIssuerSignerDer), crlIssuer, policy.crlIssuerSignerSha256, 'CRL_ISSUER_SIGNER');
     }
     const crlKey = der => crlIssuer ? crlReadKey(der, crlIssuer, crlIssuerSigner, {directMtcCa}) : crlReadKey(der, issuer, crlSigner);
     const baseKey = kind === 'CRL' && !negativeEvidence ? crlKey(recordDer) : issuer;

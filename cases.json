@@ -2614,6 +2614,21 @@
     {"id":"ca-key-usage-tsa-ocsp-after-period-falls-back-to-delegates","expected":"TSA_OCSP_RESPONDER","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-tsa-crl-after-period","expected":"CRL_SIGNER_PRIVATE_KEY_USAGE","component":"raw-ca-key-usage"},
     {"id":"ca-key-usage-archive-negative-evidence-after-period-unused","expected":"NOT_REVOKED_IN_EVIDENCE","component":"raw-ca-key-usage"},
-    {"id":"ca-key-usage-archive-negative-evidence-inside-period","expected":"ARCHIVE_TSA_REVOKED","component":"raw-ca-key-usage"}
+    {"id":"ca-key-usage-archive-negative-evidence-inside-period","expected":"ARCHIVE_TSA_REVOKED","component":"raw-ca-key-usage"},
+    {"id":"signer-critical-crl-signer-unknown-critical","expected":"CRL_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-signer-critical-period","expected":"CRL_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-signer-malformed-basic-constraints","expected":"DER_MALFORMED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-signer-processed-critical","expected":"GOOD","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-signer-unknown-critical","expected":"OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-signer-critical-period","expected":"OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-signer-malformed-basic-constraints","expected":"DER_MALFORMED","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-key-issuing-delegate-ca-true","expected":"GOOD","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-key-issuing-delegate-ca-false","expected":"OCSP_SIGNER_CA_CONSTRAINT","component":"raw-signer-critical"},
+    {"id":"signer-critical-ocsp-key-issuing-delegate-no-basic-constraints","expected":"OCSP_SIGNER_CA_CONSTRAINT","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-issuer-unknown-critical","expected":"CRL_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-issuer-critical-period","expected":"CRL_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-issuer-signer-unknown-critical","expected":"CRL_ISSUER_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-crl-issuer-signer-critical-period","expected":"CRL_ISSUER_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED","component":"raw-signer-critical"},
+    {"id":"signer-critical-history-old-key-period-ended-new-key-signs","expected":"HISTORY_FACTS_RESOLVED","component":"raw-signer-critical"}
   ]
 }

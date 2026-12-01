@@ -1,7 +1,7 @@
 import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid, outsideKeyUsage} from './cert-der.mjs';
+  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -499,12 +499,18 @@ export function crlSignedBy(recordDer, cert, path = {}) {
 // A CA's new-key CRL signer after a key rollover (draft-88; shared by the ordinary and TSA paths, draft-93): admitted
 // by its certificate hash, naming the target's issuer under the RFC 4518 comparison, and holding another key. It has
 // no link to the old key that the inputs could check; its admission is the premise.
-export function admitCrlSigner(signer, issuer, admittedSha256) {
+// role: CRL_SIGNER for the CA's new key (draft-88), CRL_ISSUER_SIGNER for an indirect issuer's new key (draft-94).
+export function admitCrlSigner(signer, issuer, admittedSha256, role = 'CRL_SIGNER') {
   if (signer.sha256 !== admittedSha256) bad('CRL_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('CRL_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('CRL_SIGNER_SAME_KEY');
+  // The key is relied on, so a critical extension its role does not read is unsupported (section 2.2): it reads
+  // basicConstraints (here; its cA decides nothing for a key that only signs CRLs), keyUsage (cRLSign, parseCrl) and
+  // subjectKeyIdentifier (the AKI rule of crlReadKey).
+  rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], `${role}_CRITICAL_EXTENSION_UNSUPPORTED`);
+  basicConstraintsCa(signer);
   // A CA certificate never carries noRevAvail (RFC 9608 section 3).
-  if (signer.extensions.has('2.5.29.56')) bad('CRL_SIGNER_NO_REVOCATION_CONFLICT');
+  if (signer.extensions.has('2.5.29.56')) bad(`${role}_NO_REVOCATION_CONFLICT`);
   return signer;
 }
 
