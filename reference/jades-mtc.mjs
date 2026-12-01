@@ -1,6 +1,7 @@
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {MTC_ALGORITHMS, certificate, privateKeyUsagePeriod, signerConstraints} from './cert-der.mjs';
+import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, certificate, privateKeyUsagePeriod,
+  signerConstraints} from './cert-der.mjs';
 import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
@@ -209,6 +210,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'JADES_TIMESTAMP');
       stamp = {genTime: claim.genTime, genTimeMicros: claim.genTimeMicros, accuracyMicros: claim.accuracyMicros,
         claimedUpperBoundMicros: claim.claimedUpperBoundMicros, accuracySource: claim.accuracySource};
+      assertSignerStarted(cert, claim.claimedUpperBoundMicros);
       if (lt === undefined) {
         if (etsiU.tstVD || etsiU.xVals || etsiU.rVals) fail('JADES_ETSIU_UNADMITTED');
       } else {
@@ -288,10 +290,13 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
       if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
       archiveTimestamps.flatMap(a => a.tokens).forEach((token, k) => Object.assign(token, tsaCheck.statuses[k]));
     }
+    // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
+    if (stamp) assertSignerCovered(cert, stamp.claimedUpperBoundMicros);
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
     return {decision: unsupported ? 'INDETERMINATE' : archiveTimestamps.length ? 'JADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'JADES_LT_BOUND_CLAIMS' : 'JADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, jwsSha256,
       certificateSha256: cert.sha256, mtcRevision: issuance.mtcRevision, ...signer.details,
+      signerCertificateValidity: {notBefore: cert.validFrom, notAfter: cert.validUntil},
       ...(keyUsagePeriod ? {signerPrivateKeyUsagePeriod: keyUsagePeriod} : {}), signingTime: header.iat,
       payloadSha256: digest(Buffer.from(jws.payload, 'base64url')).toString('hex'),
       timestamp: stamp && {genTime: stamp.genTime, claimedUpperBoundMicros: stamp.claimedUpperBoundMicros,
@@ -304,7 +309,8 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
-      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE'].includes(error.code)
+      : ['CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS',
+        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN'].includes(error.code)
         ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, jwsSha256};
   }

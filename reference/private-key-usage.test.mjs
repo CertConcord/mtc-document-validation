@@ -69,8 +69,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
   }
 });
 
-// The signer's period is reported in each container's result and decides nothing; the caller compares notAfter with the
-// signing time's proven upper bound, as for the certificate's validity. An arcTst outside its TSA's period is rejected.
+// The signer's period is decided by the signature timestamp's proven upper bound in each container (section 6.1, the
+// signer validity cases); a malformed one is rejected. An arcTst outside its TSA's period is rejected.
 function signature(vector) {
   const c = load(signerVectors.corpora[vector.format]), s = c.scenarios[vector.scenario];
   const tsaCorpus = load(c.timestampPolicy.corpus);
