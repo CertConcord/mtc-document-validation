@@ -2,7 +2,7 @@
 
 Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
 
-**Draft 105.** The edition advances once per Framework relock cycle: changes merged between two relocks share one edition, each adds its entry to the revision note, and a locked version is named by its edition and commit.
+**Draft 106.** The edition advances once per Framework relock cycle: changes merged between two relocks share one edition, each adds its entry to the revision note, and a locked version is named by its edition and commit.
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
