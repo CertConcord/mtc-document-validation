@@ -1572,6 +1572,27 @@ for(const [id,item] of Object.entries(relativeRetirement.retirement.originals))
 for(const [id,item] of Object.entries(relativeRetirement.retirement.receipts))
   checkRelativeSigned(item,`relative retirement receipt ${id}`);
 assert.equal(Object.keys(relativeRetirement.retirement.receipts).length,29);
+const delegatedRetirement=json('vectors/coherent-relative-delegated-retirement.json');
+assert.equal(delegatedRetirement.format,'original-coherent-delegated-retirement-v1');
+assert.equal(delegatedRetirement.originalCorpus,'coherent-relative-retirement.json');
+assert.equal(delegatedRetirement.delegatedCorpus,'raw-external-responder-history.json');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='coherent-relative-delegated-retirement')
+  .map(x=>[x.id,x.expected]),delegatedRetirement.cases.map(x=>[x.id,x.expected]));
+assert.equal(delegatedRetirement.expected.itemCount,31);
+assert.equal(Object.keys(delegatedRetirement.receipts).length,31);
+checkRelativeSigned(delegatedRetirement.manifest,'delegated retirement inventory');
+for(const [id,item] of Object.entries(delegatedRetirement.receipts))
+  checkRelativeSigned(item,`delegated retirement receipt ${id}`);
+for(const [id,item] of Object.entries(delegatedRetirement.addedOriginals))
+  checkRelativeBytes(item,`delegated retirement original ${id}`);
+assert.equal(delegatedRetirement.addedOriginals['delegated-status-publication-head'].sha256,
+  createHash('sha256').update(Buffer.concat([
+    Buffer.from(externalResponder.mtc.resolutionHead.head.rawBase64,'base64'),
+    Buffer.from(externalResponder.mtc.resolutionHead.head.signatureBase64,'base64')])).digest('hex'));
+assert.equal(delegatedRetirement.addedOriginals['delegated-status-monitor-observation'].sha256,
+  createHash('sha256').update(Buffer.concat([
+    Buffer.from(externalResponder.mtc.resolutionHead.monitor.rawBase64,'base64'),
+    Buffer.from(externalResponder.mtc.resolutionHead.monitor.signatureBase64,'base64')])).digest('hex'));
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
