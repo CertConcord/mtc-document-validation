@@ -1494,6 +1494,16 @@ for(const [id,item] of Object.entries(relativeArchive.jws)){
   assert.equal(Buffer.byteLength(item.json),item.bytes,id);
   assert.equal(createHash('sha256').update(item.json).digest('hex'),item.sha256,id);
 }
+const relativeErs=json('vectors/raw-ldp-relative-document-ers.json');
+const relativeErsCases=json('vectors/raw-ldp-relative-document-ers-cases.json');
+assert.equal(relativeErs.format,'original-ldp-relative-document-ers-v1');
+assert.equal(relativeErs.baseCorpus,'raw-ldp-relative-document-status.json');
+assert.equal(relativeErs.archiveCorpus,'raw-ldp-relative-document-archive.json');
+assert.equal(relativeErsCases.format,'original-ldp-relative-document-ers-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-document-ers')
+  .map(x=>[x.id,x.expected]),relativeErsCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(relativeErs.signedData))
+  checkRelativeBytes(item,`relative ERS ${id}`);
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
