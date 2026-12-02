@@ -147,7 +147,6 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
   const capturedRelative = captureMtcSignerRelative(relative);
   if (capturedRelative.mixed) fail('JADES_INPUT');
   relative = capturedRelative.relative;
-  if (capturedRelative.ldp && lt !== undefined) fail('JADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
