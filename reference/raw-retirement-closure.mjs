@@ -23,7 +23,7 @@ const manifestKeysV2=['version','profileId','issuerId','logId','retiredAt',
 const manifestKeysV3=[...manifestKeysV2.slice(0,-1),'nextInventoryKeySpkiSha256','items'];
 const itemKeys=['id','role','sha256','retainThrough'];
 const receiptKeys=['version','archiveId','itemId','sha256','observedAt'];
-const requiredRoles=['original-document','detached-signature','mtc-certificate',
+const requiredRoles=['original-document','mtc-certificate',
   'historical-status','authority-history','preservation-evidence'];
 // A landmark-relative signing certificate carries no issuance proof of its own: the section
 // 3.5 inputs must be retained to prove its issuance again after the issuer retires. The
@@ -286,6 +286,9 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
   // An absent form is standalone; such a policy does not retain a relative signer's proof.
   const certificateForm=policy.mtcCertificateForm===undefined?'standalone':policy.mtcCertificateForm;
   if(!['standalone','relative'].includes(certificateForm))fail('RETIREMENT_INPUT');
+  // An embedded signature is retained with its exact signed document container.
+  const signatureForm=policy.signatureForm===undefined?'detached':policy.signatureForm;
+  if(!['detached','embedded'].includes(signatureForm))fail('RETIREMENT_INPUT');
   const retiredAt=policy.retiredAt,documentThrough=policy.documentThrough;
   const archiveId=policy.archiveId;
   const inventorySpki=policy.inventoryPublicKeySpkiBase64;
@@ -309,6 +312,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
      !time(retiredAt)||!time(documentThrough)||documentThrough<retiredAt||
      !time(checkAt)||checkAt<retiredAt||
      !requiredRoles.every(role=>required.some(x=>x.role===role))||
+     (signatureForm==='detached'&&!required.some(x=>x.role==='detached-signature'))||
      required.some(x=>!label(x.id)||!label(x.role))||
      new Set(required.map(x=>x.id)).size!==required.length)
     fail('RETIREMENT_INPUT');
