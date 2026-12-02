@@ -1504,6 +1504,51 @@ assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-
   .map(x=>[x.id,x.expected]),relativeErsCases.cases.map(x=>[x.id,x.expected]));
 for(const [id,item] of Object.entries(relativeErs.signedData))
   checkRelativeBytes(item,`relative ERS ${id}`);
+const relativeRetirement=json('vectors/coherent-relative-retirement.json');
+assert.equal(relativeRetirement.format,'original-coherent-relative-retirement-v1');
+assert.equal(relativeRetirement.baseCorpus,'raw-ldp-relative-document-status.json');
+assert.equal(relativeRetirement.ersCorpus,'raw-ldp-relative-document-ers.json');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='coherent-relative-retirement')
+  .map(x=>[x.id,x.expected]),relativeRetirement.cases.map(x=>[x.id,x.expected]));
+assert.equal(relativeRetirement.authority.documentSha256,relativeDocument.document.sha256);
+assert.equal(relativeRetirement.statusHistory.sourceRecordSha256,
+  relativeDocument.records.direct.sha256);
+assert.equal(relativeRetirement.retirement.originals.document.sha256,
+  relativeDocument.document.sha256);
+assert.equal(relativeRetirement.retirement.originals['document-signature'].sha256,
+  relativeErs.signedData.good.sha256);
+assert.equal(relativeRetirement.retirement.originals['historical-status'].sha256,
+  relativeDocument.records.good.sha256);
+assert.equal(relativeRetirement.retirement.originals['historical-status-direct'].sha256,
+  relativeDocument.records.direct.sha256);
+const checkRelativeSigned=(item,id)=>{
+  const raw=Buffer.from(item.rawBase64,'base64');
+  const signature=Buffer.from(item.signatureBase64,'base64');
+  assert.equal(createHash('sha256').update(raw).digest('hex'),item.rawSha256,id);
+  assert.equal(signature.length,64,id);
+  assert.equal(createHash('sha256').update(signature).digest('hex'),
+    item.signatureSha256,id);
+};
+for(const [id,item] of Object.entries(relativeRetirement.authority.objects))
+  checkRelativeSigned(item,`relative retirement authority ${id}`);
+assert.equal(relativeRetirement.authority.alternateSigner.certificateSha256,
+  relativeDocument.certificates.responder.sha256);
+assert.equal(relativeRetirement.authority.alternateSigner.documentSha256,
+  relativeDocument.document.sha256);
+for(const [id,item] of Object.entries(relativeRetirement.authority.alternateSigner.objects))
+  checkRelativeSigned(item,`relative retirement other signer ${id}`);
+for(const [id,item] of Object.entries(relativeRetirement.publication.entries))
+  checkRelativeBytes(item,`relative retirement entry ${id}`);
+checkRelativeBytes(relativeRetirement.publication.proof,'relative retirement proof');
+for(const item of [relativeRetirement.publication.head,relativeRetirement.publication.monitor,
+  relativeRetirement.statusHistory.resolutionHead.head,
+  relativeRetirement.statusHistory.resolutionHead.monitor,
+  relativeRetirement.retirement.manifest])checkRelativeSigned(item,'relative retirement signed record');
+for(const [id,item] of Object.entries(relativeRetirement.retirement.originals))
+  checkRelativeBytes(item,`relative retirement original ${id}`);
+for(const [id,item] of Object.entries(relativeRetirement.retirement.receipts))
+  checkRelativeSigned(item,`relative retirement receipt ${id}`);
+assert.equal(Object.keys(relativeRetirement.retirement.receipts).length,29);
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
