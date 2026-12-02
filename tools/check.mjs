@@ -1609,7 +1609,7 @@ assert.deepEqual(Object.keys(crossFormat.formats),['pades','jades']);
 assert.deepEqual(json('cases.json').cases.filter(x=>
   x.component==='coherent-relative-cross-format-retirement').map(x=>[x.id,x.expected]),
 crossCases.cases.map(x=>[x.id,x.expected]));
-assert.equal(crossCases.cases.length,22);
+assert.equal(crossCases.cases.length,23);
 for(const [id,item] of Object.entries(crossFormat.actions))
   if(!id.endsWith('-requirement'))checkRelativeSigned(item,`cross-format action ${id}`);
 for(const item of crossFormat.publication.entries)

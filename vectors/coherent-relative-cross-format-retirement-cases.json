@@ -13,6 +13,7 @@
     {"id":"cross-format-pades-missing-document","expected":"INDETERMINATE"},
     {"id":"cross-format-pades-missing-receipt","expected":"INDETERMINATE"},
     {"id":"cross-format-pades-detached-required","expected":"RETIREMENT_INPUT"},
+    {"id":"cross-format-pades-mixed-signature-form","expected":"RETIREMENT_INPUT"},
     {"id":"cross-format-jades-document","expected":"JADES_LTA_BOUND_CLAIMS"},
     {"id":"cross-format-jades-authority","expected":"BOUND_CLAIMS"},
     {"id":"cross-format-jades-history","expected":"SATISFIED"},

@@ -196,4 +196,9 @@ for(const [format,document] of Object.entries(cases))test(
     check(`cross-format-${format}-detached-required`,errorCode(()=>assessRawRetirementClosure({policy:{...selected.policy,
       signatureForm:'detached'},publication,manifest:envelope(selected.manifest),
       retrieved:supplied,checkAt:vector.checkAt})));
+    if(format==='pades')check('cross-format-pades-mixed-signature-form',errorCode(()=>
+      assessRawRetirementClosure({policy:{...selected.policy,required:[
+        ...selected.policy.required,{id:'extra-detached-signature',role:'detached-signature'}]},
+      publication,manifest:envelope(selected.manifest),retrieved:supplied,
+      checkAt:vector.checkAt})));
   });

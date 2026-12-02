@@ -313,6 +313,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
      !time(checkAt)||checkAt<retiredAt||
      !requiredRoles.every(role=>required.some(x=>x.role===role))||
      (signatureForm==='detached'&&!required.some(x=>x.role==='detached-signature'))||
+     (signatureForm==='embedded'&&required.some(x=>x.role==='detached-signature'))||
      required.some(x=>!label(x.id)||!label(x.role))||
      new Set(required.map(x=>x.id)).size!==required.length)
     fail('RETIREMENT_INPUT');

@@ -3003,6 +3003,7 @@
     {"id":"cross-format-pades-missing-document","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-pades-missing-receipt","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-pades-detached-required","expected":"RETIREMENT_INPUT","component":"coherent-relative-cross-format-retirement"},
+    {"id":"cross-format-pades-mixed-signature-form","expected":"RETIREMENT_INPUT","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-jades-document","expected":"JADES_LTA_BOUND_CLAIMS","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-jades-authority","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-jades-history","expected":"SATISFIED","component":"coherent-relative-cross-format-retirement"},
