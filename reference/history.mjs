@@ -55,10 +55,10 @@ export function assessHistory({stateAt, knownAt, policy, facts}) {
       f.knowledgeFrom <= knownAt && f.knowledgeThrough !== null &&
       knownAt <= f.knowledgeThrough);
     const decisions = new Set(applicable.map(f => f.decision));
-    if (decisions.size === 0) reasons.push({role: r.role, code: 'HISTORY_COVERAGE_MISSING'});
-    else if (decisions.size > 1) reasons.push({role: r.role, code: 'HISTORY_CONFLICT'});
-    else if (decisions.has('DENY')) reasons.push({role: r.role, code: 'HISTORY_DENIED'});
-    else if (decisions.has('UNKNOWN')) reasons.push({role: r.role, code: 'HISTORY_UNKNOWN'});
+    if (decisions.size === 0) reasons.push({...r, code: 'HISTORY_COVERAGE_MISSING'});
+    else if (decisions.size > 1) reasons.push({...r, code: 'HISTORY_CONFLICT'});
+    else if (decisions.has('DENY')) reasons.push({...r, code: 'HISTORY_DENIED'});
+    else if (decisions.has('UNKNOWN')) reasons.push({...r, code: 'HISTORY_UNKNOWN'});
   }
   return {
     decision: reasons.some(x => ['HISTORY_CONFLICT', 'HISTORY_DENIED'].includes(x.code))

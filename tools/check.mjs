@@ -1579,6 +1579,11 @@ assert.equal(delegatedRetirement.delegatedCorpus,'raw-external-responder-history
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='coherent-relative-delegated-retirement')
   .map(x=>[x.id,x.expected]),delegatedRetirement.cases.map(x=>[x.id,x.expected]));
 assert.equal(delegatedRetirement.expected.itemCount,31);
+assert.equal(delegatedRetirement.cases.length,19);
+assert.equal(delegatedRetirement.cases.find(x=>x.id==='delegated-retirement-joint-direct-only')
+  .reasons[0].scope,delegatedRetirement.expected.supplementalStatusScope);
+assert.equal(delegatedRetirement.cases.find(x=>x.id==='delegated-retirement-joint-delegated-only')
+  .reasons[0].scope,delegatedRetirement.expected.documentStatusScope);
 assert.equal(Object.keys(delegatedRetirement.receipts).length,31);
 checkRelativeSigned(delegatedRetirement.manifest,'delegated retirement inventory');
 for(const [id,item] of Object.entries(delegatedRetirement.receipts))
