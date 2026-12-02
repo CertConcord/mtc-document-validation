@@ -2760,10 +2760,17 @@
     {"id":"mtc-ldp-truncated","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-trailing","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-bad-second-proof","expected":"MTC_CONSISTENCY","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-valid-unknown-id","expected":"LDP_RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-oversized-unknown-id","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-nonminimal-unknown-id","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-unterminated-unknown-id","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-missing-mirror","expected":"MTC_CHECKPOINT_QUORUM","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-stale-checkpoint","expected":"MTC_LDP_FRESHNESS","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-future-checkpoint","expected":"MTC_LDP_FRESHNESS","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-below-independent-watermark","expected":"MTC_CHECKPOINT_SIZE","component":"raw-mtc-ldp"},
-    {"id":"mtc-ldp-wrong-admitted-origin","expected":"MTC_LDP_CERTIFICATE","component":"raw-mtc-ldp"}
+    {"id":"mtc-ldp-wrong-admitted-origin","expected":"MTC_LDP_CERTIFICATE","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-admitted-after-evaluation","expected":"MTC_LDP_POLICY","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-admitted-at-evaluation","expected":"LDP_RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-zero-admission-time","expected":"MTC_LDP_POLICY","component":"raw-mtc-ldp"}
   ]
 }

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {DerError} from './der.mjs';
-import {parseRawMtcCertificateCandidate} from './raw-mtc-issuance.mjs';
+import {parseRawMtcCertificateCandidate, relativeOid} from './raw-mtc-issuance.mjs';
 import {parseMtcLandmarkPublication, selectMtcLandmarkSubtree} from './raw-mtc-landmark.mjs';
 import {verifyMtcReferenceCheckpoint} from './raw-mtc-checkpoint.mjs';
 import {verifyMtcSubtreeConsistencyProof} from './raw-mtc-consistency.mjs';
@@ -9,6 +9,7 @@ import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 const fail = code => { throw new DerError(code); };
 const decimal = value => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/.test(value);
 const label = Buffer.from('subtree/v1\n\0', 'ascii');
+const MAX_RESPONSE_BYTES = 2 * (2 ** 24 - 1) + (2 ** 16 - 1) + 8;
 const u64 = value => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64BE(value); return bytes; };
 
 function cursor(bytes) {
@@ -46,9 +47,11 @@ function parseResponse(bytes) {
   let previous = null;
   while (!signatureInput.finished()) {
     const id = signatureInput.vector(1), signature = signatureInput.vector(2);
-    if (!id.length || (previous && (id.length < previous.length ||
-        (id.length === previous.length && Buffer.compare(id, previous) <= 0))))
+    if (!id.length || id.length > 32 ||
+        (previous && (id.length < previous.length ||
+          (id.length === previous.length && Buffer.compare(id, previous) <= 0))))
       fail('MTC_LDP_FORMAT');
+    relativeOid(id, 'MTC_LDP_FORMAT');
     signatures.push({idHex: id.toString('hex'), signature});
     previous = id;
   }
@@ -87,7 +90,9 @@ export function assessRawMtcLdpResponse(inputs) {
   let certificateSha256 = null;
   try {
     const certificate = snapshotMtcBuffer(inputs?.certificateDer, 'MTC_LDP_INPUT');
-    const response = snapshotMtcBuffer(inputs?.responseBytes, 'MTC_LDP_INPUT');
+    // TLS 24/24/16-bit vectors plus their eight length-prefix bytes.
+    const response = snapshotMtcBuffer(inputs?.responseBytes, 'MTC_LDP_INPUT',
+      MAX_RESPONSE_BYTES);
     certificateSha256 = createHash('sha256').update(certificate).digest('hex');
     let admittedPolicy;
     try { admittedPolicy = structuredClone(inputs?.policy); }
@@ -100,8 +105,11 @@ export function assessRawMtcLdpResponse(inputs) {
         typeof admittedPolicy.landmarkLogOrigin !== 'string')
       fail('MTC_LDP_POLICY');
     const evaluated = BigInt(admittedPolicy.ldpEvaluatedAt);
+    const admittedAt = BigInt(admittedPolicy.landmarkAdmittedAt);
     const maxAge = BigInt(admittedPolicy.ldpMaxAgeSeconds);
-    if (evaluated === 0n || evaluated >= (1n << 64n) || maxAge >= (1n << 64n))
+    if (evaluated === 0n || evaluated >= (1n << 64n) ||
+        admittedAt === 0n || admittedAt > evaluated ||
+        admittedAt >= (1n << 64n) || maxAge >= (1n << 64n))
       fail('MTC_LDP_POLICY');
     const candidate = parseRawMtcCertificateCandidate({certificateDer: certificate,
       policy: admittedPolicy});

@@ -1425,6 +1425,12 @@ assert.equal(createHash('sha256').update(readFileSync(join(root,'vectors',
   ldpCorpus.sourceCorpus))).digest('hex'),ldpCorpus.sourceCorpusSha256);
 for(const [name,item] of Object.entries({certificate:ldpCorpus.certificate,
   ...ldpCorpus.responses}))checkRelativeBytes(item,`ldp ${name}`);
+assert.equal(ldpCorpus.responseLengthBoundary.atLimitBytes,
+  2*(2**24-1)+(2**16-1)+8);
+assert.equal(ldpCorpus.responseLengthBoundary.overLimitBytes,
+  ldpCorpus.responseLengthBoundary.atLimitBytes+1);
+for(const field of ['atLimitSha256','overLimitSha256'])
+  assert(/^[a-f0-9]{64}$/.test(ldpCorpus.responseLengthBoundary[field]));
 for(const vector of ldpCases.cases)
   assert(Object.hasOwn(ldpCorpus.responses,vector.response),vector.id);
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');

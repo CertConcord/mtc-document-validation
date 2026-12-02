@@ -22,6 +22,24 @@ test('LDP response corpus records original byte extents and source', () => {
   }
 });
 
+test('LDP response native extent is checked before a private copy', () => {
+  const bound = corpus.responseLengthBoundary;
+  const maximum = 2 * (2 ** 24 - 1) + (2 ** 16 - 1) + 8;
+  assert.equal(bound.atLimitBytes, maximum);
+  assert.equal(bound.overLimitBytes, maximum + 1);
+  const oversized = Buffer.alloc(bound.overLimitBytes);
+  const atLimit = Buffer.from(oversized.buffer, oversized.byteOffset,
+    bound.atLimitBytes);
+  assert.equal(sha(atLimit), bound.atLimitSha256);
+  assert.equal(sha(oversized), bound.overLimitSha256);
+  const input = {certificateDer: bytes(corpus.certificate), policy: corpus.policy};
+  assert.equal(assessRawMtcLdpResponse({...input, responseBytes: atLimit}).reason,
+    'MTC_LDP_FORMAT');
+  Object.defineProperty(oversized, 'length', {value: 1});
+  assert.equal(assessRawMtcLdpResponse({...input, responseBytes: oversized}).reason,
+    'MTC_LDP_INPUT');
+});
+
 for (const vector of vectors.cases) test(vector.id, () => {
   const policy = {...structuredClone(corpus.policy), ...vector.policyOverride};
   const result = assessRawMtcLdpResponse({certificateDer: bytes(corpus.certificate),
@@ -33,7 +51,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.equal(result.landmarkPublicationSha256, policy.landmarkPublicationSha256);
     assert.deepEqual(result.admittedRoles, ['ca']);
     assert.equal(result.mtcRevision, '08');
-    assert.equal(result.proofCount, vector.response === 'direct' ? 1 : 2);
-    assert.equal(result.checkpointTreeSize, vector.response === 'direct' ? 5 : 6);
+    assert.equal(result.proofCount, vector.response === 'chained' ? 2 : 1);
+    assert.equal(result.checkpointTreeSize, vector.response === 'chained' ? 6 : 5);
   }
 });

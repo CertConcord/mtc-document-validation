@@ -73,6 +73,29 @@
       "reason": "MTC_CONSISTENCY"
     },
     {
+      "id": "mtc-ldp-valid-unknown-id",
+      "response": "valid-unknown-id",
+      "expected": "LDP_RELATIVE_ISSUANCE_BOUND"
+    },
+    {
+      "id": "mtc-ldp-oversized-unknown-id",
+      "response": "oversized-unknown-id",
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_FORMAT"
+    },
+    {
+      "id": "mtc-ldp-nonminimal-unknown-id",
+      "response": "nonminimal-unknown-id",
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_FORMAT"
+    },
+    {
+      "id": "mtc-ldp-unterminated-unknown-id",
+      "response": "unterminated-unknown-id",
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_FORMAT"
+    },
+    {
       "id": "mtc-ldp-missing-mirror",
       "response": "direct",
       "policyOverride": {
@@ -119,6 +142,33 @@
       },
       "expected": "REJECTED",
       "reason": "MTC_LDP_CERTIFICATE"
+    },
+    {
+      "id": "mtc-ldp-admitted-after-evaluation",
+      "response": "direct",
+      "policyOverride": {
+        "landmarkAdmittedAt": "1780000031"
+      },
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_POLICY"
+    },
+    {
+      "id": "mtc-ldp-admitted-at-evaluation",
+      "response": "direct",
+      "policyOverride": {
+        "landmarkAdmittedAt": "1780000010",
+        "ldpEvaluatedAt": "1780000010"
+      },
+      "expected": "LDP_RELATIVE_ISSUANCE_BOUND"
+    },
+    {
+      "id": "mtc-ldp-zero-admission-time",
+      "response": "direct",
+      "policyOverride": {
+        "landmarkAdmittedAt": "0"
+      },
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_POLICY"
     }
   ]
 }
