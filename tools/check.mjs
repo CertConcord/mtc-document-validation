@@ -726,6 +726,12 @@ assert.equal(relativeStatus.format,'original-relative-status-corpus-v1');
 assert.equal(relativeStatusCases.format,'original-relative-status-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-relative-status')
   .map(x=>[x.id,x.expected]),relativeStatusCases.cases.map(x=>[x.id,x.expected]));
+const ldpRelativeStatus=json('vectors/raw-ldp-relative-status.json');
+const ldpRelativeStatusCases=json('vectors/raw-ldp-relative-status-cases.json');
+assert.equal(ldpRelativeStatus.format,'original-ldp-relative-status-corpus-v1');
+assert.equal(ldpRelativeStatusCases.format,'original-ldp-relative-status-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-status')
+  .map(x=>[x.id,x.expected]),ldpRelativeStatusCases.cases.map(x=>[x.id,x.expected]));
 const retirementRelative=json('vectors/raw-retirement-relative.json');
 const retirementRelativeCases=json('vectors/raw-retirement-relative-cases.json');
 assert.equal(retirementRelative.format,'original-retirement-relative-v1');

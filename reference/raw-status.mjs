@@ -6,6 +6,7 @@ import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey,
   ALL_REASON_FLAGS, distributionReasons, crlCoversExpired} from './crl-der.mjs';
 import {admittedPolicy, assessRawMtcIssuance, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
+import {assessRawMtcLdpResponse, MAX_MTC_LDP_RESPONSE_BYTES} from './raw-mtc-ldp.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const time = value => Number.isSafeInteger(value) && value >= 0;
@@ -420,39 +421,71 @@ function sameCa(a, b) {
 
 export function assessRawMtcStatus(input) {
   if (!input || typeof input !== 'object') fail('RAW_STATUS_INPUT');
-  if ((input.mtcPolicy === undefined) === (input.relative === undefined)) fail('RAW_STATUS_INPUT');
-  const copy = (value, code = 'RAW_STATUS_INPUT') =>
-    value === undefined ? undefined : snapshotMtcBuffer(value, code);
+  const mtcPolicyInput = input.mtcPolicy;
   const rel = input.relative;
-  if (rel !== undefined && (!rel || typeof rel !== 'object' || !Array.isArray(rel.checkpointSignatures)))
-    fail('RAW_STATUS_INPUT');
-  const mtcPolicy = captureMtcPolicy(rel === undefined ? input.mtcPolicy : rel.policy);
-  const relative = rel && {policy: {...mtcPolicy,
-      landmarkPublicationSha256: rel.policy.landmarkPublicationSha256,
-      landmarkAdmittedAt: rel.policy.landmarkAdmittedAt,
-      minimumTrustedTreeSize: rel.policy.minimumTrustedTreeSize,
-      landmarkLogOrigin: rel.policy.landmarkLogOrigin},
-    landmarkPublication: copy(rel.landmarkPublication), referenceCheckpoint: rel.referenceCheckpoint,
-    checkpointSignatures: rel.checkpointSignatures.map(x => x && {idHex: x.idHex,
-      message: copy(x.message), signature: copy(x.signature)}),
-    subtreeConsistencyProof: copy(rel.subtreeConsistencyProof)};
+  if ((mtcPolicyInput === undefined) === (rel === undefined)) fail('RAW_STATUS_INPUT');
+  const copy = (value, code = 'RAW_STATUS_INPUT', maximumLength) =>
+    value === undefined ? undefined : snapshotMtcBuffer(value, code, maximumLength);
+  if (rel !== undefined && (!rel || typeof rel !== 'object')) fail('RAW_STATUS_INPUT');
+  const ldpResponseBytes = rel?.ldpResponseBytes;
+  const ldp = ldpResponseBytes !== undefined;
+  const capturedLdpResponse = ldp ? copy(ldpResponseBytes, 'RAW_STATUS_INPUT', MAX_MTC_LDP_RESPONSE_BYTES) : undefined;
+  let relPolicy = rel?.policy;
+  if (ldp) {
+    try { relPolicy = structuredClone(relPolicy); }
+    catch { fail('MTC_LDP_POLICY'); }
+  }
+  if (rel && (!relPolicy || typeof relPolicy !== 'object')) fail('RAW_STATUS_INPUT');
+  const landmarkPublication = rel?.landmarkPublication;
+  const referenceCheckpoint = rel?.referenceCheckpoint;
+  const checkpointSignatures = rel?.checkpointSignatures;
+  const subtreeConsistencyProof = rel?.subtreeConsistencyProof;
+  if (rel && (ldp
+    ? [landmarkPublication, referenceCheckpoint, checkpointSignatures, subtreeConsistencyProof]
+      .some(value => value !== undefined)
+    : !Array.isArray(checkpointSignatures))) fail('RAW_STATUS_INPUT');
+  const delegateInputs = {
+    responderDer: input.responderDer, responderCrlDer: input.responderCrlDer,
+    crlIssuerDer: input.crlIssuerDer, crlIssuerSignerDer: input.crlIssuerSignerDer,
+    crlSignerDer: input.crlSignerDer, ocspSignerDer: input.ocspSignerDer,
+    responderRelative: input.responderRelative, crlIssuerRelative: input.crlIssuerRelative,
+    crlIssuerSignerRelative: input.crlIssuerSignerRelative,
+    responderMtcPolicy: input.responderMtcPolicy, crlIssuerMtcPolicy: input.crlIssuerMtcPolicy,
+    crlIssuerSignerMtcPolicy: input.crlIssuerSignerMtcPolicy
+  };
+  if (ldp && Object.values(delegateInputs).some(value => value !== undefined)) fail('RAW_STATUS_INPUT');
+  const mtcPolicy = captureMtcPolicy(rel === undefined ? mtcPolicyInput : relPolicy);
+  const relativePolicy = rel && {...mtcPolicy,
+    landmarkPublicationSha256: relPolicy.landmarkPublicationSha256,
+    landmarkAdmittedAt: relPolicy.landmarkAdmittedAt,
+    minimumTrustedTreeSize: relPolicy.minimumTrustedTreeSize,
+    landmarkLogOrigin: relPolicy.landmarkLogOrigin,
+    ...(ldp ? {ldpEvaluatedAt: relPolicy.ldpEvaluatedAt,
+      ldpMaxAgeSeconds: relPolicy.ldpMaxAgeSeconds} : {})};
+  const relative = rel && (ldp ? {policy: relativePolicy,
+    ldpResponseBytes: capturedLdpResponse}
+    : {policy: relativePolicy, landmarkPublication: copy(landmarkPublication),
+      referenceCheckpoint,
+      checkpointSignatures: checkpointSignatures.map(x => x && {idHex: x.idHex,
+        message: copy(x.message), signature: copy(x.signature)}),
+      subtreeConsistencyProof: copy(subtreeConsistencyProof)});
   // Section 3.2 delegated responder proof inputs (see admitMtcResponder).
-  const responderMtcPolicy = input.responderMtcPolicy === undefined ? undefined : captureMtcPolicy(input.responderMtcPolicy);
-  const responderRelative = captureDelegateRelative(input.responderRelative, copy);
+  const responderMtcPolicy = delegateInputs.responderMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.responderMtcPolicy);
+  const responderRelative = captureDelegateRelative(delegateInputs.responderRelative, copy);
   // Section 3.2 indirect CRL issuer proof inputs (draft-85).
-  const crlIssuerMtcPolicy = input.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(input.crlIssuerMtcPolicy);
-  const crlIssuerRelative = captureDelegateRelative(input.crlIssuerRelative, copy);
+  const crlIssuerMtcPolicy = delegateInputs.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.crlIssuerMtcPolicy);
+  const crlIssuerRelative = captureDelegateRelative(delegateInputs.crlIssuerRelative, copy);
   // The indirect CRL issuer's new key and its own proof inputs (draft-95).
-  const crlIssuerSignerMtcPolicy = input.crlIssuerSignerMtcPolicy === undefined ? undefined : captureMtcPolicy(input.crlIssuerSignerMtcPolicy);
-  const crlIssuerSignerRelative = captureDelegateRelative(input.crlIssuerSignerRelative, copy);
+  const crlIssuerSignerMtcPolicy = delegateInputs.crlIssuerSignerMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.crlIssuerSignerMtcPolicy);
+  const crlIssuerSignerRelative = captureDelegateRelative(delegateInputs.crlIssuerSignerRelative, copy);
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
     kind: input.kind,
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
-    issuerDer: copy(input.issuerDer), responderDer: copy(input.responderDer),
-    crlIssuerDer: copy(input.crlIssuerDer), responderCrlDer: copy(input.responderCrlDer),
-    crlIssuerSignerDer: copy(input.crlIssuerSignerDer), crlSignerDer: copy(input.crlSignerDer), ocspSignerDer: copy(input.ocspSignerDer),
+    issuerDer: copy(input.issuerDer), responderDer: copy(delegateInputs.responderDer),
+    crlIssuerDer: copy(delegateInputs.crlIssuerDer), responderCrlDer: copy(delegateInputs.responderCrlDer),
+    crlIssuerSignerDer: copy(delegateInputs.crlIssuerSignerDer), crlSignerDer: copy(delegateInputs.crlSignerDer), ocspSignerDer: copy(delegateInputs.ocspSignerDer),
     reasonCrlDers: Array.isArray(input.reasonCrlDers) ? input.reasonCrlDers.map(x => copy(x)) : input.reasonCrlDers,
     requestDer: copy(input.requestDer), stateAt: input.stateAt,
     knownAt: input.knownAt,
@@ -472,10 +505,13 @@ export function assessRawMtcStatus(input) {
   };
   let mtcRevision;
   const result = assessStatus(captured, (target, issuer, policy, stateAt, kind) => {
-    const issuance = relative
-      ? assessRawMtcRelativeIssuance({certificateDer: target.encoded, ...relative})
-      : assessRawMtcIssuance({certificateDer: target.encoded, policy: mtcPolicy});
-    if (issuance.decision !== (relative ? 'RELATIVE_ISSUANCE_BOUND' : 'ISSUANCE_PROVEN'))
+    const issuance = ldp
+      ? assessRawMtcLdpResponse({certificateDer: target.encoded, policy: relative.policy,
+        responseBytes: relative.ldpResponseBytes})
+      : relative ? assessRawMtcRelativeIssuance({certificateDer: target.encoded, ...relative})
+        : assessRawMtcIssuance({certificateDer: target.encoded, policy: mtcPolicy});
+    if (issuance.decision !== (ldp ? 'LDP_RELATIVE_ISSUANCE_BOUND'
+      : relative ? 'RELATIVE_ISSUANCE_BOUND' : 'ISSUANCE_PROVEN'))
       throw new DerError(issuance.reason);
     mtcRevision = issuance.mtcRevision;
     const admitted = admittedPolicy(mtcPolicy, relative ? 'relative' : 'standalone');

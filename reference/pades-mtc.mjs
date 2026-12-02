@@ -396,7 +396,6 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   const capturedRelative = captureMtcSignerRelative(relative);
   if (capturedRelative.mixed) fail('PADES_INPUT');
   relative = capturedRelative.relative;
-  if (capturedRelative.ldp && lt !== undefined) fail('PADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('PADES_INPUT');

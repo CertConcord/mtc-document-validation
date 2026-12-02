@@ -496,7 +496,6 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
   const capturedRelative = captureMtcSignerRelative(relative);
   if (capturedRelative.mixed) fail('CADES_INPUT');
   relative = capturedRelative.relative;
-  if (capturedRelative.ldp && lt !== undefined) fail('CADES_INPUT');
   // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
   // lt.mtcPolicy is then not given.
   if (relative !== undefined && lt !== undefined) {
