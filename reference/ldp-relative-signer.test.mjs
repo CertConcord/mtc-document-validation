@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
+import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const corpus = load('raw-ldp-relative-signer.json');
@@ -69,23 +70,38 @@ for (const vector of cases.cases) test(vector.id, () => {
   }
   if (vector.mutation === 'source-digest') relative.policy.landmarkPublicationSha256 = '0'.repeat(64);
   if (vector.mutation === 'mixed-proof') relative.landmarkPublication = b64(issuance.publication.base64);
+  if (vector.mutation === 'uncloneable-policy') relative.policy.unsupportedValue = () => {};
+  if (vector.mutation === 'exported-reuse') input.relative = captureMtcSignerRelative(relative).relative;
   if (vector.mutation === 'lt') input.lt = {};
   if (vector.timestamp || vector.item.endsWith('-timestamp'))
     input.timestamp = otherSource ? statusTimestamp : timestamp;
-  let result, code;
-  try {
-    if (vector.format === 'cades') result = assessCadesMtcSignature({...input,
+  const assess = () => {
+    if (vector.format === 'issuance')
+      return assessMtcSignerIssuance(input).result;
+    if (vector.format === 'cades') return assessCadesMtcSignature({...input,
       signedDataDer: b64(source.signedData[vector.item].base64),
       documentDer: b64(source.document.base64)});
-    else if (vector.format === 'pades') result = assessPadesMtcSignature({...input,
+    if (vector.format === 'pades') return assessPadesMtcSignature({...input,
       pdfBytes: b64(source.pdfs[vector.item].base64)});
-    else result = assessJadesMtcSignature({...input, jwsJson: source.jws[vector.item].json});
+    return assessJadesMtcSignature({...input, jwsJson: source.jws[vector.item].json});
+  };
+  let result, code;
+  try {
+    if (vector.mutation === 'exported-reuse') {
+      const before = assess();
+      assert.equal(before.decision, {cades: 'CADES_BOUND_CLAIMS',
+        pades: 'PADES_BOUND_CLAIMS', jades: 'JADES_BOUND_CLAIMS'}[vector.format]);
+      input.relative.landmarkPublication = b64(issuance.publication.base64);
+    }
+    result = assess();
     code = result.reason ?? result.decision;
   } catch (error) {
     if (!error.code) throw error;
     code = error.code;
   }
   assert.equal(code, vector.expected);
+  if (vector.mutation === 'uncloneable-policy')
+    assert.equal(result?.reason, 'MTC_LDP_POLICY');
   if (vector.mutation === 'single-read')
     for (const count of Object.values(reads)) assert.equal(count, 1);
   if (result && /_BOUND_CLAIMS$/.test(result.decision)) {

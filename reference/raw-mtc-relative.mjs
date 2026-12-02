@@ -11,30 +11,25 @@ import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const fail = code => { throw new DerError(code); };
 const decimal = value => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/.test(value);
-const capturedRelativeProofs = new WeakMap();
-
 // Capture the caller's proof selection once. PAdES passes this captured input
 // to CAdES, so both containers and the issuer verifier use the same bytes.
 export function captureMtcSignerRelative(relative) {
   if (!relative || typeof relative !== 'object')
     return {relative, ldp: false, mixed: false};
-  if (capturedRelativeProofs.has(relative)) return capturedRelativeProofs.get(relative);
   const suppliedResponse = relative.ldpResponseBytes;
   const response = suppliedResponse === undefined ? undefined :
     snapshotMtcBuffer(suppliedResponse, 'MTC_LDP_INPUT', MAX_MTC_LDP_RESPONSE_BYTES);
   let policy;
   try { policy = structuredClone(relative.policy); }
-  catch { return {relative: null, ldp: false, mixed: false}; }
+  catch { policy = null; }
   const direct = {landmarkPublication: relative.landmarkPublication,
     referenceCheckpoint: relative.referenceCheckpoint,
     checkpointSignatures: relative.checkpointSignatures,
     subtreeConsistencyProof: relative.subtreeConsistencyProof};
   const ldp = response !== undefined;
   const captured = {policy, ...direct, ...(ldp ? {ldpResponseBytes: response} : {})};
-  const result = {relative: captured, ldp,
+  return {relative: captured, ldp,
     mixed: ldp && Object.values(direct).some(value => value !== undefined)};
-  capturedRelativeProofs.set(captured, result);
-  return result;
 }
 
 // This bounded path authenticates one relative certificate's selected

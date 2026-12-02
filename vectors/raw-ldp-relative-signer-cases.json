@@ -179,6 +179,62 @@
       "response": "two-link",
       "expected": "JADES_BOUND_CLAIMS",
       "mutation": "single-read"
+    },
+    {
+      "id": "ldp-signer-cades-exported-reuse-conflict",
+      "format": "cades",
+      "item": "cades",
+      "response": "two-link",
+      "expected": "CADES_INPUT",
+      "mutation": "exported-reuse"
+    },
+    {
+      "id": "ldp-signer-pades-exported-reuse-conflict",
+      "format": "pades",
+      "item": "pades",
+      "response": "two-link",
+      "expected": "PADES_INPUT",
+      "mutation": "exported-reuse"
+    },
+    {
+      "id": "ldp-signer-jades-exported-reuse-conflict",
+      "format": "jades",
+      "item": "jades",
+      "response": "two-link",
+      "expected": "JADES_INPUT",
+      "mutation": "exported-reuse"
+    },
+    {
+      "id": "ldp-signer-issuance-uncloneable-policy",
+      "format": "issuance",
+      "item": "cades",
+      "response": "two-link",
+      "expected": "MTC_LDP_POLICY",
+      "mutation": "uncloneable-policy"
+    },
+    {
+      "id": "ldp-signer-cades-uncloneable-policy",
+      "format": "cades",
+      "item": "cades",
+      "response": "two-link",
+      "expected": "MTC_LDP_POLICY",
+      "mutation": "uncloneable-policy"
+    },
+    {
+      "id": "ldp-signer-pades-uncloneable-policy",
+      "format": "pades",
+      "item": "pades",
+      "response": "two-link",
+      "expected": "MTC_LDP_POLICY",
+      "mutation": "uncloneable-policy"
+    },
+    {
+      "id": "ldp-signer-jades-uncloneable-policy",
+      "format": "jades",
+      "item": "jades",
+      "response": "two-link",
+      "expected": "MTC_LDP_POLICY",
+      "mutation": "uncloneable-policy"
     }
   ]
 }
