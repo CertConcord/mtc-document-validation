@@ -2907,6 +2907,15 @@
     {"id":"ldp-relative-document-jades-null-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-jades-nonbytes-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-later-direct-revocation","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-status"},
-    {"id":"ldp-relative-document-jades-single-read-responder","expected":"JADES_LT_BOUND_CLAIMS","component":"ldp-relative-document-status"}
+    {"id":"ldp-relative-document-jades-single-read-responder","expected":"JADES_LT_BOUND_CLAIMS","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-archive-cades-protected-mixed-status","expected":"CADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-cades-omitted-responder-index","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-cades-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-pades-document-timestamp","expected":"PADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-pades-wrong-covered-bytes","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-jades-protected-status","expected":"JADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-jades-omitted-rvals-imprint","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-jades-mixed-protected-status","expected":"JADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-archive-jades-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-archive"}
   ]
 }
