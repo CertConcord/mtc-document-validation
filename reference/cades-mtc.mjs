@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestampDelay, certificate, privateKeyUsagePeriod,
   signerConstraints} from './cert-der.mjs';
-import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
+import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {isDeltaCrl} from './crl-der.mjs';
@@ -493,6 +493,10 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
   if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
       timestampDelaySeconds < 0)) fail('CADES_INPUT');
+  const capturedRelative = captureMtcSignerRelative(relative);
+  if (capturedRelative.mixed) fail('CADES_INPUT');
+  relative = capturedRelative.relative;
+  if (capturedRelative.ldp && lt !== undefined) fail('CADES_INPUT');
   // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
   // lt.mtcPolicy is then not given.
   if (relative !== undefined && lt !== undefined) {

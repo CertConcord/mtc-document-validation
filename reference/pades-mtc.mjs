@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {assessCadesForPdf, assessLongTermValues} from './cades-mtc.mjs';
+import {captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {assertSignerCovered, assertTimestampDelay, certificate} from './cert-der.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
@@ -392,6 +393,10 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   if (!Buffer.isBuffer(pdfBytes) || !Buffer.isBuffer(certificateDer)) fail('PADES_INPUT');
   if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
       timestampDelaySeconds < 0)) fail('PADES_INPUT');
+  const capturedRelative = captureMtcSignerRelative(relative);
+  if (capturedRelative.mixed) fail('PADES_INPUT');
+  relative = capturedRelative.relative;
+  if (capturedRelative.ldp && lt !== undefined) fail('PADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('PADES_INPUT');

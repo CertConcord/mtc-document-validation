@@ -2,7 +2,7 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestampDelay, certificate, privateKeyUsagePeriod,
   signerConstraints} from './cert-der.mjs';
-import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
+import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
@@ -144,6 +144,10 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
   if (typeof jwsJson !== 'string' || !Buffer.isBuffer(certificateDer)) fail('JADES_INPUT');
   if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
       timestampDelaySeconds < 0)) fail('JADES_INPUT');
+  const capturedRelative = captureMtcSignerRelative(relative);
+  if (capturedRelative.mixed) fail('JADES_INPUT');
+  relative = capturedRelative.relative;
+  if (capturedRelative.ldp && lt !== undefined) fail('JADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('JADES_INPUT');
