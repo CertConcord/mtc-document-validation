@@ -1414,6 +1414,27 @@ for(const vector of activeCases.cases){
   for(const field of ['evidenceSet','previousPublication','previousEvidenceSet'])
     if(vector[field])assert(Object.hasOwn(activeSet.publications,vector[field]),vector.id);
 }
+const ldpCorpus=json('vectors/raw-mtc-ldp.json');
+const ldpCases=json('vectors/raw-mtc-ldp-cases.json');
+assert.equal(ldpCorpus.format,'original-mtc-ldp00-response-corpus-v1');
+assert.equal(ldpCases.format,'original-mtc-ldp00-response-cases-v1');
+assert.equal(ldpCases.corpus,'raw-mtc-ldp.json');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-ldp')
+  .map(x=>[x.id,x.expected]),ldpCases.cases.map(x=>[x.id,x.reason??x.expected]));
+assert.equal(createHash('sha256').update(readFileSync(join(root,'vectors',
+  ldpCorpus.sourceCorpus))).digest('hex'),ldpCorpus.sourceCorpusSha256);
+for(const [name,item] of Object.entries({certificate:ldpCorpus.certificate,
+  ...ldpCorpus.responses}))checkRelativeBytes(item,`ldp ${name}`);
+assert.equal(ldpCorpus.responseLengthBoundary.atLimitBytes,
+  2*(2**24-1)+(2**16-1)+8);
+assert.equal(ldpCorpus.responseLengthBoundary.overLimitBytes,
+  ldpCorpus.responseLengthBoundary.atLimitBytes+1);
+for(const field of ['atLimitSha256','overLimitSha256'])
+  assert(/^[a-f0-9]{64}$/.test(ldpCorpus.responseLengthBoundary[field]));
+for(const vector of ldpCases.cases)
+  assert(Object.hasOwn(ldpCorpus.responses,vector.response),vector.id);
+const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
+assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
 function walk(dir=''){for(const e of readdirSync(join(root,dir),{withFileTypes:true})){if(['.git','.runtime','node_modules'].includes(e.name))continue;const p=join(dir,e.name);if(e.isDirectory())walk(p);else{const t=readFileSync(join(root,p),'utf8');assert(!/\p{Script=Han}/u.test(t),p);assert(!/-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(t),p);assert(!/github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{30,}/.test(t),p);}}}
 walk();console.log('Draft sources, cases and publication content verified');

@@ -18,7 +18,7 @@ const hash = (...parts) => createHash('sha256').update(Buffer.concat(parts)).dig
 const hex = value => typeof value === 'string' && /^(?:[a-f0-9]{2})+$/.test(value);
 const decimal = value => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/.test(value);
 
-function relativeOid(bytes, errorCode = 'MTC_POLICY') {
+export function relativeOid(bytes, errorCode = 'MTC_POLICY') {
   if (!bytes.length || bytes.length > 32) fail(errorCode);
   const arcs = [];
   let value = 0n;
