@@ -84,9 +84,26 @@ for (const vector of cases.cases) test(vector.id, () => {
       own.policy.cosigners[1].publicKeySpkiBase64 =
         inputs.otherStandalonePolicy.cosigners[1].publicKeySpkiBase64;
       break;
+    case 'roles-reordered': own.policy.requiredRoles.reverse(); break;
+    case 'ranges-reordered': {
+      const ranges = [{start: '0', end: '1'}, {start: '2', end: '3'}];
+      input.relative.policy.revokedRanges = structuredClone(ranges);
+      own.policy.revokedRanges = ranges.reverse();
+      break;
+    }
+    case 'range-union-equivalent':
+      input.relative.policy.revokedRanges = [{start: '0', end: '2'}];
+      own.policy.revokedRanges = [{start: '0', end: '1'}, {start: '1', end: '2'}];
+      break;
+    case 'other-required-role': own.policy.requiredRoles = ['ca']; break;
+    case 'other-revoked-range': own.policy.revokedRanges = [{start: '0', end: '1'}]; break;
     case 'missing-proof': delete input.responderRelative; break;
     case 'both-proofs': input.responderMtcPolicy = structuredClone(inputs.standalonePolicy); break;
     case 'proof-without-cert': delete input.responderDer; break;
+    case 'nested-mixed-proof': own.ldpResponseBytes = b64(ldp.responses.valid.base64); break;
+    case 'nested-ldp-only':
+      input.responderRelative = {ldpResponseBytes: b64(ldp.responses.valid.base64)};
+      break;
     case 'other-subtree': input.responderDer = der('responder-relative-other-subtree'); break;
     case 'other-record':
       input.recordDer = der('ocsp-relative-target-by-standalone-responder');
@@ -106,6 +123,16 @@ for (const vector of cases.cases) test(vector.id, () => {
       }});
       break;
     }
+    case 'policy-frozen-before-ldp-selector': {
+      own.policy.landmarkPublicationSha256 = '00'.repeat(32);
+      reads.ldpResponseBytes = 0;
+      Object.defineProperty(own, 'ldpResponseBytes', {get() {
+        reads.ldpResponseBytes++;
+        own.policy.landmarkPublicationSha256 = inputs.relativePolicy.landmarkPublicationSha256;
+        return undefined;
+      }});
+      break;
+    }
     case 'bytes-frozen-before-record': {
       const first = input.recordDer;
       reads.recordDer = 0;
@@ -118,6 +145,7 @@ for (const vector of cases.cases) test(vector.id, () => {
     }
     case 'single-read':
       oneRead(input, 'responderRelative', undefined);
+      oneRead(own, 'ldpResponseBytes', Buffer.alloc(0));
       oneRead(own, 'policy', null);
       oneRead(own, 'landmarkPublication', Buffer.alloc(0));
       oneRead(own, 'referenceCheckpoint', null);

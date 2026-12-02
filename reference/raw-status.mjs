@@ -398,6 +398,10 @@ function captureLdpResponderRelative(rr, copy) {
   let policyInput;
   try { policyInput = structuredClone(rr.policy); }
   catch { fail('MTC_POLICY'); }
+  // Freeze policy before any optional proof getter, and reject a second LDP
+  // selector before projecting the caller's fields into the private snapshot.
+  const suppliedResponse = rr.ldpResponseBytes;
+  if (suppliedResponse !== undefined) fail('RAW_STATUS_INPUT');
   if (!policyInput || typeof policyInput !== 'object') fail('MTC_POLICY');
   const policy = {...captureMtcPolicy(policyInput),
     landmarkPublicationSha256: policyInput.landmarkPublicationSha256,
@@ -431,15 +435,38 @@ function sameRelativePolicy(a, b) {
   const fields = ['mtcRevision', 'logHash', 'minSerial', 'maxSerial', 'representation',
     'landmarkPublicationSha256', 'landmarkAdmittedAt', 'minimumTrustedTreeSize',
     'landmarkLogOrigin'];
-  const sameRoles = Array.isArray(a.requiredRoles) && Array.isArray(b.requiredRoles) &&
-    a.requiredRoles.length === b.requiredRoles.length &&
-    a.requiredRoles.every((role, index) => role === b.requiredRoles[index]);
-  const sameRanges = Array.isArray(a.revokedRanges) && Array.isArray(b.revokedRanges) &&
-    a.revokedRanges.length === b.revokedRanges.length &&
-    a.revokedRanges.every((range, index) => range?.start === b.revokedRanges[index]?.start &&
-      range?.end === b.revokedRanges[index]?.end);
+  const roles = value => {
+    if (!Array.isArray(value) || !value.every(role => typeof role === 'string')) return null;
+    const unique = new Set(value);
+    return unique.size === value.length ? [...unique].sort() : null;
+  };
+  // Revocation ranges are half-open; their union is the policy's effective
+  // excluded serial set, independent of row order or adjacent partitions.
+  const ranges = value => {
+    if (!Array.isArray(value)) return null;
+    const parsed = [];
+    for (const range of value) {
+      if (!range || typeof range.start !== 'string' || typeof range.end !== 'string' ||
+          !/^(?:0|[1-9][0-9]*)$/.test(range.start) ||
+          !/^(?:0|[1-9][0-9]*)$/.test(range.end)) return null;
+      const start = BigInt(range.start), end = BigInt(range.end);
+      if (start >= end || end > (1n << 64n)) return null;
+      parsed.push({start, end});
+    }
+    parsed.sort((x, y) => x.start < y.start ? -1 : x.start > y.start ? 1 : 0);
+    const merged = [];
+    for (const range of parsed) {
+      const last = merged.at(-1);
+      if (last && range.start <= last.end) last.end = range.end > last.end ? range.end : last.end;
+      else merged.push({...range});
+    }
+    return merged.map(({start, end}) => `${start}:${end}`);
+  };
+  const aRoles = roles(a.requiredRoles), bRoles = roles(b.requiredRoles);
+  const aRanges = ranges(a.revokedRanges), bRanges = ranges(b.revokedRanges);
   return sameCa(a, b) && fields.every(field => a[field] === b[field]) &&
-    sameRoles && sameRanges;
+    aRoles !== null && bRoles !== null && JSON.stringify(aRoles) === JSON.stringify(bRoles) &&
+    aRanges !== null && bRanges !== null && JSON.stringify(aRanges) === JSON.stringify(bRanges);
 }
 
 // The proof inputs of a delegated signer: its standalone policy (by default a standalone target's own) and its
