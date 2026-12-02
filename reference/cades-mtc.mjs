@@ -5,6 +5,8 @@ import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestam
 import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
+import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
+import {ocspSignedBy} from './ocsp-der.mjs';
 import {isDeltaCrl} from './crl-der.mjs';
 import {assessRawErs} from './raw-ers.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
@@ -384,7 +386,19 @@ function issuedByCa({kind, bytes}, caDer) {
 // valid one that shows revocation by the upper bound, or contradicts the proof,
 // rejects; one that fails its own checks adds nothing either way.
 function longTermValues({carried, records: carriedRecords, laterRecords = [], lt, timestamp, certificateDer, stamp}) {
-  const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer];
+  const suppliedResponder = lt.responderDer;
+  const responderRelative = lt.responderRelative;
+  const responderMtcPolicy = lt.responderMtcPolicy;
+  const responderDer = suppliedResponder === undefined ? undefined :
+    snapshotMtcBuffer(suppliedResponder, 'CADES_LT_CERTIFICATES');
+  if (responderDer === undefined ?
+      responderRelative !== undefined || responderMtcPolicy !== undefined :
+      (responderRelative === undefined) === (responderMtcPolicy === undefined))
+    fail('CADES_LT_RESPONDER_PROOF');
+  const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer,
+    ...(responderDer === undefined ? [] : [responderDer])];
+  if (required.some((item, index) => required.findIndex(candidate => candidate.equals(item)) !== index))
+    fail('CADES_LT_CERTIFICATES');
   // Equal length and every required certificate present also excludes duplicates.
   if (carried.length !== required.length || !required.every(r => carried.some(c => c.equals(r))))
     fail('CADES_LT_CERTIFICATES');
@@ -395,13 +409,34 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
   if (micros(lt.evaluatedAt) < upper) fail('CADES_LT_EVALUATION_TIME');
   // negative: a conflict record read as negative evidence (section 6.3 principle).
   // delta (draft-66): a carried delta CRL combined with this base CRL.
-  const receiptFor = bytes => ({recordSha256: digest('sha256', bytes).toString('hex'),
-    observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId});
+  let admittedReceipts;
+  if (responderDer !== undefined) {
+    try { admittedReceipts = structuredClone(lt.statusReceipts); }
+    catch { fail('CADES_LT_STATUS_RECEIPT'); }
+    if (!admittedReceipts || Array.isArray(admittedReceipts) || typeof admittedReceipts !== 'object')
+      fail('CADES_LT_STATUS_RECEIPT');
+  }
+  const receiptFor = bytes => {
+    const recordSha256 = digest('sha256', bytes).toString('hex');
+    if (admittedReceipts) {
+      const receipt = admittedReceipts[recordSha256];
+      if (!receipt) fail('CADES_LT_STATUS_RECEIPT');
+      return receipt;
+    }
+    return {recordSha256, observedAt: lt.evaluatedAt, sourceId: lt.statusPolicy.sourceId};
+  };
   const evaluate = ({kind, bytes, delta}, negative = false) => assessRawMtcStatus({kind, recordDer: bytes,
     targetDer: certificateDer, negativeEvidence: negative,
     issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
     ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
-    admittedReceipt: receiptFor(bytes), ...(delta ? {deltaDer: delta, admittedDeltaReceipt: receiptFor(delta)} : {})});
+    admittedReceipt: receiptFor(bytes),
+    ...(kind === 'OCSP' && responderDer !== undefined &&
+      !ocspSignedBy(bytes, lt.issuerDer,
+        lt.relative !== undefined || lt.mtcPolicy !== undefined ? {directMtcCa: true} : {}) ? {
+      responderDer,
+      ...(responderRelative === undefined ? {} : {responderRelative}),
+      ...(responderMtcPolicy === undefined ? {} : {responderMtcPolicy})} : {}),
+    ...(delta ? {deltaDer: delta, admittedDeltaReceipt: receiptFor(delta)} : {})});
   const assess = (record, {negative = false, evaluated} = {}) => {
     const {kind, bytes} = record;
     const result = evaluated ?? evaluate(record, negative);
@@ -420,12 +455,17 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     if (result.revocationTimeBound && (effective !== null ? micros(effective) > upper : hold !== undefined))
       fail('CRL_REVOKED_GROUP_TIME_UNKNOWN');
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
+      ...(kind === 'OCSP' ? {signerSha256: result.signerSha256} : {}),
       effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex'),
       ...(record.delta ? {deltaSha256: result.deltaSha256, crlNumber: result.crlNumber,
         deltaCrlNumber: result.deltaCrlNumber, baseCrlNumber: result.baseCrlNumber} : {})};
   };
   // Protected records keep every rule; the flag is never taken from map's index argument.
-  const records = pairDeltas(carriedRecords, evaluate).map(r => assess(r, {evaluated: r.evaluated}));
+  const assessedRecords = pairDeltas(carriedRecords, evaluate).map(r => assess(r, {evaluated: r.evaluated}));
+  if (responderDer !== undefined && !assessedRecords.some(r =>
+      r.kind === 'OCSP' && r.signerSha256 === digest('sha256', responderDer).toString('hex')))
+    fail('CADES_LT_RESPONDER_PROOF');
+  const records = assessedRecords.map(({signerSha256, ...record}) => record);
   const conflicting = laterRecords.filter(r => issuedByCa(r, lt.issuerDer)).flatMap(r => {
     try {
       return [assess(r)];

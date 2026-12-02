@@ -5,6 +5,7 @@ import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestam
 import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
+import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -224,10 +225,15 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         if (!etsiU.tstVD) fail('JADES_TIMESTAMP_VALIDATION_DATA_MISSING');
         if (!etsiU.xVals || !etsiU.rVals || typeof etsiU.rVals !== 'object' ||
             typeof etsiU.tstVD !== 'object' || !exactKeys(etsiU.tstVD, ['xVals'])) fail('JADES_VALIDATION_DATA');
-        // Clause 5.3.5.2: xVals holds the CA certificates of the signing path only;
-        // timestamp certificates go in the tstVD after sigTst (requirement j)).
+        // Clause 5.3.5.2: xVals holds the signing-path CA and, when admitted,
+        // the OCSP responder certificate; timestamp certificates go in tstVD.
         const signingPath = certificateValues(etsiU.xVals), timestampPath = certificateValues(etsiU.tstVD.xVals);
-        if (!sameSet(signingPath, [lt.issuerDer]) || !sameSet(timestampPath, [timestamp.tsaDer, timestamp.issuerDer]))
+        const admittedLt = {...lt};
+        const suppliedResponder = admittedLt.responderDer;
+        const responderDer = suppliedResponder === undefined ? undefined :
+          snapshotMtcBuffer(suppliedResponder, 'CADES_LT_CERTIFICATES');
+        const expectedPath = [admittedLt.issuerDer, ...(responderDer === undefined ? [] : [responderDer])];
+        if (!sameSet(signingPath, expectedPath) || !sameSet(timestampPath, [timestamp.tsaDer, timestamp.issuerDer]))
           fail('JADES_VALIDATION_DATA_PLACEMENT');
         const carried = [certificateDer, ...signingPath, ...timestampPath];
         const r = etsiU.rVals;
@@ -239,7 +245,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         // when the MTC CA issued them; other added data is outside section 6.2.
         const laterRecords = later.flatMap(e => addedValues(e.value));
         longTerm = assessLongTermValues({carried, records: [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')],
-          laterRecords, lt, timestamp, certificateDer, stamp});
+          laterRecords, lt: {...admittedLt, responderDer}, timestamp, certificateDer, stamp});
         crlEvidence = [...list('crlVals', 'CRL'), ...laterRecords].filter(x => x.kind === 'CRL').map(x => x.bytes);
         ocspEvidence = [...list('ocspVals', 'OCSP'), ...laterRecords].filter(x => x.kind === 'OCSP').map(x => x.bytes);
       }
