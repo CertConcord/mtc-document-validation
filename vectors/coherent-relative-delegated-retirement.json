@@ -343,7 +343,7 @@
     "directHistory": "HISTORY_FACTS_RESOLVED",
     "delegatedHistory": "HISTORY_FACTS_RESOLVED"
   },
-  "description": "The same signed CAdES-E-ERS document checks both its embedded delegated and direct CA signed OCSP records under the selected direct CA issuer representation. Separate monitoring of the delegated response adds a fact under a distinct issuer scope without replacing either document LT record. A new signed 31-item retirement inventory and independent archive receipts retain both status heads, monitor observations, original records and proof material. The old 29-item inventory is not extended or reused.",
+  "description": "The same signed CAdES-E-ERS document checks both its embedded delegated and direct CA signed OCSP records under the selected direct CA issuer representation. Separate monitoring of the delegated response adds a fact under a distinct issuer scope without replacing either document LT record. The two original signed streams also exercise a joint history requirement: both facts satisfy it, while either stream alone identifies the other missing issuer scope. A new signed 31-item retirement inventory and independent archive receipts retain both status heads, monitor observations, original records and proof material. The old 29-item inventory is not extended or reused.",
   "cases": [
     {
       "id": "delegated-retirement-direct-document",
@@ -381,6 +381,29 @@
       "id": "delegated-retirement-delegated-delegated",
       "expected": "SATISFIED",
       "reasons": []
+    },
+    {
+      "id": "delegated-retirement-joint-both",
+      "expected": "SATISFIED",
+      "reasons": []
+    },
+    {
+      "id": "delegated-retirement-joint-direct-only",
+      "expected": "INDETERMINATE",
+      "reasons": [{"role":"certificate-status","subjectId":"certificate:10e4c5d550599a9a9919e180fade6ff63db07b94870b738165207376bcc33e1d","scope":"issuer:2514d713a089211cfe7942d1c5cc4a8c5c923354eb6a6b187f57449031817a36","sourceId":"independent-status-archive","code":"HISTORY_COVERAGE_MISSING"}]
+    },
+    {
+      "id": "delegated-retirement-joint-delegated-only",
+      "expected": "INDETERMINATE",
+      "reasons": [{"role":"certificate-status","subjectId":"certificate:10e4c5d550599a9a9919e180fade6ff63db07b94870b738165207376bcc33e1d","scope":"issuer:d8e20ae10e5a75991ae3c4b86665c98c3d4f60d038da4b08bb27a01a8a43a481","sourceId":"independent-status-archive","code":"HISTORY_COVERAGE_MISSING"}]
+    },
+    {
+      "id": "delegated-retirement-joint-none",
+      "expected": "INDETERMINATE",
+      "reasons": [
+        {"role":"certificate-status","subjectId":"certificate:10e4c5d550599a9a9919e180fade6ff63db07b94870b738165207376bcc33e1d","scope":"issuer:d8e20ae10e5a75991ae3c4b86665c98c3d4f60d038da4b08bb27a01a8a43a481","sourceId":"independent-status-archive","code":"HISTORY_COVERAGE_MISSING"},
+        {"role":"certificate-status","subjectId":"certificate:10e4c5d550599a9a9919e180fade6ff63db07b94870b738165207376bcc33e1d","scope":"issuer:2514d713a089211cfe7942d1c5cc4a8c5c923354eb6a6b187f57449031817a36","sourceId":"independent-status-archive","code":"HISTORY_COVERAGE_MISSING"}
+      ]
     },
     {
       "id": "delegated-retirement-no-delegated-premises",

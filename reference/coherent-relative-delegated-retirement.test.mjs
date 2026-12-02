@@ -123,6 +123,22 @@ test('same original keeps the direct document status and resolves a distinct del
     assert.equal(result.decision, row.expected, name);
     assert.deepEqual(result.reasons.map(reason => reason.code), row.reasons, name);
   }
+  const jointPolicy = {profileId: previous.statusHistory.statusPolicy.profileId,
+    requirements: [requirement(previous.statusHistory.statusPolicy),
+      requirement(external.statusPolicy)]};
+  const joint = facts => assessHistory({stateAt: previous.authority.stateAt,
+    knownAt: previous.authority.knownAt, policy: jointPolicy, facts});
+  for (const [name, facts] of [
+    ['joint-both', [...direct.facts, ...delegated.facts]],
+    ['joint-direct-only', direct.facts],
+    ['joint-delegated-only', delegated.facts],
+    ['joint-none', []]
+  ]) {
+    const row = expected(name);
+    const result = joint(facts);
+    assert.equal(result.decision, row.expected, name);
+    assert.deepEqual(result.reasons, row.reasons, name);
+  }
 });
 
 test('new signed retirement inventory and receipts retain both distinct status heads', () => {
@@ -192,6 +208,7 @@ test('new signed retirement inventory and receipts retain both distinct status h
     'direct-document', 'wrong-issuer-document', 'direct-history',
     'supplemental-history', 'direct-direct', 'direct-delegated',
     'delegated-direct', 'delegated-delegated',
+    'joint-both', 'joint-direct-only', 'joint-delegated-only', 'joint-none',
     'no-delegated-premises', 'all-originals',
     ...negatives.map(([name]) => name)].map(id => `delegated-retirement-${id}`));
 });
