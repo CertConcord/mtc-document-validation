@@ -738,6 +738,12 @@ assert.equal(ldpDelegatedStatus.format,'original-ldp-delegated-status-corpus-v1'
 assert.equal(ldpDelegatedStatusCases.format,'original-ldp-delegated-status-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-delegated-status')
   .map(x=>[x.id,x.expected]),ldpDelegatedStatusCases.cases.map(x=>[x.id,x.expected]));
+const ldpRelativeResponderCases=json('vectors/raw-ldp-relative-responder-cases.json');
+assert.equal(ldpRelativeResponderCases.format,'original-ldp-relative-responder-cases-v1');
+assert.equal(ldpRelativeResponderCases.ldpCorpus,'raw-ldp-delegated-status.json');
+assert.equal(ldpRelativeResponderCases.statusCorpus,'raw-relative-responder.json');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-responder')
+  .map(x=>[x.id,x.expected]),ldpRelativeResponderCases.cases.map(x=>[x.id,x.expected]));
 for(const item of Object.values(ldpDelegatedStatus.responses)){
   const bytes=Buffer.from(item.base64,'base64');
   assert.equal(bytes.length,item.bytes);

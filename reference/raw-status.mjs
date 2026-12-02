@@ -391,6 +391,57 @@ function captureDelegateRelative(rr, copy) {
     subtreeConsistencyProof: copy(rr.subtreeConsistencyProof)};
 }
 
+// A target proven through LDP carries no direct landmark bytes for a relative
+// responder to inherit. Capture the responder's independent direct proof once.
+function captureLdpResponderRelative(rr, copy) {
+  if (!rr || typeof rr !== 'object') fail('RAW_STATUS_INPUT');
+  let policyInput;
+  try { policyInput = structuredClone(rr.policy); }
+  catch { fail('MTC_POLICY'); }
+  if (!policyInput || typeof policyInput !== 'object') fail('MTC_POLICY');
+  const policy = {...captureMtcPolicy(policyInput),
+    landmarkPublicationSha256: policyInput.landmarkPublicationSha256,
+    landmarkAdmittedAt: policyInput.landmarkAdmittedAt,
+    minimumTrustedTreeSize: policyInput.minimumTrustedTreeSize,
+    landmarkLogOrigin: policyInput.landmarkLogOrigin};
+  const publicationInput = rr.landmarkPublication;
+  const referenceInput = rr.referenceCheckpoint;
+  const signaturesInput = rr.checkpointSignatures;
+  const proofInput = rr.subtreeConsistencyProof;
+  if (publicationInput === undefined || !referenceInput ||
+      typeof referenceInput !== 'object' || !Array.isArray(signaturesInput) ||
+      proofInput === undefined) fail('RAW_STATUS_INPUT');
+  const landmarkPublication = copy(publicationInput);
+  const referenceCheckpoint = {treeSize: referenceInput.treeSize,
+    rootHash: copy(referenceInput.rootHash)};
+  const checkpointSignatures = [];
+  for (let i = 0, count = signaturesInput.length; i < count; i++) {
+    const item = signaturesInput[i];
+    if (!item || typeof item !== 'object') fail('RAW_STATUS_INPUT');
+    const consistencyProof = item.consistencyProof;
+    checkpointSignatures.push({idHex: item.idHex, message: copy(item.message),
+      signature: copy(item.signature),
+      ...(consistencyProof === undefined ? {} : {consistencyProof: copy(consistencyProof)})});
+  }
+  return {policy, landmarkPublication, referenceCheckpoint,
+    checkpointSignatures, subtreeConsistencyProof: copy(proofInput)};
+}
+
+function sameRelativePolicy(a, b) {
+  const fields = ['mtcRevision', 'logHash', 'minSerial', 'maxSerial', 'representation',
+    'landmarkPublicationSha256', 'landmarkAdmittedAt', 'minimumTrustedTreeSize',
+    'landmarkLogOrigin'];
+  const sameRoles = Array.isArray(a.requiredRoles) && Array.isArray(b.requiredRoles) &&
+    a.requiredRoles.length === b.requiredRoles.length &&
+    a.requiredRoles.every((role, index) => role === b.requiredRoles[index]);
+  const sameRanges = Array.isArray(a.revokedRanges) && Array.isArray(b.revokedRanges) &&
+    a.revokedRanges.length === b.revokedRanges.length &&
+    a.revokedRanges.every((range, index) => range?.start === b.revokedRanges[index]?.start &&
+      range?.end === b.revokedRanges[index]?.end);
+  return sameCa(a, b) && fields.every(field => a[field] === b[field]) &&
+    sameRoles && sameRanges;
+}
+
 // The proof inputs of a delegated signer: its standalone policy (by default a standalone target's own) and its
 // relative inputs, which for a relative target use the target's relative policy and landmark publication.
 // Every input names the target's CA (MTC_POLICY).
@@ -399,14 +450,21 @@ function delegateProofs(delegateMtcPolicy, delegateRelative, mtcPolicy, relative
   if (standalone !== undefined && !sameCa(standalone, mtcPolicy)) throw new DerError('MTC_POLICY');
   let relativeProof;
   if (delegateRelative !== undefined) {
-    if (relative && ((delegateRelative.policy !== undefined &&
+    const ldpTarget = relative?.ldpResponseBytes !== undefined;
+    if (ldpTarget) {
+      if (!delegateRelative.policy || !sameRelativePolicy(delegateRelative.policy, relative.policy))
+        throw new DerError('MTC_POLICY');
+      relativeProof = delegateRelative;
+    } else {
+      if (relative && ((delegateRelative.policy !== undefined &&
         JSON.stringify(delegateRelative.policy) !== JSON.stringify(relative.policy)) ||
         (delegateRelative.landmarkPublication !== undefined &&
         !delegateRelative.landmarkPublication.equals(relative.landmarkPublication))))
-      throw new DerError('MTC_POLICY');
-    relativeProof = relative ? {...relative, referenceCheckpoint: delegateRelative.referenceCheckpoint,
-      checkpointSignatures: delegateRelative.checkpointSignatures,
-      subtreeConsistencyProof: delegateRelative.subtreeConsistencyProof} : delegateRelative;
+        throw new DerError('MTC_POLICY');
+      relativeProof = relative ? {...relative, referenceCheckpoint: delegateRelative.referenceCheckpoint,
+        checkpointSignatures: delegateRelative.checkpointSignatures,
+        subtreeConsistencyProof: delegateRelative.subtreeConsistencyProof} : delegateRelative;
+    }
     if (!sameCa(relativeProof.policy, mtcPolicy)) throw new DerError('MTC_POLICY');
   }
   return {mtcPolicy: standalone, relative: relativeProof};
@@ -454,12 +512,13 @@ export function assessRawMtcStatus(input) {
     responderMtcPolicy: input.responderMtcPolicy, crlIssuerMtcPolicy: input.crlIssuerMtcPolicy,
     crlIssuerSignerMtcPolicy: input.crlIssuerSignerMtcPolicy
   };
+  const ldpResponderProofCount = Number(delegateInputs.responderMtcPolicy !== undefined) +
+    Number(delegateInputs.responderRelative !== undefined);
   if (ldp && (Object.entries(delegateInputs).some(([name, value]) =>
-    value !== undefined && name !== 'responderDer' && name !== 'responderMtcPolicy') ||
-    ((delegateInputs.responderDer === undefined) !==
-      (delegateInputs.responderMtcPolicy === undefined)) ||
-    (kind !== 'OCSP' && (delegateInputs.responderDer !== undefined ||
-      delegateInputs.responderMtcPolicy !== undefined)))) fail('RAW_STATUS_INPUT');
+    value !== undefined && name !== 'responderDer' && name !== 'responderMtcPolicy' &&
+      name !== 'responderRelative') ||
+    (delegateInputs.responderDer === undefined ? ldpResponderProofCount !== 0 :
+      ldpResponderProofCount !== 1 || kind !== 'OCSP'))) fail('RAW_STATUS_INPUT');
   const mtcPolicy = captureMtcPolicy(rel === undefined ? mtcPolicyInput : relPolicy);
   const relativePolicy = rel && {...mtcPolicy,
     landmarkPublicationSha256: relPolicy.landmarkPublicationSha256,
@@ -482,7 +541,9 @@ export function assessRawMtcStatus(input) {
     catch { fail('MTC_POLICY'); }
   }
   const responderMtcPolicy = responderPolicyInput === undefined ? undefined : captureMtcPolicy(responderPolicyInput);
-  const responderRelative = captureDelegateRelative(delegateInputs.responderRelative, copy);
+  const responderRelative = ldp && delegateInputs.responderRelative !== undefined
+    ? captureLdpResponderRelative(delegateInputs.responderRelative, copy)
+    : captureDelegateRelative(delegateInputs.responderRelative, copy);
   // Section 3.2 indirect CRL issuer proof inputs (draft-85).
   const crlIssuerMtcPolicy = delegateInputs.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.crlIssuerMtcPolicy);
   const crlIssuerRelative = captureDelegateRelative(delegateInputs.crlIssuerRelative, copy);
