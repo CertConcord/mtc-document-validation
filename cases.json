@@ -2906,6 +2906,7 @@
     {"id":"ldp-relative-document-cades-mixed-bad-responder-proof","expected":"MTC_CHECKPOINT_SIGNATURE","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-jades-null-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-jades-nonbytes-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
-    {"id":"ldp-relative-document-later-direct-revocation","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-status"}
+    {"id":"ldp-relative-document-later-direct-revocation","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-jades-single-read-responder","expected":"JADES_LT_BOUND_CLAIMS","component":"ldp-relative-document-status"}
   ]
 }

@@ -95,6 +95,14 @@ for (const vector of cases.cases) test(vector.id, () => {
   if (vector.mutation === 'duplicate-responder-certificate') lt.responderDer = issuerDer;
   if (vector.mutation === 'null-responder') lt.responderDer = null;
   if (vector.mutation === 'nonbytes-responder') lt.responderDer = {length: responderDer.length};
+  let responderReads = 0;
+  if (vector.mutation === 'single-read-responder') Object.defineProperty(lt, 'responderDer', {
+    enumerable: true, get() {
+      responderReads++;
+      if (responderReads > 1) throw Error('responderDer read twice');
+      return responderDer;
+    }
+  });
   if (vector.issuer === 'caSigning') {
     lt.issuerDer = bytes(corpus.certificates.caSigning);
     lt.statusPolicy.issuerSha256 = sha(lt.issuerDer);
@@ -131,6 +139,7 @@ for (const vector of cases.cases) test(vector.id, () => {
     pdfBytes: bytes(corpus.pdfs[vector.item])});
   else result = assessJadesMtcSignature({...admitted, jwsJson: corpus.jws[vector.item].json});
   assert.equal(result.reason ?? result.decision, vector.expected);
+  if (vector.mutation === 'single-read-responder') assert.equal(responderReads, 1);
   if (result.decision.endsWith('_LT_BOUND_CLAIMS')) {
     assert.equal(result.certificateSha256, corpus.certificates.target.sha256);
     assert.equal(result.relativeIssuance.proofSource, 'LDP_RESPONSE');

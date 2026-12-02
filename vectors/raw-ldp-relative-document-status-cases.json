@@ -29,6 +29,7 @@
     {"id":"ldp-relative-document-cades-mixed-bad-responder-proof","format":"cades","item":"mixed","issuer":"caSigning","mutation":"responder-signature","expected":"MTC_CHECKPOINT_SIGNATURE"},
     {"id":"ldp-relative-document-jades-null-responder","format":"jades","item":"jades-relative-b-lt","mutation":"null-responder","expected":"CADES_LT_CERTIFICATES"},
     {"id":"ldp-relative-document-jades-nonbytes-responder","format":"jades","item":"jades-relative-b-lt","mutation":"nonbytes-responder","expected":"CADES_LT_CERTIFICATES"},
-    {"id":"ldp-relative-document-later-direct-revocation","format":"longTerm","issuer":"caSigning","expected":"CADES_LT_REVOKED"}
+    {"id":"ldp-relative-document-later-direct-revocation","format":"longTerm","issuer":"caSigning","expected":"CADES_LT_REVOKED"},
+    {"id":"ldp-relative-document-jades-single-read-responder","format":"jades","item":"jades-relative-b-lt","mutation":"single-read-responder","expected":"JADES_LT_BOUND_CLAIMS"}
   ]
 }
