@@ -2923,6 +2923,21 @@
     {"id":"ldp-relative-ers-omitted-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-ers"},
     {"id":"ldp-relative-ers-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-ers"},
     {"id":"ldp-relative-ers-wrong-document","expected":"ERS_GROUP_BINDING","component":"ldp-relative-document-ers"},
-    {"id":"ldp-relative-ers-before-archive","expected":"CADES_ERS_TIME_ORDER","component":"ldp-relative-document-ers"}
+    {"id":"ldp-relative-ers-before-archive","expected":"CADES_ERS_TIME_ORDER","component":"ldp-relative-document-ers"},
+    {"id":"relative-retirement-all-originals","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-source-without-premises","expected":"BOUNDED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-status-without-premises","expected":"BOUNDED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-authority-seal-missing","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-unsubmitted-deny","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-missing-ldp","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-missing-target-signature","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-missing-responder-signature","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-missing-status-receipt","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-missing-status-publication-head","expected":"INDETERMINATE","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-changed-document","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-changed-cms","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-changed-status","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-changed-direct-status","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-changed-ldp","expected":"REJECTED","component":"coherent-relative-retirement"}
   ]
 }
