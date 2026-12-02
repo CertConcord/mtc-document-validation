@@ -2743,6 +2743,10 @@
     {"id":"signer-eku-pades-b-t-non-oid-element","expected":"DER_MALFORMED","component":"raw-signer-eku"},
     {"id":"signer-eku-pades-b-t-absent","expected":"PADES_BOUND_CLAIMS","component":"raw-signer-eku"},
     {"id":"signer-eku-pades-b-b-document-signing","expected":"PADES_BOUND_CLAIMS","component":"raw-signer-eku"},
-    {"id":"signer-eku-pades-b-b-server-auth-only","expected":"SIGNER_EXTENDED_KEY_USAGE","component":"raw-signer-eku"}
+    {"id":"signer-eku-pades-b-b-server-auth-only","expected":"SIGNER_EXTENDED_KEY_USAGE","component":"raw-signer-eku"},
+    {"id":"signer-eku-relative-cades-b-t-document-signing-and-server-auth","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-eku-relative"},
+    {"id":"signer-eku-relative-cades-b-t-server-auth-only","expected":"SIGNER_EXTENDED_KEY_USAGE","component":"raw-signer-eku-relative"},
+    {"id":"signer-eku-relative-cades-b-t-empty-oid-only","expected":"DER_MALFORMED","component":"raw-signer-eku-relative"},
+    {"id":"signer-eku-relative-cades-b-t-unterminated-oid-with-document-signing","expected":"DER_MALFORMED","component":"raw-signer-eku-relative"}
   ]
 }

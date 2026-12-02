@@ -171,7 +171,7 @@ function issuerConstraints(target, issuer, stateAt) {
 // Section 6: the document signing certificate. It may mark critical keyUsage,
 // basicConstraints, cRLDistributionPoints and extendedKeyUsage (RFC 5280 section 4.2);
 // keyUsage must allow digitalSignature or nonRepudiation when present, and the signer must not be a CA.
-const DOCUMENT_SIGNING = Buffer.from('06082b06010505070324', 'hex');
+const DOCUMENT_SIGNING = '1.3.6.1.5.5.7.3.36';
 
 export function signerConstraints(cert) {
   rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints, OID.extendedKeyUsage,
@@ -190,8 +190,10 @@ export function signerConstraints(cert) {
   const eku = cert.extensions.get(OID.extendedKeyUsage);
   if (eku) {
     const purposes = children(one(eku.value, 0x30));
-    if (!purposes.length || purposes.some(id => id.tag !== 0x06)) bad('DER_MALFORMED');
-    if (!purposes.some(id => raw(id).equals(DOCUMENT_SIGNING))) bad('SIGNER_EXTENDED_KEY_USAGE');
+    if (!purposes.length) bad('DER_MALFORMED');
+    // Decode every KeyPurposeId before deciding whether the permitted one is present.
+    const purposeIds = purposes.map(oid);
+    if (!purposeIds.includes(DOCUMENT_SIGNING)) bad('SIGNER_EXTENDED_KEY_USAGE');
   }
 }
 

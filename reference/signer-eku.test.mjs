@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
+import {assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const corpus = load('raw-signer-eku.json');
@@ -39,6 +40,45 @@ function run(vector) {
 }
 for (const vector of vectors.cases) test(vector.id, () => {
   const result = run(vector);
+  assert.equal(result.decision, vector.expected);
+  assert.equal(result.reason ?? null, vector.reason ?? null);
+});
+
+const relativeCorpus = load('raw-signer-eku-relative.json');
+const relativeCases = load('raw-signer-eku-relative-cases.json');
+
+test('relative signer EKU corpus records exact bytes', () => {
+  assert.equal(relativeCorpus.format, 'original-signer-eku-relative-corpus-v1');
+  assert.equal(relativeCases.format, 'original-signer-eku-relative-cases-v1');
+  assert.equal(relativeCases.corpus, 'raw-signer-eku-relative.json');
+  for (const item of [relativeCorpus.document, relativeCorpus.publication,
+    ...Object.values(relativeCorpus.scenarios).flatMap(s => [s.certificate, s.signedData,
+      ...s.checkpoints.flatMap(c => [c.message, c.signature])])]) {
+    const bytes = b64(item.base64);
+    assert.equal(bytes.length, item.bytes);
+    assert.equal(sha(bytes), item.sha256);
+  }
+});
+
+for (const vector of relativeCases.cases) test(vector.id, () => {
+  const scenario = relativeCorpus.scenarios[vector.scenario];
+  const certificateDer = b64(scenario.certificate.base64);
+  const relative = {policy: structuredClone(relativeCorpus.policy),
+    landmarkPublication: b64(relativeCorpus.publication.base64),
+    checkpointSignatures: scenario.checkpoints.map(c => ({idHex: c.idHex,
+      message: b64(c.message.base64), signature: b64(c.signature.base64)})),
+    subtreeConsistencyProof: Buffer.alloc(0)};
+  const issuance = assessRawMtcRelativeIssuance({certificateDer, ...relative});
+  assert.equal(issuance.decision, 'RELATIVE_ISSUANCE_BOUND');
+  const timestampCorpus = load(relativeCorpus.timestampCorpus);
+  const tsaDer = b64(timestampCorpus.objects.tsa.base64);
+  const issuerDer = b64(timestampCorpus.objects['tsa-ca'].base64);
+  const timestamp = {tsaDer, issuerDer, policy: {tsaSha256: sha(tsaDer),
+    issuerSha256: sha(issuerDer), policyOid: '1.3.6.1.4.1.55555.3161.1',
+    maxAccuracyMicros: 2000000}};
+  const result = assessCadesMtcSignature({certificateDer, relative, timestamp,
+    signedDataDer: b64(scenario.signedData.base64),
+    documentDer: b64(relativeCorpus.document.base64)});
   assert.equal(result.decision, vector.expected);
   assert.equal(result.reason ?? null, vector.reason ?? null);
 });
