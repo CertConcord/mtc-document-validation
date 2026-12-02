@@ -224,10 +224,11 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         if (!etsiU.tstVD) fail('JADES_TIMESTAMP_VALIDATION_DATA_MISSING');
         if (!etsiU.xVals || !etsiU.rVals || typeof etsiU.rVals !== 'object' ||
             typeof etsiU.tstVD !== 'object' || !exactKeys(etsiU.tstVD, ['xVals'])) fail('JADES_VALIDATION_DATA');
-        // Clause 5.3.5.2: xVals holds the CA certificates of the signing path only;
-        // timestamp certificates go in the tstVD after sigTst (requirement j)).
+        // Clause 5.3.5.2: xVals holds the signing-path CA and, when admitted,
+        // the OCSP responder certificate; timestamp certificates go in tstVD.
         const signingPath = certificateValues(etsiU.xVals), timestampPath = certificateValues(etsiU.tstVD.xVals);
-        if (!sameSet(signingPath, [lt.issuerDer]) || !sameSet(timestampPath, [timestamp.tsaDer, timestamp.issuerDer]))
+        const expectedPath = [lt.issuerDer, ...(lt.responderDer === undefined ? [] : [lt.responderDer])];
+        if (!sameSet(signingPath, expectedPath) || !sameSet(timestampPath, [timestamp.tsaDer, timestamp.issuerDer]))
           fail('JADES_VALIDATION_DATA_PLACEMENT');
         const carried = [certificateDer, ...signingPath, ...timestampPath];
         const r = etsiU.rVals;
