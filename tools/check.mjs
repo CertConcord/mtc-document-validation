@@ -353,6 +353,29 @@ for(const [id,item] of Object.entries(statusResolution.records)){
 }
 for(const [name,item] of Object.entries(statusResolution.heads))
   for(const id of item.entryIds)assert(Object.hasOwn(statusResolution.records,id),`${name}: ${id}`);
+const externalResponder=json('vectors/raw-external-responder-history.json');
+const externalResponderCases=json('vectors/raw-external-responder-history-cases.json');
+assert.equal(externalResponder.format,'original-external-responder-history-v1');
+assert.equal(externalResponderCases.format,'original-external-responder-history-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-external-responder-history')
+  .map(x=>[x.id,x.expected]),externalResponderCases.cases.map(x=>[x.id,x.expected]));
+const externalMtcSource=json(`vectors/${externalResponder.mtc.baseCorpus}`);
+const externalMtcRecord=Buffer.from(externalMtcSource.records[externalResponder.mtc.recordId].base64,'base64');
+assert.equal(createHash('sha256').update(externalMtcRecord).digest('hex'),externalResponder.mtc.recordSha256);
+const externalOrdinarySource=json(`vectors/${externalResponder.ordinary.baseCorpus}`);
+const externalOrdinaryRecord=Buffer.from(externalResponder.ordinary.record.base64,'base64');
+assert.equal(externalOrdinaryRecord.length,externalResponder.ordinary.record.bytes);
+assert.equal(createHash('sha256').update(externalOrdinaryRecord).digest('hex'),externalResponder.ordinary.record.sha256);
+assert.equal(createHash('sha256').update(Buffer.from(externalOrdinarySource.objects[externalResponder.ordinary.sourceRecordId].derBase64,'base64')).digest('hex'),
+  externalResponder.ordinary.sourceRecordSha256);
+for(const profile of [externalResponder.mtc,externalResponder.ordinary]){
+  assert.equal(profile.resolutionHead.anchor.treeSize,0);
+  for(const name of ['head','monitor']){
+    const item=profile.resolutionHead[name];
+    assert.equal(createHash('sha256').update(Buffer.from(item.rawBase64,'base64')).digest('hex'),item.rawSha256);
+    assert.equal(createHash('sha256').update(Buffer.from(item.signatureBase64,'base64')).digest('hex'),item.signatureSha256);
+  }
+}
 for(const vector of statusResolutionCases.cases)
   for(const name of [vector.head,...(vector.laterHeads??[])])
     if(name!==undefined)assert(Object.hasOwn(statusResolution.heads,name),`${vector.id}: ${name}`);

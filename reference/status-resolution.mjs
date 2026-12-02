@@ -2,6 +2,7 @@ import {X509Certificate, createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
 import {assessRawMtcStatus, assessRawStatus} from './raw-status.mjs';
 import {carriedDelegates, ocspSignedBy} from './ocsp-der.mjs';
+import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -60,9 +61,24 @@ function captureResponderProofs(value) {
   return proofs;
 }
 
+// Retained responder certificates need not be carried inside BasicOCSPResponse.
+// Capture each caller-supplied original once; an exact duplicate in the response
+// is handled at signer selection rather than counted as a second signer.
+function captureResponderCertificates(value, kind) {
+  if (value === undefined) return [];
+  if (kind !== 'OCSP' || !Array.isArray(value)) fail('HISTORY_INPUT');
+  const certificates = [];
+  for (let i = 0, n = value.length; i < n; i++) {
+    const certificate = snapshotMtcBuffer(value[i], 'HISTORY_INPUT');
+    if (certificates.some(previous => previous.equals(certificate))) fail('HISTORY_INPUT');
+    certificates.push(certificate);
+  }
+  return certificates;
+}
+
 // Each logged entry is one original DER record of the stream's admitted kind.
 function observe(entry, context) {
-  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, crlIssuerSignerDer, crlIssuerSignerProof, responderCrlDer, crlSignerDer, ocspSignerDer, mtcPolicy, relative, responderProofs, evaluatedAt} = context;
+  const {stream, targetDer, issuerDer, crlIssuerDer, crlIssuerProof, crlIssuerSignerDer, crlIssuerSignerProof, responderCrlDer, crlSignerDer, ocspSignerDer, mtcPolicy, relative, responderProofs, responderCertificates, evaluatedAt} = context;
   // The monitored head is the receipt; evaluatedAt bounds every record time.
   const input = {kind: stream.kind, recordDer: entry, targetDer, issuerDer,
     ...(crlIssuerDer === undefined ? {} : {crlIssuerDer}),
@@ -110,20 +126,25 @@ function observe(entry, context) {
     newKeySigned = true;
     result = assess(undefined, {}, ocspSignerDer);
   }
-  // An MTC OCSP record is tried as signed by the CA first. Only when the CA did not sign it, or may not sign
-  // OCSP, is each certificate the record carries tried as its section 3.2 delegated responder: exactly one
-  // whose key verifies the record's signature is selected (as on the section 4.3 TSA paths), two are
-  // ambiguous, and the selected one is then checked under every section 3.2 rule. When the stream lists
-  // responder proofs, keyed by certificate SHA-256, the selected certificate must be listed.
-  // Ordinary streams select a carried delegate by the same rule (draft-87).
+  // Try the CA before any delegate. Then select one signing certificate from
+  // the response's certs and independently retained responder originals. The
+  // selected delegate still passes every section 3.2 check, including its
+  // certificate-specific issuance proof when the stream lists such proofs.
   if (stream.kind === 'OCSP' && !newKeySigned && signerFailure(result.reasons[0])) {
-    // A carried certificate of the CA's own key is the CA, not a delegate: the CA attempt already decided it.
+    // A certificate of the CA's own key is the CA, not a delegate: its attempt already decided it.
     // Both CA keys, the target issuer's and a rolled-over one the stream names, are the CA, not delegates.
     const caKeys = [spkiOf(issuerDer), ...(ocspSignerDer === undefined ? [] : [spkiOf(ocspSignerDer)])].filter(Boolean);
-    const {signers, selected} = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der,
+    const carried = carriedDelegates(entry, der => ({der, signs: ocspSignedBy(entry, der,
       {directMtcCa: relative !== undefined || mtcPolicy !== undefined})}),
       x => x.signs && !caKeys.some(k => spkiOf(x.der)?.equals(k)));
+    const external = responderCertificates.filter(der =>
+      !carried.outcomes.some(row => row.der.equals(der))).map(der => ({der,
+        signs: ocspSignedBy(entry, der,
+          {directMtcCa: relative !== undefined || mtcPolicy !== undefined})})).filter(x =>
+      x.signs && !caKeys.some(k => spkiOf(x.der)?.equals(k)));
+    const signers = [...carried.signers, ...external];
     if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
+    const selected = signers[0];
     if (selected) {
       let proof = {};
       if (responderProofs !== undefined) {
@@ -161,8 +182,10 @@ function effectiveRevocation(record, mode) {
 // section 3.3.2. Without them the publication result is returned unchanged.
 export function resolveStatusHistory(input) {
   if (!input || typeof input !== 'object') fail('HISTORY_INPUT');
+  const suppliedResponderCertificates = input.responderCertificates;
   const {evaluatedAt} = input;
   const stream = captureStream(input.statusPolicy);
+  const responderCertificates = captureResponderCertificates(suppliedResponderCertificates, stream.kind);
   const premises = capturePremises(input.premises);
   const resolutionHead = captureHead(input.resolutionHead);
   const laterInput = input.laterHeads === undefined ? [] : input.laterHeads;
@@ -189,6 +212,7 @@ export function resolveStatusHistory(input) {
     ...(input.crlIssuerSignerProof === undefined ? {} : {crlIssuerSignerProof: {mtcPolicy: input.crlIssuerSignerProof?.mtcPolicy,
       relative: input.crlIssuerSignerProof?.relative}}),
     responderProofs: captureResponderProofs(input.responderProofs),
+    responderCertificates,
     ...(stream.crlSignerSha256 === undefined || !Buffer.isBuffer(input.crlSignerDer) ? {} : {crlSignerDer: Buffer.from(input.crlSignerDer)}),
     ...(stream.crlIssuerSignerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerSignerDer) || !Buffer.isBuffer(input.crlIssuerDer) ? {}
       : {crlIssuerSignerDer: Buffer.from(input.crlIssuerSignerDer)}),

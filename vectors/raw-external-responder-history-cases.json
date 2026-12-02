@@ -1,0 +1,119 @@
+{
+  "format": "original-external-responder-history-cases-v1",
+  "cases": [
+    {
+      "id": "external-mtc-good",
+      "profile": "mtc",
+      "variation": "none",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-mtc-missing-certificate",
+      "profile": "mtc",
+      "variation": "missing-certificate",
+      "expected": "OCSP_SIGNING_KEY_USAGE"
+    },
+    {
+      "id": "external-mtc-wrong-certificate",
+      "profile": "mtc",
+      "variation": "wrong-certificate",
+      "expected": "OCSP_SIGNING_KEY_USAGE"
+    },
+    {
+      "id": "external-mtc-unlisted-certificate",
+      "profile": "mtc",
+      "variation": "unlisted-certificate",
+      "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
+    },
+    {
+      "id": "external-mtc-missing-proof",
+      "profile": "mtc",
+      "variation": "missing-proof",
+      "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
+    },
+    {
+      "id": "external-mtc-wrong-proof",
+      "profile": "mtc",
+      "variation": "wrong-proof",
+      "expected": "MTC_POLICY"
+    },
+    {
+      "id": "external-mtc-wrong-checkpoint-signature",
+      "profile": "mtc",
+      "variation": "wrong-checkpoint-signature",
+      "expected": "MTC_CHECKPOINT_SIGNATURE"
+    },
+    {
+      "id": "external-mtc-without-premises",
+      "profile": "mtc",
+      "variation": "without-premises",
+      "expected": "BOUNDED"
+    },
+    {
+      "id": "external-mtc-duplicate-certificate",
+      "profile": "mtc",
+      "variation": "duplicate-certificate",
+      "expected": "HISTORY_INPUT"
+    },
+    {
+      "id": "external-mtc-unrelated-ca-certificate",
+      "profile": "mtc",
+      "variation": "unrelated-ca-certificate",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-good",
+      "profile": "ordinary",
+      "variation": "none",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-without-premises",
+      "profile": "ordinary",
+      "variation": "without-premises",
+      "expected": "BOUNDED"
+    },
+    {
+      "id": "external-ordinary-missing-certificate",
+      "profile": "ordinary",
+      "variation": "missing-certificate",
+      "expected": "OCSP_RESPONDER_ID_MISMATCH"
+    },
+    {
+      "id": "external-ordinary-wrong-certificate",
+      "profile": "ordinary",
+      "variation": "wrong-certificate",
+      "expected": "OCSP_RESPONDER_ID_MISMATCH"
+    },
+    {
+      "id": "external-ordinary-duplicate-certificate",
+      "profile": "ordinary",
+      "variation": "duplicate-certificate",
+      "expected": "HISTORY_INPUT"
+    },
+    {
+      "id": "external-ordinary-unrelated-ca-certificate",
+      "profile": "ordinary",
+      "variation": "unrelated-ca-certificate",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-carried-identical-certificate",
+      "profile": "ordinary",
+      "variation": "carried-identical",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-second-signing-certificate",
+      "profile": "ordinary",
+      "variation": "second-signing-certificate",
+      "expected": "OCSP_RESPONDER_AMBIGUOUS"
+    },
+    {
+      "id": "external-ordinary-crl-certificate-list",
+      "profile": "ordinary",
+      "variation": "crl-certificate-list",
+      "expected": "HISTORY_INPUT"
+    }
+  ]
+}
