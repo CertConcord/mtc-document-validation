@@ -436,6 +436,7 @@ export function assessRawMtcStatus(input) {
     catch { fail('MTC_LDP_POLICY'); }
   }
   if (rel && (!relPolicy || typeof relPolicy !== 'object')) fail('RAW_STATUS_INPUT');
+  const kind = input.kind;
   const landmarkPublication = rel?.landmarkPublication;
   const referenceCheckpoint = rel?.referenceCheckpoint;
   const checkpointSignatures = rel?.checkpointSignatures;
@@ -453,7 +454,12 @@ export function assessRawMtcStatus(input) {
     responderMtcPolicy: input.responderMtcPolicy, crlIssuerMtcPolicy: input.crlIssuerMtcPolicy,
     crlIssuerSignerMtcPolicy: input.crlIssuerSignerMtcPolicy
   };
-  if (ldp && Object.values(delegateInputs).some(value => value !== undefined)) fail('RAW_STATUS_INPUT');
+  if (ldp && (Object.entries(delegateInputs).some(([name, value]) =>
+    value !== undefined && name !== 'responderDer' && name !== 'responderMtcPolicy') ||
+    ((delegateInputs.responderDer === undefined) !==
+      (delegateInputs.responderMtcPolicy === undefined)) ||
+    (kind !== 'OCSP' && (delegateInputs.responderDer !== undefined ||
+      delegateInputs.responderMtcPolicy !== undefined)))) fail('RAW_STATUS_INPUT');
   const mtcPolicy = captureMtcPolicy(rel === undefined ? mtcPolicyInput : relPolicy);
   const relativePolicy = rel && {...mtcPolicy,
     landmarkPublicationSha256: relPolicy.landmarkPublicationSha256,
@@ -470,7 +476,12 @@ export function assessRawMtcStatus(input) {
         message: copy(x.message), signature: copy(x.signature)}),
       subtreeConsistencyProof: copy(subtreeConsistencyProof)});
   // Section 3.2 delegated responder proof inputs (see admitMtcResponder).
-  const responderMtcPolicy = delegateInputs.responderMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.responderMtcPolicy);
+  let responderPolicyInput = delegateInputs.responderMtcPolicy;
+  if (ldp && responderPolicyInput !== undefined) {
+    try { responderPolicyInput = structuredClone(responderPolicyInput); }
+    catch { fail('MTC_POLICY'); }
+  }
+  const responderMtcPolicy = responderPolicyInput === undefined ? undefined : captureMtcPolicy(responderPolicyInput);
   const responderRelative = captureDelegateRelative(delegateInputs.responderRelative, copy);
   // Section 3.2 indirect CRL issuer proof inputs (draft-85).
   const crlIssuerMtcPolicy = delegateInputs.crlIssuerMtcPolicy === undefined ? undefined : captureMtcPolicy(delegateInputs.crlIssuerMtcPolicy);
@@ -481,7 +492,7 @@ export function assessRawMtcStatus(input) {
   const statusPolicy = input.policy;
   const receipt = input.admittedReceipt;
   const captured = {
-    kind: input.kind,
+    kind,
     recordDer: copy(input.recordDer), targetDer: copy(input.targetDer),
     issuerDer: copy(input.issuerDer), responderDer: copy(delegateInputs.responderDer),
     crlIssuerDer: copy(delegateInputs.crlIssuerDer), responderCrlDer: copy(delegateInputs.responderCrlDer),

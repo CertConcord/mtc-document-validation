@@ -2833,6 +2833,24 @@
     {"id":"mtc-ldp-wrong-admitted-origin","expected":"MTC_LDP_CERTIFICATE","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-admitted-after-evaluation","expected":"MTC_LDP_POLICY","component":"raw-mtc-ldp"},
     {"id":"mtc-ldp-admitted-at-evaluation","expected":"LDP_RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-ldp"},
-    {"id":"mtc-ldp-zero-admission-time","expected":"MTC_LDP_POLICY","component":"raw-mtc-ldp"}
+    {"id":"mtc-ldp-zero-admission-time","expected":"MTC_LDP_POLICY","component":"raw-mtc-ldp"},
+    {"id":"ldp-delegate-standalone-responder-good","expected":"GOOD","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-missing-receipt","expected":"RECEIPT_MISSING","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-altered-checkpoint-signature","expected":"MTC_CHECKPOINT_SIGNATURE","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-wrong-publication-source","expected":"MTC_LDP_SOURCE","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-other-ca-policy","expected":"MTC_POLICY","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-missing-responder-policy","expected":"RAW_STATUS_INPUT","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-missing-responder-certificate","expected":"RAW_STATUS_INPUT","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-other-responder-certificate","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-other-signer-record","expected":"OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-relative-form-responder-unsupported","expected":"OCSP_RESPONDER_CERT_UNSUPPORTED","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-alternate-ocsp-signer-input","expected":"RAW_STATUS_INPUT","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-crl-mode-with-responder","expected":"RAW_STATUS_INPUT","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-uncopyable-ldp-policy","expected":"MTC_LDP_POLICY","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-uncopyable-responder-policy","expected":"MTC_POLICY","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-ca-without-ocsp-use-bit","expected":"OCSP_SIGNING_KEY_USAGE","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-source-policy-captured-before-responder","expected":"MTC_LDP_SOURCE","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-responder-policy-captured-before-record","expected":"GOOD","component":"ldp-delegated-status"},
+    {"id":"ldp-delegate-input-read-once","expected":"GOOD","component":"ldp-delegated-status"}
   ]
 }

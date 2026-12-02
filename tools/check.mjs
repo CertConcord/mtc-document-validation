@@ -732,6 +732,17 @@ assert.equal(ldpRelativeStatus.format,'original-ldp-relative-status-corpus-v1');
 assert.equal(ldpRelativeStatusCases.format,'original-ldp-relative-status-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-status')
   .map(x=>[x.id,x.expected]),ldpRelativeStatusCases.cases.map(x=>[x.id,x.expected]));
+const ldpDelegatedStatus=json('vectors/raw-ldp-delegated-status.json');
+const ldpDelegatedStatusCases=json('vectors/raw-ldp-delegated-status-cases.json');
+assert.equal(ldpDelegatedStatus.format,'original-ldp-delegated-status-corpus-v1');
+assert.equal(ldpDelegatedStatusCases.format,'original-ldp-delegated-status-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-delegated-status')
+  .map(x=>[x.id,x.expected]),ldpDelegatedStatusCases.cases.map(x=>[x.id,x.expected]));
+for(const item of Object.values(ldpDelegatedStatus.responses)){
+  const bytes=Buffer.from(item.base64,'base64');
+  assert.equal(bytes.length,item.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+}
 const retirementRelative=json('vectors/raw-retirement-relative.json');
 const retirementRelativeCases=json('vectors/raw-retirement-relative-cases.json');
 assert.equal(retirementRelative.format,'original-retirement-relative-v1');
