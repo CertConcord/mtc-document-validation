@@ -1487,8 +1487,9 @@ assert.equal(relativeArchive.baseCorpus,'raw-ldp-relative-document-status.json')
 assert.equal(relativeArchiveCases.format,'original-ldp-relative-document-archive-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-document-archive')
   .map(x=>[x.id,x.expected]),relativeArchiveCases.cases.map(x=>[x.id,x.expected]));
-for(const [id,item] of Object.entries({...relativeArchive.signedData,...relativeArchive.pdfs}))
-  checkRelativeBytes(item,`relative archive ${id}`);
+for(const [format,group] of [['cades',relativeArchive.signedData],['pades',relativeArchive.pdfs]])
+  for(const [id,item] of Object.entries(group))
+    checkRelativeBytes(item,`relative archive ${format} ${id}`);
 for(const [id,item] of Object.entries(relativeArchive.jws)){
   assert.equal(Buffer.byteLength(item.json),item.bytes,id);
   assert.equal(createHash('sha256').update(item.json).digest('hex'),item.sha256,id);
