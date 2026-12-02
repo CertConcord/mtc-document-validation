@@ -6,9 +6,36 @@ import {parseMtcLandmarkPublication,
 import {verifyMtcReferenceCheckpoint} from './raw-mtc-checkpoint.mjs';
 import {verifyMtcSubtreeConsistencyProof} from './raw-mtc-consistency.mjs';
 import {assessRawMtcLdpResponse} from './raw-mtc-ldp.mjs';
+import {MAX_MTC_LDP_RESPONSE_BYTES} from './raw-mtc-ldp.mjs';
+import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const fail = code => { throw new DerError(code); };
 const decimal = value => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/.test(value);
+const capturedRelativeProofs = new WeakMap();
+
+// Capture the caller's proof selection once. PAdES passes this captured input
+// to CAdES, so both containers and the issuer verifier use the same bytes.
+export function captureMtcSignerRelative(relative) {
+  if (!relative || typeof relative !== 'object')
+    return {relative, ldp: false, mixed: false};
+  if (capturedRelativeProofs.has(relative)) return capturedRelativeProofs.get(relative);
+  const suppliedResponse = relative.ldpResponseBytes;
+  const response = suppliedResponse === undefined ? undefined :
+    snapshotMtcBuffer(suppliedResponse, 'MTC_LDP_INPUT', MAX_MTC_LDP_RESPONSE_BYTES);
+  let policy;
+  try { policy = structuredClone(relative.policy); }
+  catch { return {relative: null, ldp: false, mixed: false}; }
+  const direct = {landmarkPublication: relative.landmarkPublication,
+    referenceCheckpoint: relative.referenceCheckpoint,
+    checkpointSignatures: relative.checkpointSignatures,
+    subtreeConsistencyProof: relative.subtreeConsistencyProof};
+  const ldp = response !== undefined;
+  const captured = {policy, ...direct, ...(ldp ? {ldpResponseBytes: response} : {})};
+  const result = {relative: captured, ldp,
+    mixed: ldp && Object.values(direct).some(value => value !== undefined)};
+  capturedRelativeProofs.set(captured, result);
+  return result;
+}
 
 // This bounded path authenticates one relative certificate's selected
 // landmark subtree against a directly cosigned reference checkpoint.
@@ -84,10 +111,10 @@ export function assessMtcSignerIssuance({certificateDer, mtcPolicy, relative}) {
     return {proven: result.decision === 'ISSUANCE_PROVEN', result, details: {issuance: 'STANDALONE'}};
   }
   if (!relative || typeof relative !== 'object') return null;
-  const ldp = relative.ldpResponseBytes !== undefined;
-  if (ldp && [relative.landmarkPublication, relative.referenceCheckpoint,
-      relative.checkpointSignatures, relative.subtreeConsistencyProof]
-    .some(value => value !== undefined)) return null;
+  const captured = captureMtcSignerRelative(relative);
+  if (captured.mixed) return null;
+  relative = captured.relative;
+  const ldp = captured.ldp;
   const result = ldp
     ? assessRawMtcLdpResponse({certificateDer, policy: relative.policy,
       responseBytes: relative.ldpResponseBytes})

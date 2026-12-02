@@ -9,7 +9,7 @@ import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 const fail = code => { throw new DerError(code); };
 const decimal = value => typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/.test(value);
 const label = Buffer.from('subtree/v1\n\0', 'ascii');
-const MAX_RESPONSE_BYTES = 2 * (2 ** 24 - 1) + (2 ** 16 - 1) + 8;
+export const MAX_MTC_LDP_RESPONSE_BYTES = 2 * (2 ** 24 - 1) + (2 ** 16 - 1) + 8;
 const u64 = value => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64BE(value); return bytes; };
 
 function cursor(bytes) {
@@ -92,7 +92,7 @@ export function assessRawMtcLdpResponse(inputs) {
     const certificate = snapshotMtcBuffer(inputs?.certificateDer, 'MTC_LDP_INPUT');
     // TLS 24/24/16-bit vectors plus their eight length-prefix bytes.
     const response = snapshotMtcBuffer(inputs?.responseBytes, 'MTC_LDP_INPUT',
-      MAX_RESPONSE_BYTES);
+      MAX_MTC_LDP_RESPONSE_BYTES);
     certificateSha256 = createHash('sha256').update(certificate).digest('hex');
     const responseSha256 = createHash('sha256').update(response).digest('hex');
     let admittedPolicy;

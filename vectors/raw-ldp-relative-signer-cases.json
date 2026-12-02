@@ -137,6 +137,48 @@
       "response": "two-link",
       "certificate": "mldsa87",
       "expected": "MTC_LDP_CHAIN"
+    },
+    {
+      "id": "ldp-signer-pades-b-t",
+      "format": "pades",
+      "item": "pades-relative-b-t",
+      "source": "status",
+      "response": "pades-b-t",
+      "expected": "PADES_BOUND_CLAIMS",
+      "timestamp": true
+    },
+    {
+      "id": "ldp-signer-pades-b-t-wrong-response",
+      "format": "pades",
+      "item": "pades-relative-b-t",
+      "source": "status",
+      "response": "two-link",
+      "expected": "MTC_LDP_CHAIN",
+      "timestamp": true
+    },
+    {
+      "id": "ldp-signer-cades-single-read",
+      "format": "cades",
+      "item": "cades",
+      "response": "two-link",
+      "expected": "CADES_BOUND_CLAIMS",
+      "mutation": "single-read"
+    },
+    {
+      "id": "ldp-signer-pades-single-read",
+      "format": "pades",
+      "item": "pades",
+      "response": "two-link",
+      "expected": "PADES_BOUND_CLAIMS",
+      "mutation": "single-read"
+    },
+    {
+      "id": "ldp-signer-jades-single-read",
+      "format": "jades",
+      "item": "jades",
+      "response": "two-link",
+      "expected": "JADES_BOUND_CLAIMS",
+      "mutation": "single-read"
     }
   ]
 }
