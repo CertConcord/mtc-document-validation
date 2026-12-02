@@ -1480,6 +1480,20 @@ for(const [id,item] of Object.entries(relativeDocument.jws)){
 assert.equal(relativeDocument.ldpPolicy.landmarkPublicationSha256,
   relativeDocument.source.landmarkPublication.sha256);
 assert.equal(relativeDocument.status.recordSha256,relativeDocument.records.good.sha256);
+const relativeArchive=json('vectors/raw-ldp-relative-document-archive.json');
+const relativeArchiveCases=json('vectors/raw-ldp-relative-document-archive-cases.json');
+assert.equal(relativeArchive.format,'original-ldp-relative-document-archive-v1');
+assert.equal(relativeArchive.baseCorpus,'raw-ldp-relative-document-status.json');
+assert.equal(relativeArchiveCases.format,'original-ldp-relative-document-archive-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ldp-relative-document-archive')
+  .map(x=>[x.id,x.expected]),relativeArchiveCases.cases.map(x=>[x.id,x.expected]));
+for(const [format,group] of [['cades',relativeArchive.signedData],['pades',relativeArchive.pdfs]])
+  for(const [id,item] of Object.entries(group))
+    checkRelativeBytes(item,`relative archive ${format} ${id}`);
+for(const [id,item] of Object.entries(relativeArchive.jws)){
+  assert.equal(Buffer.byteLength(item.json),item.bytes,id);
+  assert.equal(createHash('sha256').update(item.json).digest('hex'),item.sha256,id);
+}
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
