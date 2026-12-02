@@ -6,6 +6,7 @@ import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relat
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
+import {ocspSignedBy} from './ocsp-der.mjs';
 import {isDeltaCrl} from './crl-der.mjs';
 import {assessRawErs} from './raw-ers.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
@@ -429,7 +430,9 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     issuerDer: lt.issuerDer, stateAt: lt.evaluatedAt, knownAt: lt.evaluatedAt,
     ...(lt.relative ? {relative: lt.relative} : {mtcPolicy: lt.mtcPolicy}), policy: lt.statusPolicy,
     admittedReceipt: receiptFor(bytes),
-    ...(kind === 'OCSP' && responderDer !== undefined ? {
+    ...(kind === 'OCSP' && responderDer !== undefined &&
+      !ocspSignedBy(bytes, lt.issuerDer,
+        lt.relative !== undefined || lt.mtcPolicy !== undefined ? {directMtcCa: true} : {}) ? {
       responderDer,
       ...(responderRelative === undefined ? {} : {responderRelative}),
       ...(responderMtcPolicy === undefined ? {} : {responderMtcPolicy})} : {}),
@@ -452,12 +455,17 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     if (result.revocationTimeBound && (effective !== null ? micros(effective) > upper : hold !== undefined))
       fail('CRL_REVOKED_GROUP_TIME_UNKNOWN');
     return {kind, status: result.status, issuedAt, thisUpdate: result.thisUpdate,
+      ...(kind === 'OCSP' ? {signerSha256: result.signerSha256} : {}),
       effectiveRevocationAt: effective, recordSha256: digest('sha256', bytes).toString('hex'),
       ...(record.delta ? {deltaSha256: result.deltaSha256, crlNumber: result.crlNumber,
         deltaCrlNumber: result.deltaCrlNumber, baseCrlNumber: result.baseCrlNumber} : {})};
   };
   // Protected records keep every rule; the flag is never taken from map's index argument.
-  const records = pairDeltas(carriedRecords, evaluate).map(r => assess(r, {evaluated: r.evaluated}));
+  const assessedRecords = pairDeltas(carriedRecords, evaluate).map(r => assess(r, {evaluated: r.evaluated}));
+  if (responderDer !== undefined && !assessedRecords.some(r =>
+      r.kind === 'OCSP' && r.signerSha256 === digest('sha256', responderDer).toString('hex')))
+    fail('CADES_LT_RESPONDER_PROOF');
+  const records = assessedRecords.map(({signerSha256, ...record}) => record);
   const conflicting = laterRecords.filter(r => issuedByCa(r, lt.issuerDer)).flatMap(r => {
     try {
       return [assess(r)];

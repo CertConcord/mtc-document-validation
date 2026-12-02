@@ -5,6 +5,7 @@ import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestam
 import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
+import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 import {chainTsaStatus} from './archive-tsa-status.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -227,7 +228,10 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         // Clause 5.3.5.2: xVals holds the signing-path CA and, when admitted,
         // the OCSP responder certificate; timestamp certificates go in tstVD.
         const signingPath = certificateValues(etsiU.xVals), timestampPath = certificateValues(etsiU.tstVD.xVals);
-        const expectedPath = [lt.issuerDer, ...(lt.responderDer === undefined ? [] : [lt.responderDer])];
+        const suppliedResponder = lt.responderDer;
+        const responderDer = suppliedResponder === undefined ? undefined :
+          snapshotMtcBuffer(suppliedResponder, 'CADES_LT_CERTIFICATES');
+        const expectedPath = [lt.issuerDer, ...(responderDer === undefined ? [] : [responderDer])];
         if (!sameSet(signingPath, expectedPath) || !sameSet(timestampPath, [timestamp.tsaDer, timestamp.issuerDer]))
           fail('JADES_VALIDATION_DATA_PLACEMENT');
         const carried = [certificateDer, ...signingPath, ...timestampPath];
@@ -240,7 +244,7 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
         // when the MTC CA issued them; other added data is outside section 6.2.
         const laterRecords = later.flatMap(e => addedValues(e.value));
         longTerm = assessLongTermValues({carried, records: [...list('crlVals', 'CRL'), ...list('ocspVals', 'OCSP')],
-          laterRecords, lt, timestamp, certificateDer, stamp});
+          laterRecords, lt: {...lt, responderDer}, timestamp, certificateDer, stamp});
         crlEvidence = [...list('crlVals', 'CRL'), ...laterRecords].filter(x => x.kind === 'CRL').map(x => x.bytes);
         ocspEvidence = [...list('ocspVals', 'OCSP'), ...laterRecords].filter(x => x.kind === 'OCSP').map(x => x.bytes);
       }

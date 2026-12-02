@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {DerError} from './der.mjs';
 import {assessRawMtcLdpResponse} from './raw-mtc-ldp.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
-import {assessCadesMtcSignature} from './cades-mtc.mjs';
+import {assessCadesMtcSignature, assessLongTermValues} from './cades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 
@@ -92,8 +93,37 @@ for (const vector of cases.cases) test(vector.id, () => {
   if (vector.mutation === 'wrong-receipt-source')
     lt.statusReceipts[corpus.status.recordSha256].sourceId = 'unadmitted-source';
   if (vector.mutation === 'duplicate-responder-certificate') lt.responderDer = issuerDer;
+  if (vector.mutation === 'null-responder') lt.responderDer = null;
+  if (vector.mutation === 'nonbytes-responder') lt.responderDer = {length: responderDer.length};
+  if (vector.issuer === 'caSigning') {
+    lt.issuerDer = bytes(corpus.certificates.caSigning);
+    lt.statusPolicy.issuerSha256 = sha(lt.issuerDer);
+    const direct = corpus.records.direct.sha256;
+    lt.statusReceipts[direct] = {recordSha256: direct, observedAt: corpus.status.observedAt,
+      sourceId: corpus.status.sourceId};
+    const revoked = corpus.records.directRevoked.sha256;
+    lt.statusReceipts[revoked] = {recordSha256: revoked, observedAt: corpus.status.observedAt,
+      sourceId: corpus.status.sourceId};
+  }
   const admitted = {certificateDer, relative, timestamp,
     ...(vector.withoutLt ? {} : {lt})};
+  if (vector.format === 'longTerm') {
+    const signed = assessCadesMtcSignature({...admitted, signedDataDer: bytes(corpus.signedData.mixed),
+      documentDer: bytes(corpus.document)});
+    assert.equal(signed.decision, 'CADES_LT_BOUND_CLAIMS');
+    const late = bytes(corpus.records.directRevoked);
+    const status = assessRawMtcStatus({kind: 'OCSP', recordDer: late, targetDer: certificateDer,
+      issuerDer: lt.issuerDer, stateAt: corpus.status.evaluatedAt, knownAt: corpus.status.evaluatedAt,
+      policy: lt.statusPolicy, admittedReceipt: lt.statusReceipts[corpus.records.directRevoked.sha256], relative});
+    assert.equal(status.status, 'REVOKED');
+    assert.equal(status.signerSha256, corpus.certificates.caSigning.sha256);
+    assert.throws(() => assessLongTermValues({carried: [certificateDer, lt.issuerDer,
+      timestamp.tsaDer, timestamp.issuerDer, responderDer],
+      records: [{kind: 'OCSP', bytes: recordDer}], laterRecords: [{kind: 'OCSP', bytes: late}],
+      lt: {...lt, relative}, timestamp, certificateDer, stamp: signed.timestamp}),
+    error => error instanceof DerError && error.code === vector.expected);
+    return;
+  }
   let result;
   if (vector.format === 'cades') result = assessCadesMtcSignature({...admitted,
     signedDataDer: bytes(corpus.signedData[vector.item]), documentDer: bytes(corpus.document)});

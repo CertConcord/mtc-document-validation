@@ -2900,6 +2900,12 @@
     {"id":"ldp-relative-document-cades-early-receipt","expected":"RECEIPT_BEFORE_RECORD","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-cades-late-receipt","expected":"RECORD_NOT_YET_KNOWN","component":"ldp-relative-document-status"},
     {"id":"ldp-relative-document-cades-wrong-receipt-source","expected":"SOURCE_NOT_ADMITTED","component":"ldp-relative-document-status"},
-    {"id":"ldp-relative-document-cades-duplicate-responder-certificate","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"}
+    {"id":"ldp-relative-document-cades-duplicate-responder-certificate","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-cades-direct-and-relative-ocsp","expected":"CADES_LT_BOUND_CLAIMS","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-cades-direct-only-unused-responder","expected":"CADES_LT_RESPONDER_PROOF","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-cades-mixed-bad-responder-proof","expected":"MTC_CHECKPOINT_SIGNATURE","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-jades-null-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-jades-nonbytes-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-status"},
+    {"id":"ldp-relative-document-later-direct-revocation","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-status"}
   ]
 }
