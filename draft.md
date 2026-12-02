@@ -12,7 +12,7 @@ Within draft 105, original archive controls extend the retained LDP relative doc
 
 Within draft 105, the retained LDP response profile in §3.5.1 adds an offline check of the raw WG LDP -00 response and its direct or chained subtree proofs. It is a CertConcord application selection in the current Framework relock cycle.
 
-Within draft 105, the same-original relative retirement corpus exercises §5.2 with a retained LDP -00 response and CAdES-E-ERS document, separately monitored source and status heads, and a newly signed 29-item inventory and retrieval claims. It adds original missing-byte, missing-receipt and substituted-byte controls without changing the MTC or LDP wire formats.
+Within draft 105, the same-original relative retirement corpus exercises §5.2 with a retained LDP -00 response and CAdES-E-ERS document, separately monitored source and status heads, and a newly signed 29-item inventory and retrieval claims. It binds the verified document-action subject to the target certificate's actual signer SPKI and the original document scope, with an independently signed same-document other-signer control. It adds original missing-byte, missing-receipt and substituted-byte controls without changing the MTC or LDP wire formats.
 
 ## 1. Problem and scope
 

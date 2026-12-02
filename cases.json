@@ -2938,6 +2938,7 @@
     {"id":"relative-retirement-changed-cms","expected":"REJECTED","component":"coherent-relative-retirement"},
     {"id":"relative-retirement-changed-status","expected":"REJECTED","component":"coherent-relative-retirement"},
     {"id":"relative-retirement-changed-direct-status","expected":"REJECTED","component":"coherent-relative-retirement"},
-    {"id":"relative-retirement-changed-ldp","expected":"REJECTED","component":"coherent-relative-retirement"}
+    {"id":"relative-retirement-changed-ldp","expected":"REJECTED","component":"coherent-relative-retirement"},
+    {"id":"relative-retirement-other-signer-authority","expected":"AUTHORITY_SIGNER_MISMATCH","component":"coherent-relative-retirement"}
   ]
 }

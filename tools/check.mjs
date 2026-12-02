@@ -1531,6 +1531,12 @@ const checkRelativeSigned=(item,id)=>{
 };
 for(const [id,item] of Object.entries(relativeRetirement.authority.objects))
   checkRelativeSigned(item,`relative retirement authority ${id}`);
+assert.equal(relativeRetirement.authority.alternateSigner.certificateSha256,
+  relativeDocument.certificates.responder.sha256);
+assert.equal(relativeRetirement.authority.alternateSigner.documentSha256,
+  relativeDocument.document.sha256);
+for(const [id,item] of Object.entries(relativeRetirement.authority.alternateSigner.objects))
+  checkRelativeSigned(item,`relative retirement other signer ${id}`);
 for(const [id,item] of Object.entries(relativeRetirement.publication.entries))
   checkRelativeBytes(item,`relative retirement entry ${id}`);
 checkRelativeBytes(relativeRetirement.publication.proof,'relative retirement proof');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash, createPublicKey, verify} from 'node:crypto';
+import {createHash, createPublicKey, verify, X509Certificate} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessRawMtcLdpResponse} from './raw-mtc-ldp.mjs';
@@ -47,6 +47,19 @@ const certificateDer = bytes(base.certificates.target);
 const issuerDer = bytes(base.certificates.issuer);
 const caSigningDer = bytes(base.certificates.caSigning);
 const responderDer = bytes(base.certificates.responder);
+const actualSignerSpkiSha256 = sha(new X509Certificate(certificateDer)
+  .publicKey.export({format: 'der', type: 'spki'}));
+const documentScope = `sha256:${sha(documentDer)}`;
+const bindDocumentAction = claims => {
+  const actions = claims.filter(row => row.role === 'document-action');
+  if (actions.length !== 1 ||
+      actions[0].subjectId !== `signer-spki:${actualSignerSpkiSha256}`) {
+    const error = new Error('AUTHORITY_SIGNER_MISMATCH');
+    error.code = 'AUTHORITY_SIGNER_MISMATCH';
+    throw error;
+  }
+  assert.equal(actions[0].scope, documentScope);
+};
 const responseBytes = bytes(base.responses.valid);
 const signedDataDer = bytes(ers.signedData.good);
 const goodDer = bytes(base.records.good);
@@ -146,6 +159,26 @@ const sourceClaims = assessRawAuthorityHistory({stateAt: authority.stateAt,
   knownAt: authority.knownAt, document: documentDer, policy: authority.policy,
   records: authorityIds.map(id => authority.objects[id])});
 assert.equal(sourceClaims.decision, 'BOUND_CLAIMS');
+assert.equal(authority.signerSpkiSha256, actualSignerSpkiSha256);
+bindDocumentAction(sourceClaims.claims);
+const alternate = authority.alternateSigner;
+assert.equal(alternate.documentSha256, sha(documentDer));
+assert.equal(alternate.certificateSha256, sha(responderDer));
+assert.equal(alternate.signerSpkiSha256,
+  sha(new X509Certificate(responderDer).publicKey.export({format: 'der', type: 'spki'})));
+assert.notEqual(alternate.signerSpkiSha256, actualSignerSpkiSha256);
+const alternateClaims = assessRawAuthorityHistory({stateAt: authority.stateAt,
+  knownAt: authority.knownAt, document: documentDer,
+  policy: {profileId: authority.policy.profileId,
+    requirements: [authority.policy.requirements[0], alternate.requirement]},
+  records: [authority.objects['issuer-allow'], authority.objects['issuer-seal'],
+    alternate.objects.allow, alternate.objects.seal]});
+assert.equal(alternateClaims.decision, 'BOUND_CLAIMS');
+assert.equal(alternateClaims.claims.find(row => row.role === 'document-action')?.scope,
+  documentScope);
+assert.throws(() => bindDocumentAction(alternateClaims.claims),
+  {code: corpus.cases.find(row =>
+    row.id === 'relative-retirement-other-signer-authority').expected});
 const missingSeal = authority.cases.find(row =>
   row.id === 'relative-authority-missing-action-seal');
 const incompleteClaims = assessRawAuthorityHistory({stateAt: authority.stateAt,
@@ -181,6 +214,7 @@ const authorityHistory = resolveAuthorityHistory({document: documentDer,
   publicationPolicy: publication.policy, premises: sourcePremises,
   resolutionHead: {...sourcePublication, anchor: publication.anchor}, laterHeads: []});
 assert.equal(authorityHistory.decision, 'HISTORY_FACTS_RESOLVED');
+bindDocumentAction(authorityHistory.streams);
 const statusResolutionHead = {entries: [directDer],
   head: envelope(statusHistory.resolutionHead.head),
   monitor: envelope(statusHistory.resolutionHead.monitor),
@@ -299,7 +333,8 @@ assert.deepEqual(corpus.cases.map(row => row.id), [
   'relative-retirement-status-without-premises',
   'relative-retirement-authority-seal-missing',
   'relative-retirement-unsubmitted-deny',
-  ...cases.map(([name]) => `relative-retirement-${name}`)]);
+  ...cases.map(([name]) => `relative-retirement-${name}`),
+  'relative-retirement-other-signer-authority']);
 const summary = {format: 'original-coherent-relative-retirement-replay-v1',
   documentSha256: sha(documentDer), cmsSha256: sha(signedDataDer),
   targetSha256: sha(certificateDer), delegatedStatusSha256: sha(goodDer),

@@ -101,7 +101,33 @@
         "expected": "INDETERMINATE",
         "reason": "AUTHORITY_COVERAGE_MISSING"
       }
-    ]
+    ],
+    "alternateSigner": {
+      "certificateSha256": "084ae9366fe65be7d049d87a3d4c3ef580e3c3cb9bf70e1b109b95467c335e8f",
+      "signerSpkiSha256": "1f74c118c8d0d62cc9b055cef4173d811c5d8c9ca4e77fe3bac139f08d19a527",
+      "documentSha256": "955eb21f17e5cc4182aaa7ba71053a444cc46050a3b102e5cefeab731e8c8241",
+      "requirement": {
+        "sourceId": "relative-action-registry",
+        "role": "document-action",
+        "subjectId": "signer-spki:1f74c118c8d0d62cc9b055cef4173d811c5d8c9ca4e77fe3bac139f08d19a527",
+        "scope": "sha256:955eb21f17e5cc4182aaa7ba71053a444cc46050a3b102e5cefeab731e8c8241",
+        "publicKeySpkiBase64": "MCowBQYDK2VwAyEAAmfUQO7By8iFX8XulGgKhdBXCTIuUgCGgj9iexFq910="
+      },
+      "objects": {
+        "allow": {
+          "rawBase64": "eyJ2ZXJzaW9uIjoxLCJraW5kIjoiZXZlbnQiLCJzb3VyY2VJZCI6InJlbGF0aXZlLWFjdGlvbi1yZWdpc3RyeSIsInNlcXVlbmNlIjoxLCJwcmV2aW91c1NoYTI1NiI6bnVsbCwicHJvZmlsZUlkIjoiZG9jdW1lbnRzOnYxIiwicm9sZSI6ImRvY3VtZW50LWFjdGlvbiIsInN1YmplY3RJZCI6InNpZ25lci1zcGtpOjFmNzRjMTE4YzhkMGQ2MmNjOWIwNTVjZWY0MTczZDgxMWM1ZDhjOWNhNGU3N2ZlM2JhYzEzOWYwOGQxOWE1MjciLCJzY29wZSI6InNoYTI1Njo5NTVlYjIxZjE3ZTVjYzQxODJhYWE3YmE3MTA1M2E0NDRjYzQ2MDUwYTNiMTAyZTVjZWZlYWI3MzFlOGM4MjQxIiwiYW5ub3VuY2VkQXQiOjE3OTU5OTc0MDAsInN0YXRlRnJvbSI6MTc2NzIyNTYwMCwic3RhdGVVbnRpbCI6MTc5ODc2MTYwMCwiZGVjaXNpb24iOiJBTExPVyJ9",
+          "signatureBase64": "f49GqlaxpImF4cd0ZCy2E1o+yQVogJUM+OQqqzar0po0ODOmiRSVbBCgZRsB1TnuviVdmnrrDmpD1g9KuGzPAA==",
+          "rawSha256": "f21e529a5fd63f597c8c07206519bfa54b1c5b736857cdc72490a02f577ba0db",
+          "signatureSha256": "1a5da0e9f80fa19d3ad6905df5b1a8f57875c81c009b69cc2334d8c410a95ff4"
+        },
+        "seal": {
+          "rawBase64": "eyJ2ZXJzaW9uIjoxLCJraW5kIjoic2VhbCIsInNvdXJjZUlkIjoicmVsYXRpdmUtYWN0aW9uLXJlZ2lzdHJ5Iiwic2VxdWVuY2UiOjIsInByZXZpb3VzU2hhMjU2IjoiNDljNzE4NDY4OTIxZjcyNjBiYWQ2ZGEyYWMxODIxNTExMTI0ZDU2MDU4NjU3NDA5YWU2NTk5MGYxM2FkMWUxYSIsInByb2ZpbGVJZCI6ImRvY3VtZW50czp2MSIsInJvbGUiOiJkb2N1bWVudC1hY3Rpb24iLCJzdWJqZWN0SWQiOiJzaWduZXItc3BraToxZjc0YzExOGM4ZDBkNjJjYzliMDU1Y2VmNDE3M2Q4MTFjNWQ4YzljYTRlNzdmZTNiYWMxMzlmMDhkMTlhNTI3Iiwic2NvcGUiOiJzaGEyNTY6OTU1ZWIyMWYxN2U1Y2M0MTgyYWFhN2JhNzEwNTNhNDQ0Y2M0NjA1MGEzYjEwMmU1Y2VmZWFiNzMxZThjODI0MSIsImFubm91bmNlZEF0IjoxNzk2MDgzMjAwLCJ0aHJvdWdoIjoxNzk2MDgzMjAwfQ==",
+          "signatureBase64": "Zncil4vOymMPH8EbtQIoJgTCMFiTmT09VR2D9VWA3ydrUvRMoB65dS717OlB0OyAukh2tEpSEhtfoeudrhDaDw==",
+          "rawSha256": "01ec444326e73009521fd70361c70f279307e8a39fee4457e9b89e33ae0245b4",
+          "signatureSha256": "c4e460a7410ef07ddffa559a6b8f852325e3ca5f7989b02d3ace17db57fc3f2c"
+        }
+      }
+    }
   },
   "publication": {
     "entryIds": [
@@ -906,6 +932,10 @@
       "expected": "REJECTED",
       "itemId": "ldp-response",
       "reason": "RETIREMENT_BYTES_MISMATCH"
+    },
+    {
+      "id": "relative-retirement-other-signer-authority",
+      "expected": "AUTHORITY_SIGNER_MISMATCH"
     }
   ]
 }
