@@ -2971,6 +2971,21 @@
     {"id":"external-ordinary-legacy-carried-standalone","expected":"HISTORY_FACTS_RESOLVED","component":"raw-external-responder-history"},
     {"id":"external-ordinary-legacy-unauthorized-responder","expected":"RESPONDER_EKU","component":"raw-external-responder-history"},
     {"id":"external-ordinary-second-signing-certificate","expected":"OCSP_RESPONDER_AMBIGUOUS","component":"raw-external-responder-history"},
-    {"id":"external-ordinary-crl-certificate-list","expected":"HISTORY_INPUT","component":"raw-external-responder-history"}
+    {"id":"external-ordinary-crl-certificate-list","expected":"HISTORY_INPUT","component":"raw-external-responder-history"},
+    {"id":"delegated-retirement-direct-document","expected":"CADES_ERS_BOUND_CLAIMS","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-wrong-issuer-document","expected":"REJECTED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-direct-history","expected":"HISTORY_FACTS_RESOLVED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-supplemental-history","expected":"HISTORY_FACTS_RESOLVED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-direct-direct","expected":"SATISFIED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-direct-delegated","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-delegated-direct","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-delegated-delegated","expected":"SATISFIED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-no-delegated-premises","expected":"BOUNDED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-all-originals","expected":"BOUND_RETIREMENT_RETRIEVAL_CLAIMS","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-missing-delegated-head","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-missing-delegated-monitor-receipt","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-changed-delegated-head","expected":"REJECTED","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-missing-direct-status","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"},
+    {"id":"delegated-retirement-missing-delegated-status","expected":"INDETERMINATE","component":"coherent-relative-delegated-retirement"}
   ]
 }
