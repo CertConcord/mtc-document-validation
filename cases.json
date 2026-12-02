@@ -2916,6 +2916,13 @@
     {"id":"ldp-relative-archive-jades-protected-status","expected":"JADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
     {"id":"ldp-relative-archive-jades-omitted-rvals-imprint","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"ldp-relative-document-archive"},
     {"id":"ldp-relative-archive-jades-mixed-protected-status","expected":"JADES_LTA_BOUND_CLAIMS","component":"ldp-relative-document-archive"},
-    {"id":"ldp-relative-archive-jades-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-archive"}
+    {"id":"ldp-relative-archive-jades-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-archive"},
+    {"id":"ldp-relative-ers-initial-record","expected":"CADES_ERS_BOUND_CLAIMS","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-renewed-record","expected":"CADES_ERS_BOUND_CLAIMS","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-broken-renewal","expected":"TIMESTAMP_IMPRINT_MISMATCH","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-omitted-responder","expected":"CADES_LT_CERTIFICATES","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-later-ca-revoked","expected":"CADES_LT_REVOKED","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-wrong-document","expected":"ERS_GROUP_BINDING","component":"ldp-relative-document-ers"},
+    {"id":"ldp-relative-ers-before-archive","expected":"CADES_ERS_TIME_ORDER","component":"ldp-relative-document-ers"}
   ]
 }
