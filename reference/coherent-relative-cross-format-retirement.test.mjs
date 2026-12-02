@@ -47,7 +47,8 @@ const expectedRetained={
   'subtree-consistency-proof':bytes(prior.targetProof.rawProofChain),
   'responder-subtree-consistency-proof':Buffer.from(base.source.responderConsistencyHex,'hex'),
   ...Object.fromEntries(prior.targetProof.checkpointSignatures.map(row=>
-    [`checkpoint-signature:${row.idHex}`,bytes(row.original)])),
+    [`checkpoint-signature:${row.idHex}`,
+      Buffer.concat([bytes(row.message),bytes(row.signature)])])),
   ...Object.fromEntries(base.source.responderSignatures.map(row=>
     [`responder-checkpoint-signature:${row.idHex}`,
       Buffer.concat([b64(row.message),b64(row.signature)])])),
