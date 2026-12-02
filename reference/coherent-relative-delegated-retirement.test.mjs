@@ -35,6 +35,8 @@ test('same original keeps the direct document status and resolves a distinct del
   const responderDer = bytes(base.certificates.responder);
   const directDer = bytes(base.records.direct);
   const delegatedDer = bytes(base.records.good);
+  assert.equal(sha(directDer), fixture.expected.documentDirectRecordSha256);
+  assert.equal(sha(delegatedDer), fixture.expected.documentDelegatedRecordSha256);
   const relative = {policy: base.ldpPolicy,
     ldpResponseBytes: bytes(base.responses.valid)};
   const statusPolicy = issuer => ({issuerSha256: sha(issuer),
@@ -62,6 +64,10 @@ test('same original keeps the direct document status and resolves a distinct del
   const directDocument = assessCadesMtcSignature(documentInput(caSigningDer));
   assert.equal(directDocument.decision, expected('direct-document').expected);
   assert.equal(directDocument.certificateSha256, sha(certificateDer));
+  assert.equal(directDocument.longTerm.statusRecords.length, 2);
+  assert.deepEqual(new Set(directDocument.longTerm.statusRecords.map(row => row.recordSha256)),
+    new Set([fixture.expected.documentDelegatedRecordSha256,
+      fixture.expected.documentDirectRecordSha256]));
   const wrongIssuer = assessCadesMtcSignature(documentInput(issuerDer));
   assert.equal(wrongIssuer.decision, expected('wrong-issuer-document').expected);
   assert.equal(wrongIssuer.reason, expected('wrong-issuer-document').reason);
@@ -100,14 +106,23 @@ test('same original keeps the direct document status and resolves a distinct del
   assert.equal(delegated.stream.scope, fixture.expected.supplementalStatusScope);
   assert.notEqual(direct.stream.scope, delegated.stream.scope);
   assert.equal(direct.stream.sourceId, delegated.stream.sourceId);
-  const historical = result => assessHistory({stateAt: previous.authority.stateAt,
+  const requirement = policy => ({role: policy.role, subjectId: policy.subjectId,
+    scope: policy.scope, sourceId: policy.sourceId});
+  const historical = (policy, facts) => assessHistory({stateAt: previous.authority.stateAt,
     knownAt: previous.authority.knownAt,
-    policy: {profileId: 'documents:v1', requirements: [{role: result.stream.role,
-      subjectId: result.stream.subjectId, scope: result.stream.scope,
-      sourceId: result.stream.sourceId}]}, facts: result.facts}).decision;
-  assert.equal(historical(direct), 'SATISFIED');
-  assert.equal(historical(delegated), 'SATISFIED');
-  assert(directDocument.longTerm.statusRecords.some(row => row.recordSha256 === sha(directDer)));
+    policy: {profileId: policy.profileId, requirements: [requirement(policy)]}, facts});
+  const matrix = [
+    ['direct-direct', previous.statusHistory.statusPolicy, direct.facts],
+    ['direct-delegated', previous.statusHistory.statusPolicy, delegated.facts],
+    ['delegated-direct', external.statusPolicy, direct.facts],
+    ['delegated-delegated', external.statusPolicy, delegated.facts]
+  ];
+  for (const [name, policy, facts] of matrix) {
+    const result = historical(policy, facts);
+    const row = expected(name);
+    assert.equal(result.decision, row.expected, name);
+    assert.deepEqual(result.reasons.map(reason => reason.code), row.reasons, name);
+  }
 });
 
 test('new signed retirement inventory and receipts retain both distinct status heads', () => {
@@ -175,6 +190,8 @@ test('new signed retirement inventory and receipts retain both distinct status h
   }
   assert.deepEqual(fixture.cases.map(row => row.id), [
     'direct-document', 'wrong-issuer-document', 'direct-history',
-    'supplemental-history', 'no-delegated-premises', 'all-originals',
+    'supplemental-history', 'direct-direct', 'direct-delegated',
+    'delegated-direct', 'delegated-delegated',
+    'no-delegated-premises', 'all-originals',
     ...negatives.map(([name]) => name)].map(id => `delegated-retirement-${id}`));
 });

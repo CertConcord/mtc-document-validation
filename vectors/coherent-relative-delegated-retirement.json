@@ -337,11 +337,13 @@
     "itemCount": 31,
     "documentStatusScope": "issuer:d8e20ae10e5a75991ae3c4b86665c98c3d4f60d038da4b08bb27a01a8a43a481",
     "supplementalStatusScope": "issuer:2514d713a089211cfe7942d1c5cc4a8c5c923354eb6a6b187f57449031817a36",
+    "documentDelegatedRecordSha256": "9a3375441be7a4f917f0853d998c21ab7ea394236ead660cdb4194853db01c14",
+    "documentDirectRecordSha256": "d856318a7f0063af5fa85f342dabb1ede82a17ec81a4f0d9384d5b8636523730",
     "closure": "BOUND_RETIREMENT_RETRIEVAL_CLAIMS",
     "directHistory": "HISTORY_FACTS_RESOLVED",
     "delegatedHistory": "HISTORY_FACTS_RESOLVED"
   },
-  "description": "The same signed CAdES-E-ERS document keeps its direct CA status as the document LT input. A separately signed monitored delegated OCSP stream resolves a distinct issuer-scope fact for that target. A new signed 31-item retirement inventory and independent archive receipts retain both status heads, monitor observations, original records and proof material. The old 29-item inventory is not extended or reused.",
+  "description": "The same signed CAdES-E-ERS document checks both its embedded delegated and direct CA signed OCSP records under the selected direct CA issuer representation. Separate monitoring of the delegated response adds a fact under a distinct issuer scope without replacing either document LT record. A new signed 31-item retirement inventory and independent archive receipts retain both status heads, monitor observations, original records and proof material. The old 29-item inventory is not extended or reused.",
   "cases": [
     {
       "id": "delegated-retirement-direct-document",
@@ -359,6 +361,26 @@
     {
       "id": "delegated-retirement-supplemental-history",
       "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "delegated-retirement-direct-direct",
+      "expected": "SATISFIED",
+      "reasons": []
+    },
+    {
+      "id": "delegated-retirement-direct-delegated",
+      "expected": "INDETERMINATE",
+      "reasons": ["HISTORY_COVERAGE_MISSING"]
+    },
+    {
+      "id": "delegated-retirement-delegated-direct",
+      "expected": "INDETERMINATE",
+      "reasons": ["HISTORY_COVERAGE_MISSING"]
+    },
+    {
+      "id": "delegated-retirement-delegated-delegated",
+      "expected": "SATISFIED",
+      "reasons": []
     },
     {
       "id": "delegated-retirement-no-delegated-premises",
