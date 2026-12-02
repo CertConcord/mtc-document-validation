@@ -81,10 +81,10 @@ test('external responder originals retain their signatures and exact publication
 function input(vector) {
   const mtc = vector.profile === 'mtc';
   const profile = mtc ? corpus.mtc : corpus.ordinary;
-  const targetDer = mtc ? mtcTarget : ordinaryTarget;
-  const issuerDer = mtc ? mtcIssuer : ordinaryIssuer;
-  const responderDer = mtc ? mtcResponder : ordinaryResponder;
-  const record = mtc ? mtcRecord : ordinaryRecord;
+  const targetDer = Buffer.from(mtc ? mtcTarget : ordinaryTarget);
+  const issuerDer = Buffer.from(mtc ? mtcIssuer : ordinaryIssuer);
+  const responderDer = Buffer.from(mtc ? mtcResponder : ordinaryResponder);
+  const record = Buffer.from(mtc ? mtcRecord : ordinaryRecord);
   const value = {targetDer, issuerDer, evaluatedAt: profile.evaluatedAt,
     statusPolicy: {...profile.statusPolicy},
     publicationPolicy: profile.publicationPolicy,
@@ -107,13 +107,38 @@ function input(vector) {
     case 'none': break;
     case 'missing-certificate': delete value.responderCertificates; break;
     case 'wrong-certificate': value.responderCertificates = [targetDer]; break;
-    case 'unlisted-certificate': value.responderProofs[0].certificateSha256 = sha(targetDer); break;
+    case 'unlisted-certificate':
+      if (mtc) value.responderProofs[0].certificateSha256 = sha(targetDer);
+      else value.responderProofs = [{certificateSha256: sha(targetDer)}];
+      break;
     case 'missing-proof': value.responderProofs = []; break;
     case 'wrong-proof': value.responderProofs[0].relative.policy =
       {...mtcSource.source.responderPolicy, caIdHex: '00'.repeat(32)}; break;
     case 'wrong-checkpoint-signature': value.responderProofs[0].relative.checkpointSignatures[0].signature[0] ^= 1; break;
     case 'without-premises': delete value.premises; break;
     case 'duplicate-certificate': value.responderCertificates.push(Buffer.from(responderDer)); break;
+    case 'listed-certificate': value.responderProofs = [{certificateSha256: sha(responderDer)}]; break;
+    case 'mtc-proof-fields': value.responderProofs = [{certificateSha256: sha(responderDer), relative: {}}]; break;
+    case 'negative-list-length':
+    case 'fractional-list-length':
+    case 'overflow-list-length':
+    case 'unreadable-list-length': {
+      const badLengths = {'negative-list-length': -1, 'fractional-list-length': 0.5,
+        'overflow-list-length': Number.MAX_SAFE_INTEGER + 1};
+      let lengthReads = 0;
+      let elementReads = 0;
+      value.responderCertificates = new Proxy([responderDer], {get(target, property, receiver) {
+        if (property === 'length') {
+          lengthReads++;
+          if (vector.variation === 'unreadable-list-length') throw Error('unreadable length');
+          return badLengths[vector.variation];
+        }
+        if (property === '0') { elementReads++; throw Error('element read before length validation'); }
+        return Reflect.get(target, property, receiver);
+      }});
+      value.listProbe = () => ({lengthReads, elementReads});
+      break;
+    }
     case 'unrelated-ca-certificate': value.responderCertificates.push(issuerDer); break;
     case 'carried-identical': {
       const original = sourceBytes(ordinarySource, profile.sourceRecordId);
@@ -137,9 +162,12 @@ function input(vector) {
 }
 
 for (const vector of cases.cases) test(vector.id, () => {
-  const run = () => resolveStatusHistory(input(vector));
+  const value = input(vector);
+  const run = () => resolveStatusHistory(value);
   if (!['HISTORY_FACTS_RESOLVED', 'BOUNDED'].includes(vector.expected)) {
     assert.throws(run, {code: vector.expected});
+    if (vector.variation.endsWith('list-length'))
+      assert.deepEqual(value.listProbe(), {lengthReads: 1, elementReads: 0});
     return;
   }
   const result = run();
@@ -178,6 +206,20 @@ test('retained responder bytes are captured once before publication evaluation',
   }});
   assert.equal(resolveStatusHistory(value).decision, 'HISTORY_FACTS_RESOLVED');
   assert.equal(reads, 1);
+});
+
+test('a valid retained responder list length is read once', () => {
+  const value = input(cases.cases[0]);
+  const supplied = value.responderCertificates;
+  let lengthReads = 0;
+  let elementReads = 0;
+  value.responderCertificates = new Proxy(supplied, {get(target, property, receiver) {
+    if (property === 'length') lengthReads++;
+    if (property === '0') elementReads++;
+    return Reflect.get(target, property, receiver);
+  }});
+  assert.equal(resolveStatusHistory(value).decision, 'HISTORY_FACTS_RESOLVED');
+  assert.deepEqual({lengthReads, elementReads}, {lengthReads: 1, elementReads: 1});
 });
 
 test('retained responder certificate must expose a native Buffer byte extent', () => {

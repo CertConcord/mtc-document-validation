@@ -1,6 +1,6 @@
 {
   "format": "original-external-responder-history-v1",
-  "description": "A previously signed MTC OCSP response without carried certificates and an ordinary RSA OCSP response whose optional embedded certificate was removed without changing its signed ResponseData or signature. Independent log and monitor keys signed each original one-entry publication head; private keys were discarded. The ordinary source response and responder certificate remain pinned in raw-ordinary-history-delegate.json. The MTC relative target, responder and direct status originals remain pinned in raw-ldp-relative-document-status.json.",
+  "description": "A previously signed MTC OCSP response without carried certificates and an ordinary RSA OCSP response whose optional embedded certificate was removed without changing its signed ResponseData or signature. For each original one-entry publication, the log key signed the head and a distinct monitor key signed an observation binding that head digest; private keys were discarded. The ordinary source response and responder certificate remain pinned in raw-ordinary-history-delegate.json. The MTC relative target, responder and direct status originals remain pinned in raw-ldp-relative-document-status.json.",
   "mtc": {
     "baseCorpus": "raw-ldp-relative-document-status.json",
     "recordId": "good",

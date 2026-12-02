@@ -56,6 +56,30 @@
       "expected": "HISTORY_INPUT"
     },
     {
+      "id": "external-mtc-negative-list-length",
+      "profile": "mtc",
+      "variation": "negative-list-length",
+      "expected": "HISTORY_INPUT"
+    },
+    {
+      "id": "external-mtc-fractional-list-length",
+      "profile": "mtc",
+      "variation": "fractional-list-length",
+      "expected": "HISTORY_INPUT"
+    },
+    {
+      "id": "external-mtc-overflow-list-length",
+      "profile": "mtc",
+      "variation": "overflow-list-length",
+      "expected": "HISTORY_INPUT"
+    },
+    {
+      "id": "external-mtc-unreadable-list-length",
+      "profile": "mtc",
+      "variation": "unreadable-list-length",
+      "expected": "HISTORY_INPUT"
+    },
+    {
       "id": "external-mtc-unrelated-ca-certificate",
       "profile": "mtc",
       "variation": "unrelated-ca-certificate",
@@ -66,6 +90,24 @@
       "profile": "ordinary",
       "variation": "none",
       "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-listed-certificate",
+      "profile": "ordinary",
+      "variation": "listed-certificate",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-unlisted-certificate",
+      "profile": "ordinary",
+      "variation": "unlisted-certificate",
+      "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
+    },
+    {
+      "id": "external-ordinary-mtc-proof-fields",
+      "profile": "ordinary",
+      "variation": "mtc-proof-fields",
+      "expected": "HISTORY_INPUT"
     },
     {
       "id": "external-ordinary-without-premises",

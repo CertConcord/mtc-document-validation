@@ -45,18 +45,22 @@ const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_
   'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED', 'OCSP_SIGNING_KEY_USAGE']);
 const signerFailure = reason => SIGNER_REASONS.has(reason);
 
-// A stream's section 3.2 responder proofs: each a certificate SHA-256 with a standalone mtcPolicy or the
-// relative checkpoint inputs, so that a renewed responder certificate has its own proof.
-function captureResponderProofs(value) {
+// An MTC stream binds each selected responder certificate to its own issuance
+// proof. An ordinary stream uses the same digest list only as an allowlist;
+// ordinary certificate authorization is performed by assessRawStatus.
+function captureResponderProofs(value, mtc) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) fail('HISTORY_INPUT');
   const proofs = new Map();
   for (let i = 0, n = value.length; i < n; i++) {
     const row = value[i];
+    const hasStandalone = row?.mtcPolicy !== undefined;
+    const hasRelative = row?.relative !== undefined;
     if (!row || typeof row !== 'object' || typeof row.certificateSha256 !== 'string' ||
         !/^[a-f0-9]{64}$/.test(row.certificateSha256) || proofs.has(row.certificateSha256) ||
-        (row.mtcPolicy === undefined) === (row.relative === undefined)) fail('HISTORY_INPUT');
-    proofs.set(row.certificateSha256, row.mtcPolicy === undefined ? {relative: row.relative} : {mtcPolicy: row.mtcPolicy});
+        (mtc ? hasStandalone === hasRelative : hasStandalone || hasRelative)) fail('HISTORY_INPUT');
+    proofs.set(row.certificateSha256, mtc
+      ? hasStandalone ? {mtcPolicy: row.mtcPolicy} : {relative: row.relative} : {});
   }
   return proofs;
 }
@@ -66,10 +70,18 @@ function captureResponderProofs(value) {
 // is handled at signer selection rather than counted as a second signer.
 function captureResponderCertificates(value, kind) {
   if (value === undefined) return [];
-  if (kind !== 'OCSP' || !Array.isArray(value)) fail('HISTORY_INPUT');
+  if (kind !== 'OCSP') fail('HISTORY_INPUT');
+  let count;
+  try {
+    if (!Array.isArray(value)) fail('HISTORY_INPUT');
+    count = value.length;
+  } catch { fail('HISTORY_INPUT'); }
+  if (!Number.isSafeInteger(count) || count < 0) fail('HISTORY_INPUT');
   const certificates = [];
-  for (let i = 0, n = value.length; i < n; i++) {
-    const certificate = snapshotMtcBuffer(value[i], 'HISTORY_INPUT');
+  for (let i = 0; i < count; i++) {
+    let candidate;
+    try { candidate = value[i]; } catch { fail('HISTORY_INPUT'); }
+    const certificate = snapshotMtcBuffer(candidate, 'HISTORY_INPUT');
     if (certificates.some(previous => previous.equals(certificate))) fail('HISTORY_INPUT');
     certificates.push(certificate);
   }
@@ -211,7 +223,8 @@ export function resolveStatusHistory(input) {
       relative: input.crlIssuerProof?.relative}}),
     ...(input.crlIssuerSignerProof === undefined ? {} : {crlIssuerSignerProof: {mtcPolicy: input.crlIssuerSignerProof?.mtcPolicy,
       relative: input.crlIssuerSignerProof?.relative}}),
-    responderProofs: captureResponderProofs(input.responderProofs),
+    responderProofs: captureResponderProofs(input.responderProofs,
+      input.mtcPolicy !== undefined || input.relative !== undefined),
     responderCertificates,
     ...(stream.crlSignerSha256 === undefined || !Buffer.isBuffer(input.crlSignerDer) ? {} : {crlSignerDer: Buffer.from(input.crlSignerDer)}),
     ...(stream.crlIssuerSignerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerSignerDer) || !Buffer.isBuffer(input.crlIssuerDer) ? {}
