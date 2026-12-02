@@ -287,7 +287,8 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
   const certificateForm=policy.mtcCertificateForm===undefined?'standalone':policy.mtcCertificateForm;
   if(!['standalone','relative'].includes(certificateForm))fail('RETIREMENT_INPUT');
   // An embedded signature is retained with its exact signed document container.
-  const signatureForm=policy.signatureForm===undefined?'detached':policy.signatureForm;
+  const selectedSignatureForm=policy.signatureForm;
+  const signatureForm=selectedSignatureForm===undefined?'detached':selectedSignatureForm;
   if(!['detached','embedded'].includes(signatureForm))fail('RETIREMENT_INPUT');
   const retiredAt=policy.retiredAt,documentThrough=policy.documentThrough;
   const archiveId=policy.archiveId;

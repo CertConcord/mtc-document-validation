@@ -1,6 +1,6 @@
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash, X509Certificate} from 'node:crypto';
+import {createHash, createPublicKey, verify, X509Certificate} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {node as derNode} from './der.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
@@ -30,35 +30,58 @@ const bytes=item=>b64(item.base64);
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const envelope=item=>({raw:b64(item.rawBase64),signature:b64(item.signatureBase64)});
 const joined=item=>Buffer.concat([b64(item.rawBase64),b64(item.signatureBase64)]);
-const certificateDer=bytes(base.certificates.target);
+const authorityDomain=Buffer.from('MTC-DV-AUTHORITY-HISTORY-v1\0','ascii');
+const retained=Object.fromEntries(Object.entries(vector.sharedOriginals)
+  .map(([id,item])=>[id,bytes(item)]));
+const expectedRetained={
+  'mtc-certificate':bytes(base.certificates.target),
+  'mtc-ca-representation':bytes(base.certificates.caSigning),
+  'mtc-superior':bytes(base.certificates.issuer),
+  'ocsp-responder-certificate':bytes(base.certificates.responder),
+  'historical-status':bytes(base.records.good),
+  'historical-status-direct':bytes(base.records.direct),
+  'status-publication-head':joined(prior.statusHistory.resolutionHead.head),
+  'status-monitor-observation':joined(prior.statusHistory.resolutionHead.monitor),
+  'ldp-response':bytes(base.responses.valid),
+  'landmark-publication':bytes(base.source.landmarkPublication),
+  'subtree-consistency-proof':bytes(prior.targetProof.rawProofChain),
+  'responder-subtree-consistency-proof':Buffer.from(base.source.responderConsistencyHex,'hex'),
+  ...Object.fromEntries(prior.targetProof.checkpointSignatures.map(row=>
+    [`checkpoint-signature:${row.idHex}`,bytes(row.original)])),
+  ...Object.fromEntries(base.source.responderSignatures.map(row=>
+    [`responder-checkpoint-signature:${row.idHex}`,
+      Buffer.concat([b64(row.message),b64(row.signature)])])),
+  'timestamp-tsa':bytes(tsa.objects.tsa),
+  'timestamp-issuer':bytes(tsa.objects['tsa-ca'])};
+const certificateDer=retained['mtc-certificate'];
 const signerSpkiSha256=sha(new X509Certificate(certificateDer)
   .publicKey.export({format:'der',type:'spki'}));
-const pdf=bytes(archived.pdfs.good);
-const jws=Buffer.from(archived.jws.good.json,'utf8');
+const pdf=bytes(vector.formats.pades.originals.document);
+const jws=bytes(vector.formats.jades.originals.document);
 const publication={entries:vector.publication.entries.map(bytes),
   head:envelope(vector.publication.head),monitor:envelope(vector.publication.monitor),
   proof:bytes(vector.publication.proof),anchor:vector.publication.anchor};
 const cases={pades:pdf,jades:jws};
 
 function documentInput(){
-  const issuerDer=bytes(base.certificates.issuer);
-  const responderDer=bytes(base.certificates.responder);
+  const issuerDer=retained['mtc-superior'];
+  const responderDer=retained['ocsp-responder-certificate'];
   const relative={policy:structuredClone(base.ldpPolicy),
-    ldpResponseBytes:bytes(base.responses.valid)};
+    ldpResponseBytes:retained['ldp-response']};
   const responderRelative={policy:structuredClone(base.source.responderPolicy),
-    landmarkPublication:bytes(base.source.landmarkPublication),
+    landmarkPublication:retained['landmark-publication'],
     referenceCheckpoint:{treeSize:base.source.reference.treeSize,
       rootHash:Buffer.from(base.source.reference.rootHashHex,'hex')},
     checkpointSignatures:base.source.responderSignatures.map(row=>({idHex:row.idHex,
       message:b64(row.message),signature:b64(row.signature)})),
-    subtreeConsistencyProof:Buffer.from(base.source.responderConsistencyHex,'hex')};
+    subtreeConsistencyProof:retained['responder-subtree-consistency-proof']};
   const statusReceipts=Object.fromEntries(['good','direct','directRevoked'].map(name=>{
     const recordSha256=base.records[name].sha256;
     return [recordSha256,{recordSha256,observedAt:base.status.observedAt,
       sourceId:base.status.sourceId}];
   }));
-  const timestamp={tsaDer:bytes(tsa.objects.tsa),
-    issuerDer:bytes(tsa.objects['tsa-ca']),
+  const timestamp={tsaDer:retained['timestamp-tsa'],
+    issuerDer:retained['timestamp-issuer'],
     policy:{tsaSha256:tsa.objects.tsa.sha256,
       issuerSha256:tsa.objects['tsa-ca'].sha256,...base.timestampPolicy}};
   return {certificateDer,relative,timestamp,archive:timestamp,
@@ -102,6 +125,19 @@ function retrieval(format){
 
 test('cross-format source head has the exact six original signed entries',()=>{
   assert.equal(vector.format,'original-cross-format-relative-retirement-v1');
+  assert.deepEqual(Object.keys(retained).sort(),Object.keys(expectedRetained).sort());
+  for(const [id,original] of Object.entries(expectedRetained))
+    assert(retained[id].equals(original),id);
+  assert(pdf.equals(bytes(archived.pdfs.good)));
+  assert(jws.equals(Buffer.from(archived.jws.good.json,'utf8')));
+  assert(pdf.includes(retained['historical-status']));
+  assert(!pdf.includes(retained['historical-status-direct']));
+  const jwsStatus=JSON.parse(jws.toString('utf8')).header.etsiU.map(item=>
+    JSON.parse(Buffer.from(item,'base64url').toString('utf8')))
+    .find(item=>item.rVals).rVals.ocspVals;
+  assert.equal(jwsStatus.length,1);
+  assert(b64(jwsStatus[0]).equals(retained['historical-status']));
+  assert(!b64(jwsStatus[0]).equals(retained['historical-status-direct']));
   assert.equal(sha(certificateDer),vector.targetSha256);
   assert.equal(signerSpkiSha256,vector.signerSpkiSha256);
   assert.equal(vector.publication.entries.length,6);
@@ -115,10 +151,10 @@ test('cross-format source head has the exact six original signed entries',()=>{
 
 test('the retained direct status head answers only its selected issuer scope',()=>{
   const historical=prior.statusHistory;
-  const directDer=bytes(base.records.direct);
+  const directDer=retained['historical-status-direct'];
   const result=resolveStatusHistory({targetDer:certificateDer,
-    issuerDer:bytes(base.certificates.caSigning),
-    relative:{policy:base.ldpPolicy,ldpResponseBytes:bytes(base.responses.valid)},
+    issuerDer:retained['mtc-ca-representation'],
+    relative:{policy:base.ldpPolicy,ldpResponseBytes:retained['ldp-response']},
     evaluatedAt:historical.evaluatedAt,statusPolicy:historical.statusPolicy,
     publicationPolicy:historical.publicationPolicy,premises:historical.premises,
     resolutionHead:{entries:[directDer],anchor:historical.resolutionHead.anchor,
@@ -156,6 +192,8 @@ for(const [format,document] of Object.entries(cases))test(
     const policy={profileId:prior.authority.policy.profileId,
       requirements:[prior.authority.policy.requirements[0],
         vector.actions[`${format}-requirement`]]};
+    assert.equal(policy.requirements[1].subjectId,`signer-spki:${signerSpkiSha256}`);
+    assert.equal(policy.requirements[1].scope,`sha256:${sha(document)}`);
     const records=[prior.authority.objects['issuer-allow'],
       prior.authority.objects['issuer-seal'],
       vector.actions[`${format}-allow`],vector.actions[`${format}-seal`]];
@@ -172,18 +210,46 @@ for(const [format,document] of Object.entries(cases))test(
         rosterComplete:true,noBypass:true,publicationDeadlineSeconds:0,logClock:true},
       resolutionHead:publication,laterHeads:[]});
     assert.equal(resolved.decision,'HISTORY_FACTS_RESOLVED');
-    check(`cross-format-${format}-history`,assessHistory({stateAt:vector.stateAt,knownAt:vector.knownAt,
-      policy:{profileId:policy.profileId,requirements:resolved.streams.map(
-        ({role,subjectId,scope,sourceId})=>({role,subjectId,scope,sourceId}))},
-      facts:resolved.facts}).decision);
+    const selectedQuestions=policy.requirements.map(
+      ({role,subjectId,scope,sourceId})=>({role,subjectId,scope,sourceId}));
+    assert.equal(selectedQuestions.length,2);
+    assert.equal(resolved.streams.length,selectedQuestions.length);
+    for(const selectedQuestion of selectedQuestions)
+      assert(resolved.streams.some(stream=>['role','subjectId','scope','sourceId']
+        .every(field=>stream[field]===selectedQuestion[field])));
+    const history=assessHistory({stateAt:vector.stateAt,knownAt:vector.knownAt,
+      policy:{profileId:policy.profileId,requirements:selectedQuestions},facts:resolved.facts});
+    check(`cross-format-${format}-history`,history.decision);
+    assert.deepEqual(history.reasons,[]);
     const {supplied,assess}=retrieval(format);
     check(`cross-format-${format}-retrieval`,assess(supplied).decision);
     const other=format==='pades'?'jades':'pades';
-    check(`cross-format-${format}-old-action`,errorCode(()=>assessRawAuthorityHistory({document,stateAt:vector.stateAt,
+    check(`cross-format-${format}-old-policy`,errorCode(()=>assessRawAuthorityHistory({document,stateAt:vector.stateAt,
       knownAt:vector.knownAt,policy:prior.authority.policy,records})));
-    check(`cross-format-${format}-cross-action`,errorCode(()=>assessRawAuthorityHistory({document,stateAt:vector.stateAt,
+    check(`cross-format-${format}-cross-policy`,errorCode(()=>assessRawAuthorityHistory({document,stateAt:vector.stateAt,
       knownAt:vector.knownAt,policy:{...policy,requirements:[policy.requirements[0],
         vector.actions[`${other}-requirement`]]},records})));
+    for(const [name,actionRecords,actionRequirement] of [
+      ['old',[prior.authority.objects['action-allow'],prior.authority.objects['action-seal']],
+        prior.authority.policy.requirements[1]],
+      ['cross',[vector.actions[`${other}-allow`],vector.actions[`${other}-seal`]],
+        vector.actions[`${other}-requirement`]]]){
+      const signer=createPublicKey({key:b64(actionRequirement.publicKeySpkiBase64),
+        format:'der',type:'spki'});
+      for(const item of actionRecords){
+        const raw=b64(item.rawBase64);
+        assert(verify(null,Buffer.concat([authorityDomain,raw]),signer,
+          b64(item.signatureBase64)));
+        assert.equal(JSON.parse(raw.toString('utf8')).role,'document-action');
+      }
+      const alternate=assessRawAuthorityHistory({document,stateAt:vector.stateAt,
+        knownAt:vector.knownAt,policy,records:[...records.slice(0,2),...actionRecords]});
+      check(`cross-format-${format}-${name}-action`,alternate.decision);
+      assert(alternate.reasons.some(row=>row.code==='AUTHORITY_SOURCE_MISSING'&&
+        row.role==='document-action'&&row.subjectId===policy.requirements[1].subjectId&&
+        row.scope===policy.requirements[1].scope&&
+        row.sourceId===policy.requirements[1].sourceId));
+    }
     const wrong=supplied.map(row=>row.id==='document'?{...row,bytes:cases[other]}:row);
     const rejected=assess(wrong);
     check(`cross-format-${format}-wrong-document`,rejected.decision);
@@ -201,4 +267,23 @@ for(const [format,document] of Object.entries(cases))test(
         ...selected.policy.required,{id:'extra-detached-signature',role:'detached-signature'}]},
       publication,manifest:envelope(selected.manifest),retrieved:supplied,
       checkAt:vector.checkAt})));
+    if(format==='pades'){
+      let reads=0;
+      const oneRead={...selected.policy};
+      Object.defineProperty(oneRead,'signatureForm',{get(){
+        reads++;
+        if(reads>1)throw Error('signatureForm read twice');
+        return 'embedded';
+      }});
+      check('cross-format-pades-signature-form-single-read',
+        assessRawRetirementClosure({policy:oneRead,publication,
+          manifest:envelope(selected.manifest),retrieved:supplied,
+          checkAt:vector.checkAt}).decision);
+      assert.equal(reads,1);
+      for(const [name,value] of [['null',null],['unsupported','hybrid']])
+        check(`cross-format-pades-signature-form-${name}`,
+          errorCode(()=>assessRawRetirementClosure({policy:{...selected.policy,
+            signatureForm:value},publication,manifest:envelope(selected.manifest),
+          retrieved:supplied,checkAt:vector.checkAt})));
+    }
   });
