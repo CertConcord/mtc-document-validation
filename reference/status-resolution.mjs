@@ -46,21 +46,27 @@ const SIGNER_REASONS = new Set(['OCSP_RESPONDER_ID_MISMATCH', 'OCSP_SIGNER_CERT_
 const signerFailure = reason => SIGNER_REASONS.has(reason);
 
 // An MTC stream binds each selected responder certificate to its own issuance
-// proof. An ordinary stream uses the same digest list only as an allowlist;
-// ordinary certificate authorization is performed by assessRawStatus.
+// proof. An ordinary stream uses the optional digest list only as an allowlist;
+// legacy proof fields on an ordinary row do not establish authorization.
 function captureResponderProofs(value, mtc) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) fail('HISTORY_INPUT');
   const proofs = new Map();
   for (let i = 0, n = value.length; i < n; i++) {
     const row = value[i];
-    const hasStandalone = row?.mtcPolicy !== undefined;
-    const hasRelative = row?.relative !== undefined;
-    if (!row || typeof row !== 'object' || typeof row.certificateSha256 !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(row.certificateSha256) || proofs.has(row.certificateSha256) ||
-        (mtc ? hasStandalone === hasRelative : hasStandalone || hasRelative)) fail('HISTORY_INPUT');
-    proofs.set(row.certificateSha256, mtc
-      ? hasStandalone ? {mtcPolicy: row.mtcPolicy} : {relative: row.relative} : {});
+    if (!row || typeof row !== 'object') fail('HISTORY_INPUT');
+    let digest, standalone, relative;
+    try {
+      digest = row.certificateSha256;
+      standalone = row.mtcPolicy;
+      relative = row.relative;
+    } catch { fail('HISTORY_INPUT'); }
+    const hasStandalone = standalone !== undefined;
+    const hasRelative = relative !== undefined;
+    if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) ||
+        proofs.has(digest) || (mtc ? hasStandalone === hasRelative : hasStandalone && hasRelative))
+      fail('HISTORY_INPUT');
+    proofs.set(digest, mtc ? hasStandalone ? {mtcPolicy: standalone} : {relative} : {});
   }
   return proofs;
 }
@@ -195,6 +201,9 @@ function effectiveRevocation(record, mode) {
 export function resolveStatusHistory(input) {
   if (!input || typeof input !== 'object') fail('HISTORY_INPUT');
   const suppliedResponderCertificates = input.responderCertificates;
+  const suppliedResponderProofs = input.responderProofs;
+  const mtcPolicy = input.mtcPolicy;
+  const relative = input.relative;
   const {evaluatedAt} = input;
   const stream = captureStream(input.statusPolicy);
   const responderCertificates = captureResponderCertificates(suppliedResponderCertificates, stream.kind);
@@ -204,7 +213,7 @@ export function resolveStatusHistory(input) {
   const publicationPolicy = capturePublicationPolicy(input.publicationPolicy);
   if (!Buffer.isBuffer(input.targetDer) || !Buffer.isBuffer(input.issuerDer) ||
       !Array.isArray(laterInput) || !instant(evaluatedAt) || !publicationPolicy ||
-      (input.mtcPolicy !== undefined && input.relative !== undefined) ||
+      (mtcPolicy !== undefined && relative !== undefined) ||
       (input.crlIssuerDer !== undefined && (stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer))) ||
       (input.crlIssuerProof !== undefined && (input.crlIssuerDer === undefined || !input.crlIssuerProof || typeof input.crlIssuerProof !== 'object')) ||
       (input.crlIssuerSignerProof !== undefined && (input.crlIssuerSignerDer === undefined || stream.crlIssuerSignerSha256 === undefined ||
@@ -217,14 +226,14 @@ export function resolveStatusHistory(input) {
   const context = {stream, targetDer: Buffer.from(input.targetDer),
     targetNotBefore: Math.floor(targetCert.validFromDate.getTime() / 1000),
     targetNotAfter: Math.floor(targetCert.validToDate.getTime() / 1000),
-    issuerDer: Buffer.from(input.issuerDer), mtcPolicy: input.mtcPolicy, relative: input.relative,
+    issuerDer: Buffer.from(input.issuerDer), mtcPolicy, relative,
     ...(stream.crlIssuerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerDer) ? {} : {crlIssuerDer: Buffer.from(input.crlIssuerDer)}),
     ...(input.crlIssuerProof === undefined ? {} : {crlIssuerProof: {mtcPolicy: input.crlIssuerProof?.mtcPolicy,
       relative: input.crlIssuerProof?.relative}}),
     ...(input.crlIssuerSignerProof === undefined ? {} : {crlIssuerSignerProof: {mtcPolicy: input.crlIssuerSignerProof?.mtcPolicy,
       relative: input.crlIssuerSignerProof?.relative}}),
-    responderProofs: captureResponderProofs(input.responderProofs,
-      input.mtcPolicy !== undefined || input.relative !== undefined),
+    responderProofs: captureResponderProofs(suppliedResponderProofs,
+      mtcPolicy !== undefined || relative !== undefined),
     responderCertificates,
     ...(stream.crlSignerSha256 === undefined || !Buffer.isBuffer(input.crlSignerDer) ? {} : {crlSignerDer: Buffer.from(input.crlSignerDer)}),
     ...(stream.crlIssuerSignerSha256 === undefined || !Buffer.isBuffer(input.crlIssuerSignerDer) || !Buffer.isBuffer(input.crlIssuerDer) ? {}

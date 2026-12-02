@@ -86,6 +86,12 @@
       "expected": "HISTORY_FACTS_RESOLVED"
     },
     {
+      "id": "external-mtc-hash-only-row",
+      "profile": "mtc",
+      "variation": "hash-only-mtc-row",
+      "expected": "HISTORY_INPUT"
+    },
+    {
       "id": "external-ordinary-good",
       "profile": "ordinary",
       "variation": "none",
@@ -104,9 +110,27 @@
       "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
     },
     {
-      "id": "external-ordinary-mtc-proof-fields",
+      "id": "external-ordinary-legacy-relative-row",
       "profile": "ordinary",
-      "variation": "mtc-proof-fields",
+      "variation": "legacy-relative-row",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-legacy-standalone-row",
+      "profile": "ordinary",
+      "variation": "legacy-standalone-row",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-legacy-unlisted-row",
+      "profile": "ordinary",
+      "variation": "legacy-unlisted-row",
+      "expected": "OCSP_RESPONDER_CERT_UNSUPPORTED"
+    },
+    {
+      "id": "external-ordinary-legacy-dual-row",
+      "profile": "ordinary",
+      "variation": "legacy-dual-row",
       "expected": "HISTORY_INPUT"
     },
     {
@@ -144,6 +168,18 @@
       "profile": "ordinary",
       "variation": "carried-identical",
       "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-legacy-carried-standalone",
+      "profile": "ordinary",
+      "variation": "legacy-carried-standalone",
+      "expected": "HISTORY_FACTS_RESOLVED"
+    },
+    {
+      "id": "external-ordinary-legacy-unauthorized-responder",
+      "profile": "ordinary",
+      "variation": "legacy-unauthorized-responder",
+      "expected": "RESPONDER_EKU"
     },
     {
       "id": "external-ordinary-second-signing-certificate",

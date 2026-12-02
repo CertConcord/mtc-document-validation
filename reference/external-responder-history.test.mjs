@@ -118,7 +118,15 @@ function input(vector) {
     case 'without-premises': delete value.premises; break;
     case 'duplicate-certificate': value.responderCertificates.push(Buffer.from(responderDer)); break;
     case 'listed-certificate': value.responderProofs = [{certificateSha256: sha(responderDer)}]; break;
-    case 'mtc-proof-fields': value.responderProofs = [{certificateSha256: sha(responderDer), relative: {}}]; break;
+    case 'legacy-standalone-row': value.responderProofs = [{certificateSha256: sha(responderDer),
+      mtcPolicy: {untrusted: true}}]; break;
+    case 'legacy-relative-row': value.responderProofs = [{certificateSha256: sha(responderDer),
+      relative: {untrusted: true}}]; break;
+    case 'legacy-unlisted-row': value.responderProofs = [{certificateSha256: sha(targetDer),
+      mtcPolicy: {untrusted: true}}]; break;
+    case 'legacy-dual-row': value.responderProofs = [{certificateSha256: sha(responderDer),
+      mtcPolicy: {}, relative: {}}]; break;
+    case 'hash-only-mtc-row': value.responderProofs = [{certificateSha256: sha(responderDer)}]; break;
     case 'negative-list-length':
     case 'fractional-list-length':
     case 'overflow-list-length':
@@ -147,6 +155,30 @@ function input(vector) {
       value.resolutionHead = {entries: [original], anchor: old.anchor,
         proof: Buffer.from(old.proofHex, 'hex'), head: envelope(old.head),
         monitor: envelope(old.monitor)};
+      break;
+    }
+    case 'legacy-carried-standalone': {
+      const original = sourceBytes(ordinarySource, profile.sourceRecordId);
+      const old = ordinarySource.history.heads[profile.sourceRecordId];
+      value.publicationPolicy = ordinarySource.history.publicationPolicy;
+      value.resolutionHead = {entries: [original], anchor: old.anchor,
+        proof: Buffer.from(old.proofHex, 'hex'), head: envelope(old.head),
+        monitor: envelope(old.monitor)};
+      value.responderProofs = [{certificateSha256: sha(responderDer),
+        mtcPolicy: {untrusted: true}}];
+      break;
+    }
+    case 'legacy-unauthorized-responder': {
+      const original = sourceBytes(ordinarySource, 'ocsp-delegate-without-eku');
+      const old = ordinarySource.history.heads['ocsp-delegate-without-eku'];
+      const unauthorized = sourceBytes(ordinarySource, 'responder-without-eku');
+      value.publicationPolicy = ordinarySource.history.publicationPolicy;
+      value.resolutionHead = {entries: [original], anchor: old.anchor,
+        proof: Buffer.from(old.proofHex, 'hex'), head: envelope(old.head),
+        monitor: envelope(old.monitor)};
+      value.responderCertificates = [unauthorized];
+      value.responderProofs = [{certificateSha256: sha(unauthorized),
+        mtcPolicy: {untrusted: true}}];
       break;
     }
     case 'second-signing-certificate': {
@@ -206,6 +238,29 @@ test('retained responder bytes are captured once before publication evaluation',
   }});
   assert.equal(resolveStatusHistory(value).decision, 'HISTORY_FACTS_RESOLVED');
   assert.equal(reads, 1);
+});
+
+test('top-level issuance form is captured once for both mode and status verification', () => {
+  for (const profile of ['ordinary', 'mtc']) {
+    const value = input(cases.cases.find(row => row.id === `external-${profile}-good`));
+    const standalone = value.mtcPolicy;
+    const relative = value.relative;
+    let standaloneReads = 0;
+    let relativeReads = 0;
+    Object.defineProperty(value, 'mtcPolicy', {get() {
+      standaloneReads++;
+      if (standaloneReads > 1) throw Error('second mtcPolicy read');
+      return standalone;
+    }});
+    Object.defineProperty(value, 'relative', {get() {
+      relativeReads++;
+      if (relativeReads > 1) throw Error('second relative read');
+      return relative;
+    }});
+    assert.equal(resolveStatusHistory(value).decision, 'HISTORY_FACTS_RESOLVED');
+    assert.equal(standaloneReads, 1);
+    assert.equal(relativeReads, 1);
+  }
 });
 
 test('a valid retained responder list length is read once', () => {
