@@ -2747,6 +2747,23 @@
     {"id":"signer-eku-relative-cades-b-t-document-signing-and-server-auth","expected":"CADES_BOUND_CLAIMS","component":"raw-signer-eku-relative"},
     {"id":"signer-eku-relative-cades-b-t-server-auth-only","expected":"SIGNER_EXTENDED_KEY_USAGE","component":"raw-signer-eku-relative"},
     {"id":"signer-eku-relative-cades-b-t-empty-oid-only","expected":"DER_MALFORMED","component":"raw-signer-eku-relative"},
-    {"id":"signer-eku-relative-cades-b-t-unterminated-oid-with-document-signing","expected":"DER_MALFORMED","component":"raw-signer-eku-relative"}
+    {"id":"signer-eku-relative-cades-b-t-unterminated-oid-with-document-signing","expected":"DER_MALFORMED","component":"raw-signer-eku-relative"},
+    {"id":"mtc-ldp-direct","expected":"LDP_RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-chained","expected":"LDP_RELATIVE_ISSUANCE_BOUND","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-wrong-source-range","expected":"MTC_LDP_CHAIN","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-wrong-source-root","expected":"MTC_LDP_CHAIN","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-broken-second-link","expected":"MTC_LDP_CHAIN","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-nonincreasing-target","expected":"MTC_LDP_CHAIN","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-checkpoint-mismatch","expected":"MTC_LDP_CHECKPOINT","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-bad-checkpoint-signature","expected":"MTC_CHECKPOINT_SIGNATURE","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-source-digest-mismatch","expected":"MTC_LDP_SOURCE","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-truncated","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-trailing","expected":"MTC_LDP_FORMAT","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-bad-second-proof","expected":"MTC_CONSISTENCY","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-missing-mirror","expected":"MTC_CHECKPOINT_QUORUM","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-stale-checkpoint","expected":"MTC_LDP_FRESHNESS","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-future-checkpoint","expected":"MTC_LDP_FRESHNESS","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-below-independent-watermark","expected":"MTC_CHECKPOINT_SIZE","component":"raw-mtc-ldp"},
+    {"id":"mtc-ldp-wrong-admitted-origin","expected":"MTC_LDP_CERTIFICATE","component":"raw-mtc-ldp"}
   ]
 }

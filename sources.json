@@ -1,5 +1,5 @@
 {
-  "reviewDate": "2026-11-30",
+  "reviewDate": "2026-12-02",
   "sources": [
     {
       "id": "mtc",
@@ -7,6 +7,13 @@
       "sha256": "fe50c3576e3f6f6891e43324a0dc16aa6ca56869ae5a6b9c94051ebd0895b9d1",
       "bytes": 232748,
       "retrievedAt": "2026-11-29T16:59:43Z"
+    },
+    {
+      "id": "mtcLdp00",
+      "url": "https://www.ietf.org/archive/id/draft-ietf-plants-mtc-ldp-00.txt",
+      "sha256": "672428026af35a880d526c85b642c9ff3198e5db590c08bbc1ec18c6fab25d87",
+      "bytes": 27730,
+      "retrievedAt": "2026-12-02"
     },
     {
       "id": "mtcRevision07",
