@@ -493,6 +493,7 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
   if (![signedDataDer, documentDer, certificateDer].every(Buffer.isBuffer)) fail('CADES_INPUT');
   if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
       timestampDelaySeconds < 0)) fail('CADES_INPUT');
+  if (relative?.ldpResponseBytes !== undefined && lt !== undefined) fail('CADES_INPUT');
   // A landmark-relative signing certificate's status uses the same section 3.5 inputs:
   // lt.mtcPolicy is then not given.
   if (relative !== undefined && lt !== undefined) {

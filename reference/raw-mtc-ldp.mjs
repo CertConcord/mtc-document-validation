@@ -94,6 +94,7 @@ export function assessRawMtcLdpResponse(inputs) {
     const response = snapshotMtcBuffer(inputs?.responseBytes, 'MTC_LDP_INPUT',
       MAX_RESPONSE_BYTES);
     certificateSha256 = createHash('sha256').update(certificate).digest('hex');
+    const responseSha256 = createHash('sha256').update(response).digest('hex');
     let admittedPolicy;
     try { admittedPolicy = structuredClone(inputs?.policy); }
     catch { fail('MTC_LDP_POLICY'); }
@@ -159,7 +160,7 @@ export function assessRawMtcLdpResponse(inputs) {
     if (end !== authenticated.treeSize || !root.equals(authenticated.rootHash))
       fail('MTC_LDP_CHECKPOINT');
     return {decision: 'LDP_RELATIVE_ISSUANCE_BOUND', reason: null,
-      certificateSha256, mtcRevision: candidate.admitted.mtcRevision,
+      certificateSha256, responseSha256, mtcRevision: candidate.admitted.mtcRevision,
       logNumber: candidate.logNumber, index: candidate.index,
       landmarkNumber: selected.landmarkNumber,
       landmarkPublicationSha256: publication.publicationSha256,

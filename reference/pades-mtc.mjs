@@ -392,6 +392,11 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
   if (!Buffer.isBuffer(pdfBytes) || !Buffer.isBuffer(certificateDer)) fail('PADES_INPUT');
   if (timestampDelaySeconds !== undefined && (timestamp === undefined || !Number.isSafeInteger(timestampDelaySeconds) ||
       timestampDelaySeconds < 0)) fail('PADES_INPUT');
+  if (relative?.ldpResponseBytes !== undefined && lt !== undefined) fail('PADES_INPUT');
+  if (relative?.ldpResponseBytes !== undefined &&
+      [relative.landmarkPublication, relative.referenceCheckpoint,
+        relative.checkpointSignatures, relative.subtreeConsistencyProof]
+        .some(value => value !== undefined)) fail('PADES_INPUT');
   if (lt !== undefined && (timestamp === undefined || !lt || !Buffer.isBuffer(lt.issuerDer) ||
       !Number.isSafeInteger(lt.evaluatedAt) || lt.evaluatedAt < 0 || !lt.statusPolicy ||
       typeof lt.statusPolicy.sourceId !== 'string')) fail('PADES_INPUT');
