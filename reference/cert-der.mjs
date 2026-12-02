@@ -168,12 +168,14 @@ function issuerConstraints(target, issuer, stateAt) {
   return bits[0];
 }
 
-// Section 6: the document signing certificate. It may mark critical only keyUsage,
-// basicConstraints and cRLDistributionPoints (RFC 5280 section 4.2); a keyUsage, when present,
-// must allow digitalSignature or nonRepudiation (section 4.2.1.3); it must not be a CA.
+// Section 6: the document signing certificate. It may mark critical keyUsage,
+// basicConstraints, cRLDistributionPoints and extendedKeyUsage (RFC 5280 section 4.2);
+// keyUsage must allow digitalSignature or nonRepudiation when present, and the signer must not be a CA.
+const DOCUMENT_SIGNING = Buffer.from('06082b06010505070324', 'hex');
+
 export function signerConstraints(cert) {
-  rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints, ...SUBJECT_EXTENSIONS],
-    'SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
+  rejectUnprocessedCritical(cert, [OID.keyUsage, OID.basicConstraints, OID.crlDistributionPoints, OID.extendedKeyUsage,
+    ...SUBJECT_EXTENSIONS], 'SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
   subjectPolicies(cert, 'SIGNER');
   const usage = cert.extensions.get(OID.keyUsage);
   if (usage) {
@@ -183,6 +185,14 @@ export function signerConstraints(cert) {
   const basic = cert.extensions.get(OID.basicConstraints);
   if (basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
       content(x).length === 1 && content(x)[0] === 0xff)) bad('SIGNER_CA_CONSTRAINT');
+  // RFC 5280 section 4.2.1.12: when present, the key serves only the purposes listed; RFC 9336 section 4, permitted
+  // KeyPurposeId: id-kp-documentSigning (1.3.6.1.5.5.7.3.36), critical or not. An absent extension restricts nothing.
+  const eku = cert.extensions.get(OID.extendedKeyUsage);
+  if (eku) {
+    const purposes = children(one(eku.value, 0x30));
+    if (!purposes.length || purposes.some(id => id.tag !== 0x06)) bad('DER_MALFORMED');
+    if (!purposes.some(id => raw(id).equals(DOCUMENT_SIGNING))) bad('SIGNER_EXTENDED_KEY_USAGE');
+  }
 }
 
 // link: the code prefix of the issued certificate for the pinned-link rules (draft-59).
