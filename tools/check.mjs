@@ -1831,6 +1831,45 @@ for(const [format,selected] of Object.entries(repeated.formats)){
   }
 }
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
+const retirementBridge=json('vectors/coherent-relative-cross-format-retirement-bridge.json');
+const retirementBridgeCases=json('vectors/coherent-relative-cross-format-retirement-bridge-cases.json');
+assert.equal(retirementBridge.format,'original-cross-format-retirement-v1-v2-bridge-v1');
+assert.equal(retirementBridge.sourceCorpus,'vectors/coherent-relative-cross-format-repeated-successor.json');
+assert.equal(retirementBridgeCases.sourceCorpus,'vectors/coherent-relative-cross-format-retirement-bridge.json');
+assert.deepEqual(Object.keys(retirementBridge.formats),['pades','jades']);
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-retirement-bridge').map(x=>[x.id,x.expected]),
+retirementBridgeCases.cases.map(x=>[x.id,x.expected]));
+for(const [format,selected] of Object.entries(retirementBridge.formats)){
+  const hash=value=>createHash('sha256').update(value).digest('hex');
+  const original=newTimestamp.formats[format].manifest;
+  const first=Buffer.from(original.rawBase64,'base64');
+  assert.equal(hash(first),selected.priorRawSha256);
+  assert.equal(hash(Buffer.concat([first,Buffer.from(original.signatureBase64,'base64')])),
+    selected.priorOriginalSha256);
+  const current=Buffer.from(selected.manifest.rawBase64,'base64');
+  assert.equal(hash(current),selected.manifest.rawSha256);
+  const row=JSON.parse(current.toString('utf8'));
+  assert.equal(row.version,2);
+  assert.equal(row.sequence,1);
+  assert.equal(row.previousInventorySha256,hash(first));
+  assert.equal(row.items.length,36);
+  assert.deepEqual(row.items,JSON.parse(Buffer.from(repeated.formats[format].thirdSet.base64,
+    'base64')).items);
+  assert.equal(row.items.find(item=>item.id==='retirement-manifest').sha256,
+    selected.priorOriginalSha256);
+  assert.equal(row.items.find(item=>item.id==='custody-audit').sha256,
+    repeated.formats[format].audit.sha256);
+  for(const item of [selected.wrongLinkManifest,selected.transfer,
+    selected.wrongDomainTransfer,selected.observation,selected.wrongSignerReceipt,
+    ...Object.values(selected.receipts)]){
+    assert.equal(hash(Buffer.from(item.rawBase64,'base64')),item.rawSha256);
+    if(item.signatureBase64)assert.equal(Buffer.from(item.signatureBase64,'base64').length,64);
+    else for(const key of ['predecessorSignatureBase64','successorSignatureBase64'])
+      assert.equal(Buffer.from(item[key],'base64').length,64);
+  }
+  assert.equal(Object.keys(selected.receipts).length,36);
+}
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
 function walk(dir=''){for(const e of readdirSync(join(root,dir),{withFileTypes:true})){if(['.git','.runtime','node_modules'].includes(e.name))continue;const p=join(dir,e.name);if(e.isDirectory())walk(p);else{const t=readFileSync(join(root,p),'utf8');assert(!/\p{Script=Han}/u.test(t),p);assert(!/-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(t),p);assert(!/github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{30,}/.test(t),p);}}}

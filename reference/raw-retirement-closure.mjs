@@ -264,6 +264,15 @@ export function assessRetirementChain({policy,publication,chain,retrieved,checkA
   return close({policy,publication,retrieved,checkAt,transfers},manifests,2);
 }
 
+// Continue a retained version-1 inventory with version-2 links. The original
+// first link keeps its own signing domain and exact raw bytes.
+export function assessRetirementBridge({policy,publication,chain,retrieved,checkAt,transfers}){
+  if(!Array.isArray(chain)||chain.length<2)fail('RETIREMENT_INPUT');
+  const manifests=[];
+  for(let i=0,n=chain.length;i<n;i++)manifests.push(chain[i]);
+  return close({policy,publication,retrieved,checkAt,transfers},manifests,2,true);
+}
+
 // A renewal chain of version 3 inventories whose inventory key may rotate.
 // A link naming nextInventoryKeySpkiSha256 hands over to that key, which signs the next link;
 // the key comes only from policy.inventoryRotationKeys by digest, optionally pinned and
@@ -276,7 +285,7 @@ export function assessRotatingRetirementChain({policy,publication,chain,retrieve
   return close({policy,publication,retrieved,checkAt,transfers},manifests,3);
 }
 
-function close({policy,publication,retrieved,checkAt,transfers},manifests,version){
+function close({policy,publication,retrieved,checkAt,transfers},manifests,version,bridge=false){
   const renewal=version>1;
   if(!policy||!Array.isArray(retrieved))
     fail('RETIREMENT_INPUT');
@@ -338,13 +347,15 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       ...(succession?{monitorSuccession:succession}:{}),...(logSuccession?{logKeySuccession:logSuccession}:{})},
     ...original,anchor,knownAt:checkAt});
   const rotation=version===3?rotationPolicy(policy,keys):null;
-  const domain=[null,MANIFEST_DOMAIN,MANIFEST_DOMAIN_V2,MANIFEST_DOMAIN_V3][version];
-  const order=[null,manifestKeys,manifestKeysV2,manifestKeysV3][version];
+  const domains=[null,MANIFEST_DOMAIN,MANIFEST_DOMAIN_V2,MANIFEST_DOMAIN_V3];
+  const orders=[null,manifestKeys,manifestKeysV2,manifestKeysV3];
   const claims=[];
   let current=inventoryKey.parsed;
   const retired=[];
   let pending=null;
   for(const [index,envelope] of manifests.entries()){
+    const linkVersion=bridge&&index===0?1:version;
+    const domain=domains[linkVersion],order=orders[linkVersion];
     let claim;
     try{claim=signed(envelope,domain,current,order,'RETIREMENT_MANIFEST');}
     catch(error){
@@ -373,7 +384,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
     current=nextKey.parsed;
   }
   for(const [index,{record:c}] of claims.entries()){
-    if(c.version!==version||c.profileId!==profileId||c.issuerId!==issuerId||
+    if(c.version!==(bridge&&index===0?1:version)||c.profileId!==profileId||c.issuerId!==issuerId||
        c.logId!==logId||c.retiredAt!==retiredAt||
        c.documentThrough!==documentThrough||!time(c.declaredAt)||
        c.declaredAt<retiredAt||c.declaredAt<witness.observedAt||
@@ -388,7 +399,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
          item.id<=prior)fail('RETIREMENT_MANIFEST_SCOPE');
       prior=item.id;
     }
-    if(!renewal)continue;
+    if(!renewal||bridge&&index===0)continue;
     const previous=index?claims[index-1]:null;
     if(c.sequence!==index||c.previousInventorySha256!==(previous?sha(previous.raw):null)||
        (previous&&c.declaredAt<=previous.record.declaredAt))fail('RETIREMENT_CHAIN_BROKEN');
@@ -400,7 +411,11 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       if(kept.retainThrough<old.retainThrough)fail('RETIREMENT_CHAIN_RETENTION_SHORTENED');
     }
     const before=new Set(previous.record.items.map(item=>item.id));
-    if(c.items.some(item=>!before.has(item.id)&&item.role!=='preservation-evidence'))
+    const priorOriginal=bridge&&index===1?sha(Buffer.concat([
+      previous.raw,previous.signature])):null;
+    if(c.items.some(item=>!before.has(item.id)&&item.role!=='preservation-evidence'&&
+        !(priorOriginal&&item.id==='retirement-manifest'&&
+          item.role==='retirement-manifest'&&item.sha256===priorOriginal)))
       fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
   }
   const closing=renewal?archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey):
