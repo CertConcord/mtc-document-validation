@@ -26,7 +26,7 @@ test('repeated-successor case IDs and source bytes are pinned',()=>{
   assert.equal(fixture.format,'original-cross-format-repeated-successor-custody-v1');
   assert.equal(cases.format,'original-cross-format-repeated-successor-cases-v1');
   assert.equal(cases.sourceCorpus,'vectors/coherent-relative-cross-format-repeated-successor.json');
-  assert.equal(cases.cases.length,20);
+  assert.equal(cases.cases.length,32);
   assert.equal(new Set(cases.cases.map(row=>row.id)).size,cases.cases.length);
 });
 
@@ -76,13 +76,18 @@ function inputs(format) {
 
 function verifyOriginals(format) {
   const latest=fixture.formats[format],audit=latest.audit;
-  const publicKey=createPublicKey({key:b64(audit.signerPublicKeySpkiBase64),
+  const admitted=inputs(format).policy;
+  assert.equal(audit.signerPublicKeySpkiBase64,admitted.observerPublicKeySpkiBase64);
+  const publicKey=createPublicKey({key:b64(admitted.observerPublicKeySpkiBase64),
     format:'der',type:'spki'});
   const auditRaw=b64(audit.rawBase64),auditSignature=b64(audit.signatureBase64);
   assert.equal(sha(Buffer.concat([auditRaw,auditSignature])),audit.sha256);
   assert.equal(verify(null,Buffer.concat([Buffer.from('MTC-DV-CUSTODY-AUDIT-v1\0'),auditRaw]),
     publicKey,auditSignature),true);
   const auditRow=JSON.parse(auditRaw);
+  assert.equal(auditRow.format,format);
+  assert.equal(auditRow.observedAt,1796083285);
+  assert.equal(admitted.successorSets[1].admittedNewItems[0].admittedAt,auditRow.observedAt);
   assert.equal(auditRow.previousSetSha256,latest.secondSetSha256);
   assert.deepEqual(auditRow.itemDigests,secondSet(format).items.map(({id,sha256})=>({id,sha256})));
   assert.equal(auditRow.precedingHandoffSha256,latest.records.thirdHandoff.rawSha256);
@@ -160,15 +165,21 @@ for(const format of ['pades','jades']){
     missing.supplied=missing.supplied.filter(row=>!(row.handoffId===`${format}-handoff-D`&&
       row.itemId==='custody-audit'));
     const absent=assessRawTransferClaims(missing);
+    assert.equal(absent.decision,'INDETERMINATE');
     assert.equal(absent.responsibility.decision,'BOUND_CLAIMS');
+    assert.equal(absent.observationClaims.decision,'INDETERMINATE');
     assert(absent.observationClaims.reasons.some(row=>row.handoffId===`${format}-handoff-D`&&
       row.itemId==='custody-audit'&&row.code==='TRANSFER_ITEM_MISSING'));
     const wrong=inputs(format);
+    const other=format==='pades'?'jades':'pades';
     wrong.supplied.find(row=>row.handoffId===`${format}-handoff-D`&&
-      row.itemId==='custody-audit').bytes[0]^=1;
+      row.itemId==='custody-audit').bytes=b64(fixture.formats[other].audit.base64);
     const rejected=assessRawTransferClaims(wrong);
-    assert(rejected.observationClaims.reasons.some(row=>row.itemId==='custody-audit'&&
-      row.code==='TRANSFER_BYTES_MISMATCH'));
+    assert.equal(rejected.decision,'REJECTED');
+    assert.equal(rejected.observationClaims.decision,'REJECTED');
+    assert.equal(rejected.responsibility.decision,'BOUND_CLAIMS');
+    assert(rejected.observationClaims.reasons.some(row=>row.handoffId===`${format}-handoff-D`&&
+      row.itemId==='custody-audit'&&row.code==='TRANSFER_BYTES_MISMATCH'));
   });
   test(`${format} independent chain and signature failures`,()=>{
     const anchor=inputs(format);
@@ -184,7 +195,7 @@ for(const format of ['pades','jades']){
     signature.handoffs[3].successorSignature[0]^=1;
     assert.throws(()=>assessRawTransferClaims(signature),{code:'TRANSFER_HANDOFF_SIGNATURE'});
   });
-  test(`${format} monitored later heads carry two selected switches without changing resolution facts`,()=>{
+  test(`${format} resolution head contains S1-S2 and later heads retain S2 then select S3`,()=>{
     const result=resolveCustodyHistory(monitoredInput(format));
     assert.equal(result.decision,'HISTORY_FACTS_RESOLVED');
     assert.equal(result.transfer.handoffCount,2);
@@ -199,5 +210,20 @@ for(const format of ['pades','jades']){
     const wrong=monitoredInput(format);
     wrong.laterHeads=[monitoredHead(format,'afterThirdWrong')];
     assert.throws(()=>resolveCustodyHistory(wrong),{code:'TRANSFER_OBSERVATION'});
+    const missingScope=monitoredInput(format);
+    missingScope.laterHeads=[monitoredHead(format,'afterThirdMissingScope')];
+    assert.throws(()=>resolveCustodyHistory(missingScope),{code:'TRANSFER_HANDOFF'});
+    const duplicateObservation=monitoredInput(format);
+    duplicateObservation.laterHeads=[monitoredHead(format,'afterThirdDuplicateObservation')];
+    assert.throws(()=>resolveCustodyHistory(duplicateObservation),{code:'TRANSFER_OBSERVATION'});
+    const observationFirst=monitoredInput(format);
+    observationFirst.laterHeads=[monitoredHead(format,'afterThirdObservationFirst')];
+    assert.equal(resolveCustodyHistory(observationFirst).decision,'HISTORY_FACTS_RESOLVED');
+    const mixed=monitoredInput(format);
+    mixed.successorSetRaw=mixed.successorSetRaws[0];
+    assert.throws(()=>resolveCustodyHistory(mixed),{code:'HISTORY_INPUT'});
+    const mixedDirect=inputs(format);
+    mixedDirect.successorSetRaw=mixedDirect.successorSetRaws[0];
+    assert.throws(()=>assessRawTransferClaims(mixedDirect),{code:'TRANSFER_POLICY'});
   });
 }

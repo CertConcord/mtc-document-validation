@@ -147,6 +147,15 @@ export function assertSuccessorSwitch({successor, before, switching}) {
       successor.admissions.some(item => item.admittedAt <= before.acceptedAt)) fail('TRANSFER_SET_TIME');
 }
 
+// One accepted second selects exactly one set. Selection itself is excluded.
+export function selectedTransferSet(states, acceptedAt) {
+  if (states.some(state => state.selectedAt === acceptedAt)) fail('TRANSFER_SET_TIME');
+  let selected = states[0];
+  for (let i = 1; i < states.length; i++)
+    if (states[i].selectedAt < acceptedAt) selected = states[i];
+  return selected;
+}
+
 // Policy must come from outside the archive and fixes the selected-set digest,
 // claimed selection time, participant keys, retirement and document horizon.
 // pendingObservedAt (custody resolution only): with an admitted successor, a
@@ -588,8 +597,7 @@ function assessMultipleSuccessorClaims({policy, requiredSetRaw, handoffs,
       keys.get(row.fromId), 'TRANSFER_HANDOFF_SIGNATURE');
     verified(raw, successorSignature, HANDOFF_DOMAIN,
       keys.get(row.toId), 'TRANSFER_HANDOFF_SIGNATURE');
-    if (states.some(state => row.acceptedAt === state.selectedAt))
-      fail('TRANSFER_SET_TIME');
+    selectedTransferSet(states, row.acceptedAt);
     const claimed = byDigest.get(row.requiredSetSha256);
     if (!claimed || row.itemIds.some(id => !claimed.byId.has(id)))
       fail('TRANSFER_HANDOFF');
@@ -619,12 +627,7 @@ function assessMultipleSuccessorClaims({policy, requiredSetRaw, handoffs,
       fail('TRANSFER_OBSERVATION');
     observationsById.set(row.handoffId, row);
   }
-  const applicable = acceptedAt => {
-    let selected = states[0];
-    for (const state of states.slice(1))
-      if (state.selectedAt < acceptedAt) selected = state;
-    return selected;
-  };
+  const applicable = acceptedAt => selectedTransferSet(states, acceptedAt);
   const handoffIndexById = new Map(handoffRows.map((row, index) =>
     [row.id, index]));
   const suppliedById = new Map();
