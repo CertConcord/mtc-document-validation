@@ -1353,6 +1353,20 @@ for(const v of mtcLandmark.cases){
   assert.equal(createHash('sha256').update(raw).digest('hex'),v.sha256,v.id);
 }
 const mtcRelative=json('vectors/raw-mtc-relative.json');
+const mtcNote=json('vectors/raw-mtc-tlog-note.json');
+const mtcNoteCases=json('vectors/raw-mtc-tlog-note-cases.json');
+assert.equal(mtcNote.format,'original-mtc09-c2sp-v010-checkpoint-note-v1');
+assert.equal(mtcNoteCases.format,'original-mtc09-c2sp-v010-checkpoint-note-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-tlog-note')
+  .map(x=>[x.id,x.expected]),mtcNoteCases.cases.map(x=>[x.id,x.expected]));
+for(const [id,item] of Object.entries(mtcNote.original)){
+  const raw=Buffer.from(item.base64,'base64');
+  assert.equal(raw.toString('base64'),item.base64,id);
+  assert.equal(raw.length,item.bytes,id);
+  assert.equal(createHash('sha256').update(raw).digest('hex'),item.sha256,id);
+}
+assert.equal(mtcNote.source.certificateSha256,mtcNote.certificate.sha256);
+assert.equal(mtcNote.source.publicationSha256,mtcNote.publication.sha256);
 const mtcRelativeCases=json('vectors/raw-mtc-relative-cases.json');
 assert.equal(mtcRelative.format,'frozen-original-mtc07-relative-proof-corpus-v1');
 assert.equal(mtcRelativeCases.format,'original-mtc07-relative-issuance-cases-v1');

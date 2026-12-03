@@ -6,6 +6,8 @@ Long-term validation and preservation requirements for documents signed using Me
 
 [Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
 
+The [offline C2SP checkpoint-note reference](reference/raw-mtc-tlog-note.mjs), [original signed notes](vectors/raw-mtc-tlog-note.json), and [cases](vectors/raw-mtc-tlog-note-cases.json) admit complete retained `mtc-tlog@v0.1.0` notes as MTC -09 relative reference checkpoints. Independent policy selects the note SHA-256, CA and mirror ML-DSA-44 keys and roles, full log origin, the MTC -08 LF landmark publication digest and format, and the minimum trusted tree size. The verifier checks signed-note syntax, exact origin, canonical root and size, key IDs, individual timestamps and reconstructed binary MTC signatures before binding the certificate's subtree. Fixed offline originals contain CA-only, CA-plus-mirror, and signed unknown-extra lines, including a 256-byte unknown name alongside the valid CA signature. Negative cases separate source, signature, identity, quorum and publication failures.
+
 The [history vectors](vectors/history.json) constrain a fact-only decision over already authenticated status and issuer-authorization facts. `SATISFIED` is a history precondition, not a document-validation result. This fact resolver does not itself verify the raw records, archive completeness or AdES containers.
 
 This repository can be reviewed and used independently of the CertConcord framework. It does not require the framework's authority hierarchy, operation objects or deployment. The framework selects this work through a pinned dependency and adds its own integration policy.
