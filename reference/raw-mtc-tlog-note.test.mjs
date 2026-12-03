@@ -9,6 +9,30 @@ const vectors = JSON.parse(readFileSync(new URL('../vectors/raw-mtc-tlog-note-ca
 const decode = item => Buffer.from(item.base64, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const caLine = decode(corpus.original.caNote).toString('utf8').split('\n')[4];
+const embeddedUnknown = (original, expectedName, expectedKeyId, publicKeySpkiBase64) => {
+  const complete = decode(original);
+  const separator = complete.indexOf(Buffer.from('\n\n'));
+  assert(separator > 0);
+  const noteText = complete.subarray(0, separator + 1);
+  const signedLines = complete.subarray(separator + 2).toString('utf8').slice(0, -1).split('\n');
+  assert.equal(signedLines.length, 2);
+  const match = /^— ([^ ]+) ([A-Za-z0-9+/=]+)$/.exec(signedLines[1]);
+  assert(match);
+  const [, name, encoded] = match;
+  const payload = Buffer.from(encoded, 'base64');
+  assert.equal(name, expectedName);
+  assert.equal(payload.subarray(0, 4).toString('hex'), expectedKeyId);
+  const spki = Buffer.from(publicKeySpkiBase64, 'base64');
+  const key = createPublicKey({key: spki, format: 'der', type: 'spki'});
+  const derivedId = createHash('sha256').update(`${name}\n`)
+    .update(Buffer.from([1])).update(spki.subarray(-32)).digest().subarray(0, 4);
+  assert(derivedId.equals(payload.subarray(0, 4)));
+  assert.equal(verify(null, noteText, key, payload.subarray(4)), true);
+  const changedSignature = Buffer.from(payload.subarray(4));
+  changedSignature[0] ^= 1;
+  assert.equal(verify(null, noteText, key, changedSignature), false);
+  return {noteText, signature: payload.subarray(4)};
+};
 const replacePayload = (note, lineIndex, change) => {
   const lines = note.toString('utf8').split('\n');
   const [prefix, encoded] = lines[lineIndex].split(/ (?=[A-Za-z0-9+/=]+$)/);
@@ -95,14 +119,16 @@ test('retained note bytes, message and signatures are independent originals', ()
     assert.equal(verify(null, decode(corpus.original[`${role}Message`]), key,
       signature), true);
   }
-  const unknownKey = createPublicKey({key: Buffer.from(corpus.identities.unknownPublicKeySpkiBase64,
-    'base64'), format: 'der', type: 'spki'});
-  const unknownSpki = Buffer.from(corpus.identities.unknownPublicKeySpkiBase64, 'base64');
-  assert.equal(createHash('sha256').update(`${corpus.identities.unknownName}\n`)
-    .update(Buffer.from([1])).update(unknownSpki.subarray(12))
-    .digest().subarray(0, 4).toString('hex'), corpus.identities.unknownKeyIdHex);
-  assert.equal(verify(null, decode(corpus.original.noteText), unknownKey,
-    decode(corpus.original.unknownSignature)), true);
+  const shortUnknown = embeddedUnknown(corpus.original.caUnknownNote,
+    corpus.identities.unknownName, corpus.identities.unknownKeyIdHex,
+    corpus.identities.unknownPublicKeySpkiBase64);
+  assert(shortUnknown.noteText.equals(decode(corpus.original.noteText)));
+  assert(shortUnknown.signature.equals(decode(corpus.original.unknownSignature)));
+  const longUnknown = embeddedUnknown(corpus.original.caLongUnknownNote,
+    corpus.identities.longUnknownName, corpus.identities.longUnknownKeyIdHex,
+    corpus.identities.longUnknownPublicKeySpkiBase64);
+  assert(longUnknown.noteText.equals(shortUnknown.noteText));
+  assert.equal(Buffer.byteLength(corpus.identities.longUnknownName, 'utf8'), 256);
 });
 
 test('native note bytes are captured before an admitted policy getter runs', () => {

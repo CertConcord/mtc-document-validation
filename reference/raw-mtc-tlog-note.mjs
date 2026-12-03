@@ -77,8 +77,8 @@ function parseNote(note, origin, admitted) {
   const seen = new Set(), signatures = [];
   for (const line of lines) {
     const match = /^— ([^ ]+) ([A-Za-z0-9+/=]+)$/.exec(line);
-    if (!match || match[1].includes('+') || /\p{White_Space}/u.test(match[1]) ||
-        Buffer.byteLength(match[1], 'utf8') > 255) fail('MTC_NOTE_FORMAT');
+    if (!match || match[1].includes('+') || /\p{White_Space}/u.test(match[1]))
+      fail('MTC_NOTE_FORMAT');
     const payload = canonicalBase64(match[2]);
     if (payload.length < 4) fail('MTC_NOTE_FORMAT');
     const identity = `${match[1]}\0${payload.subarray(0, 4).toString('hex')}`;

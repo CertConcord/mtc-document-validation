@@ -4,6 +4,8 @@
     {"id":"note-ca-direct","note":"caNote","onlyCa":true,"expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-ca-mirror-direct","note":"caMirrorNote","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-unknown-extra","note":"caUnknownNote","onlyCa":true,"expected":"RELATIVE_ISSUANCE_BOUND"},
+    {"id":"note-long-unknown-extra","note":"caLongUnknownNote","onlyCa":true,"expected":"RELATIVE_ISSUANCE_BOUND"},
+    {"id":"note-long-unknown-only","note":"caLongUnknownNote","onlyCa":true,"mutation":"remove-ca","expected":"MTC_CHECKPOINT_QUORUM"},
     {"id":"note-unknown-shared-name","note":"caUnknownNote","onlyCa":true,"mutation":"unknown-shared-name","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-sixteen-signatures","note":"caNote","onlyCa":true,"mutation":"sixteen-signatures","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-required-mirror-missing","note":"caNote","expected":"MTC_CHECKPOINT_QUORUM"},

@@ -3,6 +3,8 @@
     {"id":"note-ca-direct","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-ca-mirror-direct","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-unknown-extra","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
+    {"id":"note-long-unknown-extra","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
+    {"id":"note-long-unknown-only","component":"raw-mtc-tlog-note","expected":"MTC_CHECKPOINT_QUORUM"},
     {"id":"note-unknown-shared-name","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-sixteen-signatures","component":"raw-mtc-tlog-note","expected":"RELATIVE_ISSUANCE_BOUND"},
     {"id":"note-required-mirror-missing","component":"raw-mtc-tlog-note","expected":"MTC_CHECKPOINT_QUORUM"},
