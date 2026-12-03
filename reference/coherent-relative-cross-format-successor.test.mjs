@@ -21,6 +21,11 @@ const publicKey=id=>createPublicKey({key:b64(transfer.policyKeys[id]),
   format:'der',type:'spki'});
 const domain={handoff:Buffer.from('MTC-DV-TRANSFER-HANDOFF-v1\0','ascii'),
   observation:Buffer.from('MTC-DV-TRANSFER-OBSERVATION-v1\0','ascii')};
+const firstAdmitted={selectedAt:1796083208,retiredAt:1796083210,
+  documentThrough:1796083330,
+  setSha256:{
+    pades:'38ad2ff93f6429c7d94adc12706eddfd9421a185ee185348c4d37fc00b469556',
+    jades:'9a7f0fa10ecda706807e50fc7c04ba696727629168556ffb445d629ee9c3061d'}};
 const admitted={selectedAt:1796083221,manifestDeclaredAt:1796083220,
   setSha256:{
     pades:'30158c78af63b01d1d901ce949fd71b4b5ee7819b80c756dc030341ca4bb8084',
@@ -90,9 +95,21 @@ test('two original 30-to-31 sets retain the first signed records and bind signed
     const next=JSON.parse(newRaw.toString('utf8'));
     const original=selected.manifestOriginal;
     const manifest=source.formats[format].manifest;
+    const manifestRow=JSON.parse(b64(manifest.rawBase64).toString('utf8'));
+    const firstHandoff=handoff(prior.handoffs.first);
+    const firstRow=JSON.parse(firstHandoff.raw.toString('utf8'));
+    const firstObserved=observation(prior.observations.first);
+    const firstObservation=JSON.parse(firstObserved.raw.toString('utf8'));
+    const secondRow=JSON.parse(b64(selected.signedRecords.secondHandoff.rawBase64).toString('utf8'));
+    const secondObservation=JSON.parse(b64(selected.signedRecords.secondObservation.rawBase64).toString('utf8'));
     const manifestKey=createPublicKey({key:b64(source.formats[format]
       .policy.inventoryPublicKeySpkiBase64),format:'der',type:'spki'});
     assert.equal(sha(oldRaw),selected.oldSetSha256);
+    assert.equal(sha(oldRaw),firstAdmitted.setSha256[format]);
+    assert.equal(prior.requiredSetSha256,firstAdmitted.setSha256[format]);
+    assert.equal(oldSet.selectedAt,firstAdmitted.selectedAt);
+    assert.equal(prior.retiredAt,firstAdmitted.retiredAt);
+    assert.equal(prior.documentThrough,firstAdmitted.documentThrough);
     assert.equal(sha(newRaw),selected.successorSet.sha256);
     assert.equal(selected.successorSet.sha256,admitted.setSha256[format]);
     assert.equal(newRaw.length,selected.successorSet.bytes);
@@ -113,9 +130,25 @@ test('two original 30-to-31 sets retain the first signed records and bind signed
     assert.equal(next.items.find(item=>item.id==='retirement-manifest').sha256,original.sha256);
     assert.equal(prior.handoffs.first.rawSha256,selected.firstHandoffRawSha256);
     assert.equal(prior.observations.first.rawSha256,selected.firstObservationRawSha256);
-    assert(fixture.claimedTimes.firstAcceptance<fixture.claimedTimes.manifestDeclaration);
-    assert(fixture.claimedTimes.manifestDeclaration<next.selectedAt);
-    assert(next.selectedAt<fixture.claimedTimes.secondAcceptance);
+    assert.equal(firstRow.acceptedAt,fixture.claimedTimes.firstAcceptance);
+    assert.equal(firstObservation.observedAt,fixture.claimedTimes.firstAcceptance);
+    assert.equal(secondRow.acceptedAt,fixture.claimedTimes.secondAcceptance);
+    assert.equal(secondObservation.observedAt,fixture.claimedTimes.secondAcceptance);
+    assert.equal(manifestRow.declaredAt,fixture.claimedTimes.manifestDeclaration);
+    assert.equal(manifestRow.declaredAt,admitted.manifestDeclaredAt);
+    assert.equal(firstRow.requiredSetSha256,firstAdmitted.setSha256[format]);
+    assert.equal(firstObservation.requiredSetSha256,firstAdmitted.setSha256[format]);
+    assert.equal(secondRow.requiredSetSha256,admitted.setSha256[format]);
+    assert.equal(secondObservation.requiredSetSha256,admitted.setSha256[format]);
+    assert(firstRow.acceptedAt<manifestRow.declaredAt);
+    assert(manifestRow.declaredAt<next.selectedAt);
+    assert(next.selectedAt<secondRow.acceptedAt);
+    for(const [id,sig] of [[firstRow.fromId,firstHandoff.predecessorSignature],
+      [firstRow.toId,firstHandoff.successorSignature]])
+      assert(verify(null,Buffer.concat([domain.handoff,firstHandoff.raw]),
+        publicKey(id),sig),`${format}: first handoff ${id}`);
+    assert(verify(null,Buffer.concat([domain.observation,firstObserved.raw]),
+      publicKey('observer'),firstObserved.signature),`${format}: first observation`);
     for(const item of next.items)
       assert.equal(sha(material[format][item.id]),item.sha256,`${format}: ${item.id}`);
     for(const [name,item] of Object.entries(selected.signedRecords)){
@@ -123,13 +156,18 @@ test('two original 30-to-31 sets retain the first signed records and bind signed
       const row=JSON.parse(raw.toString('utf8'));
       assert.equal(raw.length,item.rawBytes,name);
       assert.equal(sha(raw),item.rawSha256,name);
-      if(item.signatureBase64)
+      assert.equal(row.requiredSetSha256,admitted.setSha256[format],name);
+      if(item.signatureBase64){
+        assert.equal(row.observedAt,fixture.claimedTimes.secondAcceptance,name);
         assert(verify(null,Buffer.concat([domain.observation,raw]),
           publicKey('observer'),b64(item.signatureBase64)),name);
-      else for(const [id,sig] of [[row.fromId,item.predecessorSignatureBase64],
-        [row.toId,item.successorSignatureBase64]])
-        assert(verify(null,Buffer.concat([domain.handoff,raw]),
-          publicKey(id),b64(sig)),`${name}: ${id}`);
+      }else{
+        assert.equal(row.acceptedAt,fixture.claimedTimes.secondAcceptance,name);
+        for(const [id,sig] of [[row.fromId,item.predecessorSignatureBase64],
+          [row.toId,item.successorSignatureBase64]])
+          assert(verify(null,Buffer.concat([domain.handoff,raw]),
+            publicKey(id),b64(sig)),`${name}: ${id}`);
+      }
     }
   }
 });
@@ -175,9 +213,9 @@ function replay(format,variation){
   if(variation==='future-at-first')supplied.push({handoffId:oldHandoffId,
     itemId:'retirement-manifest',bytes:material[format]['retirement-manifest']});
   const policy={initialCustodianId:'issuer',observerId:'observer',
-    selectedAt:oldSet.selectedAt,retiredAt:prior.retiredAt,
-    documentThrough:prior.documentThrough,
-    requiredSetSha256:selected.oldSetSha256,
+    selectedAt:firstAdmitted.selectedAt,retiredAt:firstAdmitted.retiredAt,
+    documentThrough:firstAdmitted.documentThrough,
+    requiredSetSha256:firstAdmitted.setSha256[format],
     custodianKeys:['issuer','archive-A','archive-B'].map(id=>({id,
       publicKeySpkiBase64:transfer.policyKeys[id]})),
     observerPublicKeySpkiBase64:transfer.policyKeys.observer,
@@ -210,7 +248,13 @@ for(const row of cases.cases)test(row.id,()=>{
       row.expectedObservation==='INDETERMINATE'?'INDETERMINATE':'BOUND_CLAIMS');
   assert.equal(result.requiredItemCount,31);
   assert.equal(result.successorSetSha256,fixture.formats[format].successorSet.sha256);
-  if(row.expectedReason)
-    assert([...result.responsibility.reasons,...result.observationClaims.reasons]
-      .some(item=>item.code===row.expectedReason),row.id);
+  const secondId=variation==='old-second'?
+    JSON.parse(b64(transfer.formats[format].handoffs.second.rawBase64).toString('utf8')).id:
+    JSON.parse(b64(fixture.formats[format].signedRecords.secondHandoff.rawBase64).toString('utf8')).id;
+  if(row.expectedResponsibilityReason)
+    assert(result.responsibility.reasons.some(item=>item.handoffId===secondId&&
+      item.code===row.expectedResponsibilityReason),`${row.id}: responsibility reason`);
+  if(row.expectedObservationReason)
+    assert(result.observationClaims.reasons.some(item=>item.handoffId===secondId&&
+      item.code===row.expectedObservationReason),`${row.id}: observation reason`);
 });
