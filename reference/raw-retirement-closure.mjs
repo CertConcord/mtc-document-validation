@@ -267,9 +267,14 @@ export function assessRetirementChain({policy,publication,chain,retrieved,checkA
 // Continue a retained version-1 inventory with version-2 links. The original
 // first link keeps its own signing domain and exact raw bytes.
 export function assessRetirementBridge({policy,publication,chain,retrieved,checkAt,transfers}){
-  if(!Array.isArray(chain)||chain.length<2)fail('RETIREMENT_INPUT');
+  let count;
+  try{
+    if(!Array.isArray(chain))fail('RETIREMENT_INPUT');
+    count=chain.length;
+  }catch{fail('RETIREMENT_INPUT');}
+  if(!Number.isSafeInteger(count)||count<2)fail('RETIREMENT_INPUT');
   const manifests=[];
-  for(let i=0,n=chain.length;i<n;i++)manifests.push(chain[i]);
+  for(let i=0;i<count;i++)manifests.push(chain[i]);
   return close({policy,publication,retrieved,checkAt,transfers},manifests,2,true);
 }
 

@@ -26,7 +26,7 @@ test('retirement bridge case IDs and source bytes are pinned', () => {
   assert.equal(cases.format, 'original-cross-format-retirement-bridge-cases-v1');
   assert.equal(cases.sourceCorpus,
     'vectors/coherent-relative-cross-format-retirement-bridge.json');
-  assert.equal(cases.cases.length, 20);
+  assert.equal(cases.cases.length, 22);
   assert.equal(new Set(cases.cases.map(row => row.id)).size, cases.cases.length);
 });
 
@@ -47,6 +47,10 @@ function originals(format) {
 function input(format) {
   const selected = bridge.formats[format];
   const prior = previous.formats[format];
+  assert.equal(selected.finalArchivePublicKeySpkiBase64,
+    repeated.policyKeys['archive-D']);
+  assert.equal(selected.observerPublicKeySpkiBase64,
+    transfer.policyKeys.observer);
   const policy = structuredClone(prior.retirementPolicy);
   policy.required.push({id: 'retirement-manifest', role: 'retirement-manifest'});
   policy.required.push({id: 'custody-audit', role: 'preservation-evidence'});
@@ -54,9 +58,9 @@ function input(format) {
     {archiveId: policy.archiveId,
       archivePublicKeySpkiBase64: policy.archivePublicKeySpkiBase64},
     {archiveId: 'archive-D',
-      archivePublicKeySpkiBase64: selected.finalArchivePublicKeySpkiBase64}];
+      archivePublicKeySpkiBase64: repeated.policyKeys['archive-D']}];
   policy.transferObservers = [{observerId: 'observer',
-    observerPublicKeySpkiBase64: selected.observerPublicKeySpkiBase64}];
+    observerPublicKeySpkiBase64: transfer.policyKeys.observer}];
   policy.requiredObservers = 1;
   const values = originals(format);
   const receipts = selected.receipts;
@@ -112,7 +116,7 @@ function custodyInput(format) {
     handoffs, observations, supplied, s3};
 }
 
-test('retirement bridge preserves original v1 bytes and independent audit signatures', () => {
+test('retirement bridge preserves original v1 bytes and independently admitted keys', () => {
   assert.equal(bridge.format, 'original-cross-format-retirement-v1-v2-bridge-v1');
   for (const format of ['pades', 'jades']) {
     const selected = bridge.formats[format];
@@ -133,12 +137,48 @@ test('retirement bridge preserves original v1 bytes and independent audit signat
     const audit = repeated.formats[format].audit;
     const auditRaw = b64(audit.rawBase64), signature = b64(audit.signatureBase64);
     assert.equal(sha(Buffer.concat([auditRaw, signature])), selected.auditSha256);
-    const admitted = input(format).policy.transferObservers[0].observerPublicKeySpkiBase64;
+    const admitted = transfer.policyKeys.observer;
     assert.equal(admitted, repeated.formats[format].audit.signerPublicKeySpkiBase64);
     assert.equal(verify(null, Buffer.concat([Buffer.from('MTC-DV-CUSTODY-AUDIT-v1\0'),
       auditRaw]), createPublicKey({key: b64(admitted), format: 'der', type: 'spki'}),
     signature), true);
+    const observation = selected.observation;
+    assert.equal(verify(null, Buffer.concat([Buffer.from('MTC-DV-TRANSFER-OBSERVATION-v1\0'),
+      b64(observation.rawBase64)]),
+    createPublicKey({key: b64(admitted), format: 'der', type: 'spki'}),
+    b64(observation.signatureBase64)), true);
+    for (const receipt of Object.values(selected.receipts)) {
+      assert.equal(verify(null, Buffer.concat([Buffer.from('MTC-DV-ARCHIVE-RETRIEVAL-v1\0'),
+        b64(receipt.rawBase64)]),
+      createPublicKey({key: b64(repeated.policyKeys['archive-D']),
+        format: 'der', type: 'spki'}), b64(receipt.signatureBase64)), true);
+    }
   }
+});
+
+test('retirement bridge captures one safe chain length before reading entries', () => {
+  const good = input('pades');
+  let reads = 0;
+  good.chain = new Proxy(good.chain, {get(target, name, receiver) {
+    if (name === 'length') return ++reads === 1 ? 2 : 1;
+    return Reflect.get(target, name, receiver);
+  }});
+  assert.equal(assessRetirementBridge(good).decision,
+    'BOUND_RETIREMENT_RETRIEVAL_CLAIMS');
+  assert.equal(reads, 1);
+  for (const length of [0, 1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const invalid = input('pades');
+    invalid.chain = new Proxy(invalid.chain, {get(target, name, receiver) {
+      return name === 'length' ? length : Reflect.get(target, name, receiver);
+    }});
+    assert.throws(() => assessRetirementBridge(invalid), {code: 'RETIREMENT_INPUT'});
+  }
+  const thrown = input('pades');
+  thrown.chain = new Proxy(thrown.chain, {get(target, name, receiver) {
+    if (name === 'length') throw new Error('length unavailable');
+    return Reflect.get(target, name, receiver);
+  }});
+  assert.throws(() => assessRetirementBridge(thrown), {code: 'RETIREMENT_INPUT'});
 });
 
 for (const format of ['pades', 'jades']) {
@@ -205,6 +245,22 @@ for (const format of ['pades', 'jades']) {
     replaced.chain[0] = envelope(previous.formats[other].manifest);
     assert.throws(() => assessRetirementBridge(replaced),
       {code: 'RETIREMENT_CHAIN_BROKEN'});
+  });
+  test(`${format} signed v2 cannot substitute the v1 JSON digest for its signed original`, () => {
+    const selected = bridge.formats[format];
+    const wrong = input(format);
+    const v2 = JSON.parse(b64(selected.wrongPriorOriginalManifest.rawBase64));
+    assert.equal(v2.previousInventorySha256, selected.priorRawSha256);
+    assert.equal(v2.items.find(item => item.id === 'retirement-manifest').sha256,
+      selected.priorRawSha256);
+    assert.equal(verify(null, Buffer.concat([Buffer.from('MTC-DV-RETIREMENT-MANIFEST-v2\0'),
+      b64(selected.wrongPriorOriginalManifest.rawBase64)]),
+    createPublicKey({key: b64(wrong.policy.inventoryPublicKeySpkiBase64),
+      format: 'der', type: 'spki'}),
+    b64(selected.wrongPriorOriginalManifest.signatureBase64)), true);
+    wrong.chain[1] = envelope(selected.wrongPriorOriginalManifest);
+    assert.throws(() => assessRetirementBridge(wrong),
+      {code: 'RETIREMENT_CHAIN_SCOPE_CHANGED'});
   });
   test(`${format} selected-set digest and archive receipts keep their signing domains`, () => {
     const selected = bridge.formats[format];

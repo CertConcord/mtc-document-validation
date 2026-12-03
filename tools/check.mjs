@@ -1860,7 +1860,8 @@ for(const [format,selected] of Object.entries(retirementBridge.formats)){
     selected.priorOriginalSha256);
   assert.equal(row.items.find(item=>item.id==='custody-audit').sha256,
     repeated.formats[format].audit.sha256);
-  for(const item of [selected.wrongLinkManifest,selected.transfer,
+  for(const item of [selected.wrongLinkManifest,selected.wrongPriorOriginalManifest,
+    selected.transfer,
     selected.wrongDomainTransfer,selected.observation,selected.wrongSignerReceipt,
     ...Object.values(selected.receipts)]){
     assert.equal(hash(Buffer.from(item.rawBase64,'base64')),item.rawSha256);
