@@ -290,7 +290,21 @@ export function assessRotatingRetirementChain({policy,publication,chain,retrieve
   return close({policy,publication,retrieved,checkAt,transfers},manifests,3);
 }
 
-function close({policy,publication,retrieved,checkAt,transfers},manifests,version,bridge=false){
+// Continue a retained version-1 inventory through version 2 and rotating version-3
+// links. Each successor retains its predecessor's complete signed original.
+export function assessRotatingRetirementBridge({policy,publication,chain,retrieved,checkAt,transfers}){
+  let count;
+  try{
+    if(!Array.isArray(chain))fail('RETIREMENT_INPUT');
+    count=chain.length;
+  }catch{fail('RETIREMENT_INPUT');}
+  if(!Number.isSafeInteger(count)||count<4)fail('RETIREMENT_INPUT');
+  const manifests=[];
+  for(let i=0;i<count;i++)manifests.push(chain[i]);
+  return close({policy,publication,retrieved,checkAt,transfers},manifests,3,false,true);
+}
+
+function close({policy,publication,retrieved,checkAt,transfers},manifests,version,bridge=false,rotatedBridge=false){
   const renewal=version>1;
   if(!policy||!Array.isArray(retrieved))
     fail('RETIREMENT_INPUT');
@@ -359,7 +373,8 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
   const retired=[];
   let pending=null;
   for(const [index,envelope] of manifests.entries()){
-    const linkVersion=bridge&&index===0?1:version;
+    const linkVersion=rotatedBridge?(index===0?1:index===1?2:3):
+      bridge&&index===0?1:version;
     const domain=domains[linkVersion],order=orders[linkVersion];
     let claim;
     try{claim=signed(envelope,domain,current,order,'RETIREMENT_MANIFEST');}
@@ -370,7 +385,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       throw error;
     }
     claims.push(claim);
-    if(version!==3)continue;
+    if(linkVersion!==3)continue;
     const next=claim.record.nextInventoryKeySpkiSha256;
     if(next===null)continue;
     if(!hex(next))fail('RETIREMENT_MANIFEST');
@@ -389,7 +404,9 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
     current=nextKey.parsed;
   }
   for(const [index,{record:c}] of claims.entries()){
-    if(c.version!==(bridge&&index===0?1:version)||c.profileId!==profileId||c.issuerId!==issuerId||
+    const linkVersion=rotatedBridge?(index===0?1:index===1?2:3):
+      bridge&&index===0?1:version;
+    if(c.version!==linkVersion||c.profileId!==profileId||c.issuerId!==issuerId||
        c.logId!==logId||c.retiredAt!==retiredAt||
        c.documentThrough!==documentThrough||!time(c.declaredAt)||
        c.declaredAt<retiredAt||c.declaredAt<witness.observedAt||
@@ -404,7 +421,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
          item.id<=prior)fail('RETIREMENT_MANIFEST_SCOPE');
       prior=item.id;
     }
-    if(!renewal||bridge&&index===0)continue;
+    if(!renewal||(bridge||rotatedBridge)&&index===0)continue;
     const previous=index?claims[index-1]:null;
     if(c.sequence!==index||c.previousInventorySha256!==(previous?sha(previous.raw):null)||
        (previous&&c.declaredAt<=previous.record.declaredAt))fail('RETIREMENT_CHAIN_BROKEN');
@@ -416,10 +433,17 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
       if(kept.retainThrough<old.retainThrough)fail('RETIREMENT_CHAIN_RETENTION_SHORTENED');
     }
     const before=new Set(previous.record.items.map(item=>item.id));
-    const priorOriginal=bridge&&index===1?sha(Buffer.concat([
+    const priorOriginal=(bridge&&index===1||rotatedBridge)?sha(Buffer.concat([
       previous.raw,previous.signature])):null;
+    const priorOriginalId=rotatedBridge&&index>1?`retirement-manifest:${index-1}`:
+      'retirement-manifest';
+    if(rotatedBridge){
+      const retained=now.get(priorOriginalId);
+      if(!retained||retained.role!=='retirement-manifest'||
+         retained.sha256!==priorOriginal)fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
+    }
     if(c.items.some(item=>!before.has(item.id)&&item.role!=='preservation-evidence'&&
-        !(priorOriginal&&item.id==='retirement-manifest'&&
+        !(priorOriginal&&item.id===priorOriginalId&&
           item.role==='retirement-manifest'&&item.sha256===priorOriginal)))
       fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
   }
