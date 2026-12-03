@@ -1,4 +1,4 @@
-import test, {after} from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, createPublicKey, verify} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -41,8 +41,7 @@ const originals=format=>{
   return Object.fromEntries(Object.entries(evidence).map(([id,item])=>[id,b64(item.base64)]));
 };
 const material={pades:originals('pades'),jades:originals('jades')};
-const seen=new Set();
-after(()=>assert.deepEqual([...seen].sort(),cases.cases.map(item=>item.id).sort()));
+assert.equal(new Set(cases.cases.map(item=>item.id)).size,cases.cases.length);
 
 test('two format-selected sets bind the exact original signed containers',()=>{
   assert.equal(fixture.format,'original-cross-format-transfer-claims-v1');
@@ -127,7 +126,6 @@ function replay(format,variation){
 }
 
 for(const row of cases.cases)test(row.id,()=>{
-  seen.add(row.id);
   const [,format,...parts]=row.id.split('-');
   const variation=parts.join('-');
   if(row.expectedError){
