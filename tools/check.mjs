@@ -1774,7 +1774,7 @@ for(const [format,selected] of Object.entries(newTimestamp.formats)){
   assert.equal(hash(manifestOriginal),selected.newOriginals['retirement-manifest'].sha256);
   assert.equal(hash(manifestOriginal),next.items.find(item=>
     item.id==='retirement-manifest').sha256);
-  assert.equal(Object.keys(selected.receipts).length,35);
+  assert.equal(Object.keys(selected.receipts).length,34);
   for(const [id,receipt] of Object.entries(selected.receipts)){
     const raw=Buffer.from(receipt.rawBase64,'base64');
     const signed=Buffer.from(receipt.signatureBase64,'base64');

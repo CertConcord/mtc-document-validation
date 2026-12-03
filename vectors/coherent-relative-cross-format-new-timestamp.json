@@ -392,12 +392,6 @@
           "signatureBase64": "/VAPXY84DzmFB69M8OAEvrPaH4Zdxw7QhBrdOsWHb+qwXtxP1GczfeX+QzwC/49LeG9x2fj1rbXyURIqNaoZBA==",
           "rawSha256": "c5573429f8b49cd799a7065921abc8ccabaeb529d872f980cd3a0acd5f4aa112",
           "signatureSha256": "48602009729cb7d07fbbd2d1abf57b2ca62f7f1209d49d665dcd2a44e4ae1200"
-        },
-        "retirement-manifest": {
-          "rawBase64": "eyJ2ZXJzaW9uIjoxLCJhcmNoaXZlSWQiOiJyZWxhdGl2ZS1jcm9zcy1mb3JtYXQtYXJjaGl2ZS1wYWRlcyIsIml0ZW1JZCI6InJldGlyZW1lbnQtbWFuaWZlc3QiLCJzaGEyNTYiOiIyY2I1Zjg5MDlhYzU2NTQzYjdhZTE4Y2M5Zjg2YmQ0OGU1MzhiMzI0YmNiYTdjZDhkYzdkOTRlNTViM2Q4YWE1Iiwib2JzZXJ2ZWRBdCI6MTc5NjA4MzIzMH0=",
-          "signatureBase64": "AO1XiB8vLVx8E/v0PLhPooD2zeB7LhSxX/eI+A0C3RA+GfQ1U+gheaD3xISlJurZNEr/6BVKICx6m1dtKGtcAQ==",
-          "rawSha256": "a2ae1bacad55e54509edb17a2c83f544e24e5ba304770c473f03a1d93be97357",
-          "signatureSha256": "c8df84326c43355f3bfaef84e15de64875a84ef0cc09b4000e5805689f449322"
         }
       },
       "successorSet": {
@@ -815,12 +809,6 @@
           "signatureBase64": "2utjJAgCebMy9C+MTVW6ypK76S8P1IassVeGZeVySgTQbwj+fPY70CVnz9zYiqTXQmp3z8SYH4MjwEPeHLaxAg==",
           "rawSha256": "0f0b4b6ac871ed02a3625896952a202786305ed4e0e52d22e84b21c25835b1ee",
           "signatureSha256": "652af2034755e0f2234e765312b98f1c5dfb165b005eaf8207311f3a4674de5c"
-        },
-        "retirement-manifest": {
-          "rawBase64": "eyJ2ZXJzaW9uIjoxLCJhcmNoaXZlSWQiOiJyZWxhdGl2ZS1jcm9zcy1mb3JtYXQtYXJjaGl2ZS1qYWRlcyIsIml0ZW1JZCI6InJldGlyZW1lbnQtbWFuaWZlc3QiLCJzaGEyNTYiOiI0YmU5NDJiZmU4OTA0ODZhN2NlNTU3NTY4NmQ0ODI4OTUxMzljZDY0YjNkYzkyNjM4OWU1Njc1OTEwMWNiZWVkIiwib2JzZXJ2ZWRBdCI6MTc5NjA4MzIzMH0=",
-          "signatureBase64": "bq/Xbjk5eOxzAUCTHloBTu6SRNSCirAKk+2GKmAryyGqbPijJMqTOOuWebzq4oy2fJ5TscJQWRBTxw/2FufLCQ==",
-          "rawSha256": "8c9e3477b2e6c58799cd30f270d213ebf21ca8b9a036d2c3616ae814b6a9a773",
-          "signatureSha256": "ba290d25d83cd23da52009646ccff41a60c092d3819fc6bfea275248f729cb32"
         }
       },
       "successorSet": {

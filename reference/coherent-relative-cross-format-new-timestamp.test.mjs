@@ -214,6 +214,8 @@ for (const format of ['pades', 'jades']) {
     assert.equal(oldSet.items.length, 30);
     assert.equal(next.items.length, 35);
     assert.equal(manifest.items.length, 34);
+    assert.equal(Object.keys(selected.receipts).length, 34);
+    assert.deepEqual(Object.keys(selected.receipts).sort(), manifest.items.map(item => item.id));
     assert.deepEqual(next.items.filter(item => oldSet.items.some(old => old.id === item.id)), oldSet.items);
     assert.equal(next.previousSetSha256, fixed.old[format]);
     assert.equal(next.selectedAt, 1796083222);
