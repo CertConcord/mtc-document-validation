@@ -86,7 +86,7 @@ test('mixed key continuity source, case IDs and signatures are pinned',()=>{
   assert.equal(cases.sourceCorpus,
     'vectors/coherent-relative-cross-format-retirement-key-continuity.json');
   assert.equal(new Set(cases.cases.map(x=>x.id)).size,cases.cases.length);
-  assert.equal(cases.cases.length,28);
+  assert.equal(cases.cases.length,32);
   assert.deepEqual(central.cases.filter(x=>x.component===
     'coherent-relative-cross-format-retirement-key-continuity')
     .map(x=>[x.id,x.expected]),cases.cases.map(x=>[x.id,x.expected]));
@@ -151,6 +151,17 @@ for(const format of ['pades','jades']){
     assert.equal(result.transferCount,1);
     assert.equal(result.pendingInventoryKeySpkiSha256,null);
     assert.deepEqual(result.reasons,[]);
+  });
+  test(`${id} admitted rotation keys are read once through archive role checks`,()=>{
+    const candidate=input(format);
+    const admitted=candidate.policy.inventoryRotationKeys;
+    let reads=0;
+    Object.defineProperty(candidate.policy,'inventoryRotationKeys',{
+      get(){reads++;return reads===1?admitted:[];}
+    });
+    assert.equal(assessRotatingRetirementBridge(candidate).decision,
+      'BOUND_RETIREMENT_RETRIEVAL_CLAIMS');
+    assert.equal(reads,1);
   });
   test(`${id} chain length is captured once and bounded`,()=>{
     const good=input(format);let reads=0;
@@ -264,6 +275,12 @@ for(const vector of cases.cases)test(vector.id,()=>{
     case 'wrong-first-sequence':candidate.chain[2]=envelope(selected.wrongFirstSequence);break;
     case 'old-key-after-rotation':candidate.chain[3]=envelope(selected.oldKeyFinal);break;
     case 'unknown-rotation-key':candidate.policy.inventoryRotationKeys=[];break;
+    case 'rotation-key-is-successor-archive':
+      candidate.policy.archiveSuccession[1].archivePublicKeySpkiBase64=
+        selected.newInventoryPublicKeySpkiBase64;break;
+    case 'rotation-key-is-observer':
+      candidate.policy.transferObservers[0].observerPublicKeySpkiBase64=
+        selected.newInventoryPublicKeySpkiBase64;break;
     case 'v2-original-missing':case 'v3-original-missing':
       candidate.retrieved=candidate.retrieved.filter(x=>x.id!==priorId);break;
     case 'v2-original-substituted':case 'v3-original-substituted':

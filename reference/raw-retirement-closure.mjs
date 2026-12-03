@@ -117,7 +117,7 @@ function rotationPolicy(policy,keys){
 // The archive that closes a renewal chain. Without archiveSuccession it is the
 // policy's archive. With it, each next archive took custody by a section 5.3 handoff that both
 // archives signed, naming the inventory latest declared at its acceptance and all of its items.
-function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
+function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey,rotation){
   const succession=policy.archiveSuccession;
   if(succession===undefined){
     if(transfers!==undefined)fail('RETIREMENT_INPUT');
@@ -133,7 +133,8 @@ function archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey){
   if(archives[0].archiveId!==policy.archiveId||!archives[0].der.equals(archiveKey.der))fail('RETIREMENT_INPUT');
   if(new Set(archives.map(x=>x.archiveId)).size!==archives.length)fail('RETIREMENT_INPUT');
   // Every archive key differs from every other key of the closure.
-  const rotationDer=(Array.isArray(policy.inventoryRotationKeys)?policy.inventoryRotationKeys:[]).map(v=>key(v).der);
+  const rotationDer=rotation?[...rotation.keys.values()].map(value=>value.der):
+    (Array.isArray(policy.inventoryRotationKeys)?policy.inventoryRotationKeys:[]).map(v=>key(v).der);
   const others=[keys[0],keys[2],keys[3],...keys.slice(4),...rotationDer];
   for(let i=1;i<archives.length;i++)
     if([...others,...archives.slice(0,i).map(x=>x.der)].some(k=>k.equals(archives[i].der)))fail('RETIREMENT_KEY');
@@ -447,7 +448,7 @@ function close({policy,publication,retrieved,checkAt,transfers},manifests,versio
           item.role==='retirement-manifest'&&item.sha256===priorOriginal)))
       fail('RETIREMENT_CHAIN_SCOPE_CHANGED');
   }
-  const closing=renewal?archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey):
+  const closing=renewal?archiveTransfers(policy,transfers,claims,checkAt,keys,archiveKey,rotation):
     (transfers===undefined&&policy.archiveSuccession===undefined?null:fail('RETIREMENT_INPUT'));
   const closingId=closing?closing.archiveId:archiveId,closingKey=closing?closing.key:archiveKey.parsed;
   const claim=claims[claims.length-1];
