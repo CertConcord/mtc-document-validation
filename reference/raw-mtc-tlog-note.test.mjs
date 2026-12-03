@@ -9,8 +9,7 @@ const vectors = JSON.parse(readFileSync(new URL('../vectors/raw-mtc-tlog-note-ca
 const decode = item => Buffer.from(item.base64, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const caLine = decode(corpus.original.caNote).toString('utf8').split('\n')[4];
-const embeddedUnknown = (original, expectedName, expectedKeyId, publicKeySpkiBase64) => {
-  const complete = decode(original);
+const extractUnknown = complete => {
   const separator = complete.indexOf(Buffer.from('\n\n'));
   assert(separator > 0);
   const noteText = complete.subarray(0, separator + 1);
@@ -20,6 +19,11 @@ const embeddedUnknown = (original, expectedName, expectedKeyId, publicKeySpkiBas
   assert(match);
   const [, name, encoded] = match;
   const payload = Buffer.from(encoded, 'base64');
+  return {noteText, name, encoded, payload};
+};
+const embeddedUnknown = (original, expectedName, expectedKeyId, publicKeySpkiBase64) => {
+  const complete = decode(original);
+  const {noteText, name, encoded, payload} = extractUnknown(complete);
   assert.equal(name, expectedName);
   assert.equal(payload.subarray(0, 4).toString('hex'), expectedKeyId);
   const spki = Buffer.from(publicKeySpkiBase64, 'base64');
@@ -28,9 +32,14 @@ const embeddedUnknown = (original, expectedName, expectedKeyId, publicKeySpkiBas
     .update(Buffer.from([1])).update(spki.subarray(-32)).digest().subarray(0, 4);
   assert(derivedId.equals(payload.subarray(0, 4)));
   assert.equal(verify(null, noteText, key, payload.subarray(4)), true);
-  const changedSignature = Buffer.from(payload.subarray(4));
-  changedSignature[0] ^= 1;
-  assert.equal(verify(null, noteText, key, changedSignature), false);
+  const changedPayload = Buffer.from(payload);
+  changedPayload[4] ^= 1;
+  const tampered = Buffer.from(complete.toString('utf8').replace(encoded,
+    changedPayload.toString('base64')), 'utf8');
+  const changed = extractUnknown(tampered);
+  assert(changed.noteText.equals(noteText));
+  assert.equal(changed.name, name);
+  assert.equal(verify(null, changed.noteText, key, changed.payload.subarray(4)), false);
   return {noteText, signature: payload.subarray(4)};
 };
 const replacePayload = (note, lineIndex, change) => {
