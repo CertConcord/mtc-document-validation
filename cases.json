@@ -3020,6 +3020,26 @@
     {"id":"cross-format-jades-wrong-document","expected":"REJECTED","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-jades-missing-document","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement"},
     {"id":"cross-format-jades-missing-receipt","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement"},
-    {"id":"cross-format-jades-detached-required","expected":"RETIREMENT_INPUT","component":"coherent-relative-cross-format-retirement"}
+    {"id":"cross-format-jades-detached-required","expected":"RETIREMENT_INPUT","component":"coherent-relative-cross-format-retirement"},
+    {"id":"transfer-pades-two-handoffs","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-cross-document","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-cross-archive-token","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-missing-document","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-missing-archive-token","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-missing-observation","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-signed-wrong-digest","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-gap","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-pades-old-cades-set","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-two-handoffs","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-cross-document","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-cross-archive-token","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-missing-document","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-missing-archive-token","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-missing-observation","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-signed-wrong-digest","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-gap","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-transfer"},
+    {"id":"transfer-jades-old-cades-set","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-transfer"}
   ]
 }
