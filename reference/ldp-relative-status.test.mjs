@@ -47,6 +47,9 @@ for (const vector of vectors.cases) test(vector.id, () => {
   const certificateDer = b64(source.certificates[certificate].certificate.base64);
   const issuerDer = b64(source.issuers.ca.base64);
   const proof = relative(certificate, vector.response);
+  if (vector.mtcRevision) proof.policy.mtcRevision = vector.mtcRevision;
+  if (vector.landmarkPublicationFormat !== undefined)
+    proof.policy.landmarkPublicationFormat = vector.landmarkPublicationFormat;
   const input = {certificateDer, relative: proof};
   if (vector.mutation === 'source-digest') proof.policy.landmarkPublicationSha256 = '0'.repeat(64);
   if (vector.mutation === 'uncopyable-policy') proof.policy.unsupportedValue = () => {};

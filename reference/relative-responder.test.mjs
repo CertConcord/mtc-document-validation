@@ -52,6 +52,18 @@ for (const vector of vectors.cases) test(vector.id, () => {
       input.responderRelative.referenceCheckpoint = {treeSize: 2, rootHash: Buffer.from(inputs[vector.responderRoot], 'hex')};
     if (vector.responderPublication) input.responderRelative.landmarkPublication = b64(inputs[vector.responderPublication]);
   }
+  if (vector.mtcRevision !== undefined) {
+    if (input.relative) input.relative.policy.mtcRevision = vector.mtcRevision;
+    else input.mtcPolicy.mtcRevision = vector.mtcRevision;
+    if (input.responderRelative?.policy) input.responderRelative.policy.mtcRevision = vector.mtcRevision;
+  }
+  if (vector.targetFormat !== undefined)
+    (input.relative?.policy ?? input.mtcPolicy).landmarkPublicationFormat = vector.targetFormat;
+  if (vector.responderFormat !== undefined && input.responderRelative?.policy)
+    input.responderRelative.policy.landmarkPublicationFormat = vector.responderFormat;
+  if (vector.responderFormat !== undefined && input.responderRelative && !input.responderRelative.policy)
+    input.responderRelative.policy = {...structuredClone(inputs.relativePolicy),
+      mtcRevision: vector.mtcRevision ?? '08', landmarkPublicationFormat: vector.responderFormat};
   const result = assessRawMtcStatus(input);
   if (vector.expected === 'GOOD') {
     assert.equal(result.status, 'GOOD');

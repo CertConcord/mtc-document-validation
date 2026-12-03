@@ -336,10 +336,14 @@ function captureMtcPolicy(value) {
     const x = value.revokedRanges[i];
     revokedRanges.push(x && {start: x.start, end: x.end});
   }
-  return {mtcRevision: value.mtcRevision, logHash: value.logHash,
-    representation: value.representation, minSerial: value.minSerial,
+  const mtcRevision = value.mtcRevision;
+  const representation = value.representation;
+  return {mtcRevision, logHash: value.logHash,
+    representation, minSerial: value.minSerial,
     maxSerial: value.maxSerial, caIdHex: value.caIdHex,
-    cosigners, requiredRoles, revokedRanges};
+    cosigners, requiredRoles, revokedRanges,
+    ...(mtcRevision === '09' && representation === 'relative'
+      ? {landmarkPublicationFormat: value.landmarkPublicationFormat} : {})};
 }
 
 // The direct MTC status path checks the original certificate's MTCProof before
@@ -434,7 +438,7 @@ function captureLdpResponderRelative(rr, copy) {
 function sameRelativePolicy(a, b) {
   const fields = ['mtcRevision', 'logHash', 'minSerial', 'maxSerial', 'representation',
     'landmarkPublicationSha256', 'landmarkAdmittedAt', 'minimumTrustedTreeSize',
-    'landmarkLogOrigin'];
+    'landmarkLogOrigin', 'landmarkPublicationFormat'];
   const roles = value => {
     if (!Array.isArray(value) || !value.every(role => typeof role === 'string')) return null;
     const unique = new Set(value);

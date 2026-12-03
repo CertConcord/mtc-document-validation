@@ -64,6 +64,14 @@ function statusInput() {
 for (const vector of cases.cases) test(vector.id, () => {
   const input = statusInput();
   const own = input.responderRelative;
+  if (vector.mtcRevision) {
+    input.relative.policy.mtcRevision = vector.mtcRevision;
+    own.policy.mtcRevision = vector.mtcRevision;
+  }
+  if (vector.targetFormat !== undefined)
+    input.relative.policy.landmarkPublicationFormat = vector.targetFormat;
+  if (vector.responderFormat !== undefined)
+    own.policy.landmarkPublicationFormat = vector.responderFormat;
   const reads = {};
   const oneRead = (object, field, later) => {
     const first = object[field];
@@ -166,6 +174,6 @@ for (const vector of cases.cases) test(vector.id, () => {
     for (const count of Object.values(reads)) assert.equal(count, 1);
   if (actual === 'GOOD') {
     assert.equal(result.status, 'GOOD');
-    assert.equal(result.mtcRevision, '08');
+    assert.equal(result.mtcRevision, vector.mtcRevision ?? '08');
   }
 });

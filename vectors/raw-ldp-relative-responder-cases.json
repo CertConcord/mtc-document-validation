@@ -4,6 +4,9 @@
   "statusCorpus": "raw-relative-responder.json",
   "cases": [
     {"id": "ldp-relative-responder-good", "expected": "GOOD"},
+    {"id": "mtc09-ldp-relative-responder-good", "mtcRevision": "09", "targetFormat": "mtc-08-section-6.4.3-lf", "responderFormat": "mtc-08-section-6.4.3-lf", "expected": "GOOD"},
+    {"id": "mtc09-ldp-relative-responder-missing-format", "mtcRevision": "09", "targetFormat": "mtc-08-section-6.4.3-lf", "expected": "MTC_POLICY"},
+    {"id": "mtc09-ldp-relative-responder-other-format", "mtcRevision": "09", "targetFormat": "mtc-08-section-6.4.3-lf", "responderFormat": "other-service-format", "expected": "MTC_POLICY"},
     {"id": "ldp-relative-responder-missing-receipt", "mutation": "missing-receipt", "expected": "RECEIPT_MISSING"},
     {"id": "ldp-relative-responder-bad-target-response", "mutation": "bad-target-response", "expected": "MTC_CHECKPOINT_SIGNATURE"},
     {"id": "ldp-relative-responder-bad-own-checkpoint", "mutation": "bad-responder-checkpoint", "expected": "MTC_CHECKPOINT_SIGNATURE"},

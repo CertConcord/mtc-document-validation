@@ -65,20 +65,19 @@ export function mtcCaName(caId) {
 }
 
 export function admittedPolicy(policy, representation = 'standalone') {
-  if (!policy || typeof policy.mtcRevision !== 'string' ||
+  const mtcRevision = policy?.mtcRevision;
+  if (!policy || typeof mtcRevision !== 'string' ||
       typeof policy.logHash !== 'string' ||
       policy.representation !== representation ||
       !hex(policy.caIdHex) || !Array.isArray(policy.cosigners) ||
       !Array.isArray(policy.requiredRoles) || !Array.isArray(policy.revokedRanges) ||
       !decimal(policy.minSerial) || !decimal(policy.maxSerial))
     fail('MTC_POLICY');
-  if (!MTC_REVISIONS.has(policy.mtcRevision) || policy.logHash !== 'sha256')
+  if (!MTC_REVISIONS.has(mtcRevision) || policy.logHash !== 'sha256')
     fail('MTC_UNSUPPORTED');
-  const landmarkPublicationFormat = policy.landmarkPublicationFormat;
-  if ((policy.mtcRevision === '09' && representation === 'relative' &&
-       landmarkPublicationFormat !== MTC_LANDMARK_FORMAT_08) ||
-      (landmarkPublicationFormat !== undefined &&
-       landmarkPublicationFormat !== MTC_LANDMARK_FORMAT_08))
+  const relative09 = mtcRevision === '09' && representation === 'relative';
+  const landmarkPublicationFormat = relative09 ? policy.landmarkPublicationFormat : null;
+  if (relative09 && landmarkPublicationFormat !== MTC_LANDMARK_FORMAT_08)
     fail('MTC_POLICY');
   const minSerial = BigInt(policy.minSerial);
   const maxSerial = BigInt(policy.maxSerial);
@@ -118,7 +117,7 @@ export function admittedPolicy(policy, representation = 'standalone') {
     if (start < 0n || end > (1n << 64n) || start >= end) fail('MTC_POLICY');
     return {start, end};
   });
-  return {mtcRevision: policy.mtcRevision,
+  return {mtcRevision,
     landmarkPublicationFormat: landmarkPublicationFormat ?? null,
     caId, cosigners,
     requiredRoles: policy.requiredRoles, minSerial, maxSerial, revokedRanges};
