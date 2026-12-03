@@ -11,6 +11,7 @@ assert.match(meta.edition,/^draft-\d{2,3}$/);
 const editionNumber=meta.edition.slice(6);
 assert.equal(json('package.json').version,`0.1.0-draft.${Number(editionNumber)}`);
 assert(readFileSync(join(root,'draft.md'),'utf8').startsWith(`# MTC Document Validation — draft ${editionNumber}\n`));
+assert(readFileSync(join(root,'README.md'),'utf8').split('\n')[4].startsWith(`**Draft ${editionNumber}.** `));
 assert.equal(meta.upstreamSubmitted,false);
 assert.equal(json('package.json').private,true);
 assert.equal(new Set(json('cases.json').cases.map(x=>x.id)).size,json('cases.json').cases.length);
@@ -1628,6 +1629,41 @@ for(const [format,selected] of Object.entries(crossFormat.formats)){
     checkRelativeSigned(item,`cross-format ${format} receipt ${id}`);
   for(const [id,item] of Object.entries(selected.originals))
     checkRelativeBytes(item,`cross-format ${format} original ${id}`);
+}
+const crossTransfer=json('vectors/coherent-relative-cross-format-transfer.json');
+const crossTransferCases=json('vectors/coherent-relative-cross-format-transfer-cases.json');
+assert.equal(crossTransfer.format,'original-cross-format-transfer-claims-v1');
+assert.equal(crossTransferCases.format,'original-cross-format-transfer-cases-v1');
+assert.equal(crossTransfer.sourceCorpus,'vectors/coherent-relative-cross-format-retirement.json');
+assert.equal(crossTransferCases.sourceCorpus,'vectors/coherent-relative-cross-format-transfer.json');
+assert.deepEqual(Object.keys(crossTransfer.formats),['pades','jades']);
+assert.equal(crossTransferCases.cases.length,20);
+const crossTransferExpected=row=>row.expectedError??(
+  row.expectedObservation==='REJECTED'?'REJECTED':
+    row.expectedResponsibility==='INDETERMINATE'||
+    row.expectedObservation==='INDETERMINATE'?'INDETERMINATE':'BOUND_CLAIMS');
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-transfer').map(x=>[x.id,x.expected]),
+crossTransferCases.cases.map(x=>[x.id,crossTransferExpected(x)]));
+for(const [format,selected] of Object.entries(crossTransfer.formats)){
+  const setRaw=Buffer.from(selected.requiredSetRawBase64,'base64');
+  const set=JSON.parse(setRaw.toString('utf8'));
+  assert.equal(setRaw.toString('utf8'),JSON.stringify(set));
+  assert.equal(createHash('sha256').update(setRaw).digest('hex'),selected.requiredSetSha256);
+  assert.equal(set.items.length,30);
+  assert.deepEqual(set.items,JSON.parse(Buffer.from(crossFormat.formats[format]
+    .manifest.rawBase64,'base64').toString('utf8')).items);
+  assert(set.selectedAt<selected.retiredAt);
+  for(const item of [...Object.values(selected.handoffs),
+    ...Object.values(selected.observations)]){
+    const raw=Buffer.from(item.rawBase64,'base64');
+    assert.equal(createHash('sha256').update(raw).digest('hex'),item.rawSha256);
+    if(item.signatureBase64)assert.equal(Buffer.from(item.signatureBase64,'base64').length,64);
+    else {
+      assert.equal(Buffer.from(item.predecessorSignatureBase64,'base64').length,64);
+      assert.equal(Buffer.from(item.successorSignatureBase64,'base64').length,64);
+    }
+  }
 }
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
