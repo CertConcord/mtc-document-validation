@@ -18,6 +18,10 @@
     {"id":"repeated-successor-pades-monitored-mixed-raw","expected":"HISTORY_INPUT"},
     {"id":"repeated-successor-pades-direct-mixed-raw","expected":"TRANSFER_POLICY"},
     {"id":"repeated-successor-pades-cross-format-audit","expected":"REJECTED"},
+    {"id":"repeated-successor-pades-duplicate-resolution-id","expected":"TRANSFER_HANDOFF"},
+    {"id":"repeated-successor-pades-duplicate-later-id","expected":"TRANSFER_HANDOFF"},
+    {"id":"repeated-successor-pades-single-successor-subset","expected":"HISTORY_FACTS_RESOLVED"},
+    {"id":"repeated-successor-pades-unmatched-plural-raw","expected":"HISTORY_INPUT"},
     {"id":"repeated-successor-jades-direct-good","expected":"BOUND_CLAIMS"},
     {"id":"repeated-successor-jades-third-same-set","expected":"BOUND_CLAIMS"},
     {"id":"repeated-successor-jades-audit-missing","expected":"INDETERMINATE"},
@@ -33,6 +37,10 @@
     {"id":"repeated-successor-jades-monitored-observation-first","expected":"HISTORY_FACTS_RESOLVED"},
     {"id":"repeated-successor-jades-monitored-mixed-raw","expected":"HISTORY_INPUT"},
     {"id":"repeated-successor-jades-direct-mixed-raw","expected":"TRANSFER_POLICY"},
-    {"id":"repeated-successor-jades-cross-format-audit","expected":"REJECTED"}
+    {"id":"repeated-successor-jades-cross-format-audit","expected":"REJECTED"},
+    {"id":"repeated-successor-jades-duplicate-resolution-id","expected":"TRANSFER_HANDOFF"},
+    {"id":"repeated-successor-jades-duplicate-later-id","expected":"TRANSFER_HANDOFF"},
+    {"id":"repeated-successor-jades-single-successor-subset","expected":"HISTORY_FACTS_RESOLVED"},
+    {"id":"repeated-successor-jades-unmatched-plural-raw","expected":"HISTORY_INPUT"}
   ]
 }

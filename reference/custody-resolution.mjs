@@ -54,9 +54,13 @@ export function resolveCustodyHistory(input) {
   if (!input || typeof input !== 'object') fail('HISTORY_INPUT');
   const {evaluatedAt, profileId} = input;
   const policy = capturePolicy(input.transferPolicy);
-  if (input.successorSetRaw !== undefined && input.successorSetRaws !== undefined ||
-      policy.successorSets !== undefined && input.successorSetRaw !== undefined ||
-      policy.successorSet !== undefined && input.successorSetRaws !== undefined)
+  const successorSetRaw = input.successorSetRaw;
+  const successorSetRaws = input.successorSetRaws;
+  if (policy.successorSet !== undefined ?
+      successorSetRaws !== undefined :
+      policy.successorSets !== undefined ?
+        successorSetRaw !== undefined || successorSetRaws === undefined :
+        successorSetRaw !== undefined || successorSetRaws !== undefined)
     fail('HISTORY_INPUT');
   const premises = capturePremises(input.premises);
   const resolutionHead = captureHead(input.resolutionHead);
@@ -92,8 +96,8 @@ export function resolveCustodyHistory(input) {
 
   const transfer = assessRawTransferClaims({policy: transferPolicy(policy),
     requiredSetRaw: input.requiredSetRaw,
-    ...(policy.successorSet ? {successorSetRaw: input.successorSetRaw} : {}),
-    ...(policy.successorSets ? {successorSetRaws: input.successorSetRaws} : {}),
+    ...(policy.successorSet ? {successorSetRaw} : {}),
+    ...(policy.successorSets ? {successorSetRaws} : {}),
     handoffs: handoffs.map(x => ({raw: x.raw, predecessorSignature: x.predecessorSignature,
       successorSignature: x.successorSignature})),
     observations: observations.map(x => ({raw: x.raw, signature: x.signature})),
@@ -131,6 +135,7 @@ export function resolveCustodyHistory(input) {
   const laterSets = new Map();
   const laterHandoffs = new Map();
   const resolutionHandoffs = new Map(handoffs.map(x => [x.row.id, x.row]));
+  const knownHandoffIds = new Set(resolutionHandoffs.keys());
   const previousValues = new Set(handoffs.map(x => x.row.previousSha256));
   const observedItems = new Map(observations.map(x => [x.row.handoffId, JSON.stringify(x.row.items)]));
   const laterObservations = [];
@@ -154,15 +159,11 @@ export function resolveCustodyHistory(input) {
         observedItems.set(item.row.handoffId, JSON.stringify(item.row.items));
         continue;
       }
-      const laterSet = setStates.get(laterSets.get(item.row.handoffId));
-      const laterHandoff = laterHandoffs.get(item.row.handoffId);
-      if (laterSet) {
-        if (item.row.requiredSetSha256 !== laterSet.sha256 ||
-            item.row.observedAt !== laterHandoff.acceptedAt ||
-            item.row.items.length !== laterSet.items.length) fail('TRANSFER_OBSERVATION');
-        if (item.row.items.some(x => !laterSet.items.some(y =>
-          y.id === x.id && y.sha256 === x.sha256))) fail('TRANSFER_OBSERVATION');
-      }
+      const successor = transfer.successorState;
+      if (laterSets.get(item.row.handoffId) === successor?.sha256 &&
+          (item.row.requiredSetSha256 !== successor.sha256 || item.row.items.some(x =>
+            !successor.items.some(y => y.id === x.id && y.sha256 === x.sha256))))
+        fail('TRANSFER_OBSERVATION');
       continue;
     }
     if (!keys.has(item.row.toId) || !keys.has(item.row.fromId)) fail('HISTORY_ROSTER_MISMATCH');
@@ -171,6 +172,7 @@ export function resolveCustodyHistory(input) {
         item.row.fromId === item.row.toId || !instant(item.row.acceptedAt) ||
         !instant(item.row.responsibleThrough) ||
         item.row.responsibleThrough < item.row.acceptedAt)) fail('TRANSFER_HANDOFF');
+    if (plural && knownHandoffIds.has(item.row.id)) fail('TRANSFER_HANDOFF');
     if (previousValues.has(item.row.previousSha256)) fail('HISTORY_FORK');
     if (item.row.previousSha256 !== sha(lastRaw)) fail('HISTORY_SEQUENCE_GAP');
     // A handoff first included after another later head is accepted after that head's issuedAt less
@@ -199,6 +201,7 @@ export function resolveCustodyHistory(input) {
       fail('TRANSFER_SET_TIME');
     laterSets.set(item.row.id, currentSet);
     laterHandoffs.set(item.row.id, item.row);
+    if (plural) knownHandoffIds.add(item.row.id);
     previousValues.add(item.row.previousSha256);
     lastRaw = item.raw;
     lastRow = item.row;

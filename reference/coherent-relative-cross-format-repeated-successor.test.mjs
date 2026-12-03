@@ -26,7 +26,7 @@ test('repeated-successor case IDs and source bytes are pinned',()=>{
   assert.equal(fixture.format,'original-cross-format-repeated-successor-custody-v1');
   assert.equal(cases.format,'original-cross-format-repeated-successor-cases-v1');
   assert.equal(cases.sourceCorpus,'vectors/coherent-relative-cross-format-repeated-successor.json');
-  assert.equal(cases.cases.length,32);
+  assert.equal(cases.cases.length,40);
   assert.equal(new Set(cases.cases.map(row=>row.id)).size,cases.cases.length);
 });
 
@@ -170,6 +170,14 @@ for(const format of ['pades','jades']){
     assert.equal(absent.observationClaims.decision,'INDETERMINATE');
     assert(absent.observationClaims.reasons.some(row=>row.handoffId===`${format}-handoff-D`&&
       row.itemId==='custody-audit'&&row.code==='TRANSFER_ITEM_MISSING'));
+    const mismatched=inputs(format);
+    mismatched.supplied.find(row=>row.handoffId===`${format}-handoff-D`&&
+      row.itemId==='custody-audit').bytes[0]^=1;
+    const mismatch=assessRawTransferClaims(mismatched);
+    assert.equal(mismatch.decision,'REJECTED');
+    assert.equal(mismatch.observationClaims.decision,'REJECTED');
+    assert(mismatch.observationClaims.reasons.some(row=>row.handoffId===`${format}-handoff-D`&&
+      row.itemId==='custody-audit'&&row.code==='TRANSFER_BYTES_MISMATCH'));
     const wrong=inputs(format);
     const other=format==='pades'?'jades':'pades';
     wrong.supplied.find(row=>row.handoffId===`${format}-handoff-D`&&
@@ -219,11 +227,34 @@ for(const format of ['pades','jades']){
     const observationFirst=monitoredInput(format);
     observationFirst.laterHeads=[monitoredHead(format,'afterThirdObservationFirst')];
     assert.equal(resolveCustodyHistory(observationFirst).decision,'HISTORY_FACTS_RESOLVED');
+    const duplicateResolution=monitoredInput(format);
+    duplicateResolution.laterHeads=[monitoredHead(format,'afterThirdDuplicateResolutionId')];
+    assert.throws(()=>resolveCustodyHistory(duplicateResolution),{code:'TRANSFER_HANDOFF'});
+    const duplicateLater=monitoredInput(format);
+    duplicateLater.laterHeads[1]=monitoredHead(format,'afterFourthDuplicateLaterId');
+    assert.throws(()=>resolveCustodyHistory(duplicateLater),{code:'TRANSFER_HANDOFF'});
+    const singular=monitoredInput(format);
+    singular.transferPolicy.successorSet=singular.transferPolicy.successorSets[0];
+    delete singular.transferPolicy.successorSets;
+    singular.successorSetRaw=singular.successorSetRaws[0];
+    delete singular.successorSetRaws;
+    singular.laterHeads=[monitoredHead(format,'afterThirdSubset')];
+    assert.equal(resolveCustodyHistory(singular).decision,'HISTORY_FACTS_RESOLVED');
     const mixed=monitoredInput(format);
     mixed.successorSetRaw=mixed.successorSetRaws[0];
     assert.throws(()=>resolveCustodyHistory(mixed),{code:'HISTORY_INPUT'});
     const mixedDirect=inputs(format);
     mixedDirect.successorSetRaw=mixedDirect.successorSetRaws[0];
     assert.throws(()=>assessRawTransferClaims(mixedDirect),{code:'TRANSFER_POLICY'});
+    const stray=monitoredInput(format);
+    delete stray.transferPolicy.successorSets;
+    let reads=0;
+    const raw=stray.successorSetRaws;
+    Object.defineProperty(stray,'successorSetRaws',{get(){reads++;return raw;}});
+    assert.throws(()=>resolveCustodyHistory(stray),{code:'HISTORY_INPUT'});
+    assert.equal(reads,1);
+    const strayDirect=inputs(format);
+    delete strayDirect.policy.successorSets;
+    assert.throws(()=>assessRawTransferClaims(strayDirect),{code:'TRANSFER_POLICY'});
   });
 }
