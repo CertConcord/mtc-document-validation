@@ -2,10 +2,13 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, bitString, children, expect, one, positiveInteger, raw} from './der.mjs';
 import {MTC_ALGORITHMS, certificate} from './cert-der.mjs';
 
-// A bounded certificate-signature check for MTC revisions 07 and 08, which
-// share one wire format. It does not perform PKIX path, status,
+// A bounded certificate-signature check for the selected MTC 07, 08 and 09
+// wire definitions. It does not perform PKIX path, status,
 // document-signature, time, or archive validation.
-const MTC_REVISIONS = new Set(['07', '08']);
+const MTC_REVISIONS = new Set(['07', '08', '09']);
+// Revision 09 does not define a landmark publication syntax. This application
+// profile preserves the exact LF grammar published in MTC 08 section 6.4.3.
+export const MTC_LANDMARK_FORMAT_08 = 'mtc-08-section-6.4.3-lf';
 const MTC_ALGORITHM = Buffer.from('300a06082b06010505070643', 'hex');
 const CA_NAME_OID = Buffer.from('06082b06010505071903', 'hex');
 const LABEL = Buffer.from('subtree/v1\n\0', 'ascii');
@@ -71,6 +74,12 @@ export function admittedPolicy(policy, representation = 'standalone') {
     fail('MTC_POLICY');
   if (!MTC_REVISIONS.has(policy.mtcRevision) || policy.logHash !== 'sha256')
     fail('MTC_UNSUPPORTED');
+  const landmarkPublicationFormat = policy.landmarkPublicationFormat;
+  if ((policy.mtcRevision === '09' && representation === 'relative' &&
+       landmarkPublicationFormat !== MTC_LANDMARK_FORMAT_08) ||
+      (landmarkPublicationFormat !== undefined &&
+       landmarkPublicationFormat !== MTC_LANDMARK_FORMAT_08))
+    fail('MTC_POLICY');
   const minSerial = BigInt(policy.minSerial);
   const maxSerial = BigInt(policy.maxSerial);
   if (minSerial < (1n << 48n) || maxSerial > (1n << 64n) - 1n ||
@@ -109,7 +118,9 @@ export function admittedPolicy(policy, representation = 'standalone') {
     if (start < 0n || end > (1n << 64n) || start >= end) fail('MTC_POLICY');
     return {start, end};
   });
-  return {mtcRevision: policy.mtcRevision, caId, cosigners,
+  return {mtcRevision: policy.mtcRevision,
+    landmarkPublicationFormat: landmarkPublicationFormat ?? null,
+    caId, cosigners,
     requiredRoles: policy.requiredRoles, minSerial, maxSerial, revokedRanges};
 }
 

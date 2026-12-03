@@ -1,6 +1,20 @@
 {
-  "reviewDate": "2026-12-02",
+  "reviewDate": "2026-12-03",
   "sources": [
+    {
+      "id": "mtcRevision09",
+      "url": "https://www.ietf.org/archive/id/draft-ietf-plants-merkle-tree-certs-09.txt",
+      "sha256": "45235b15b62b4a8a163183e8bf66782b4f96f15eca6614cffddc6c7b1197659c",
+      "bytes": 234091,
+      "retrievedAt": "2026-12-03"
+    },
+    {
+      "id": "trustAnchorIdsForMtc09",
+      "url": "https://www.ietf.org/archive/id/draft-ietf-tls-trust-anchor-ids-08.txt",
+      "sha256": "4c2ab3ecbbec0efc3f538a9f049669f6602f8fcce3676ebc842863be75190140",
+      "bytes": 101445,
+      "retrievedAt": "2026-12-03"
+    },
     {
       "id": "mtc",
       "url": "https://www.ietf.org/archive/id/draft-ietf-plants-merkle-tree-certs-08.txt",
@@ -276,6 +290,7 @@
     }
   ],
   "reviewNotes": [
+    "MTC revision 09 and Trust Anchor IDs revision 08 are WG Internet-Drafts published on 2 December 2026, admitted here only when an independent application policy selects revision 09. The selected baseline remains MTC 08 with Trust Anchor IDs 07. MTC 09 section 6.4.3 no longer defines active-landmark publication bytes; the application format selector mtc-08-section-6.4.3-lf explicitly selects the MTC 08 section 6.4.3 LF grammar for relative and LDP verification. LDP 00 still cites that section without a fixed revision. Trust Anchor IDs 08 assigns TLS extension 51764; its offline CA name OID and 32-byte RELATIVE-OID limit remain as in revision 07. The original 07/08 signed vectors replay under the compared 09 wire definitions; they are not certificates newly issued under revision 09.",
     "Selected MTC revision 08 is a published Internet-Draft, not an RFC, published on 2 November 2026. Its change log states that revisions 07 and 08 have compatible wire formats and moves id-rdna-trustAnchorID to Trust Anchor IDs revision 07 section 4.1, which also limits a trust anchor ID to 1 to 32 RELATIVE-OID contents octets. Revision 07 remains an admissible exact revision for evidence selected under it, with Trust Anchor IDs revision 06.",
     "Revision 07 assigned PKIX OIDs after revision 06 placeholders. Existing signed bytes must not be rewritten merely because a newer draft is published.",
     "The retained mtcEditor snapshot is a historical comparison, not the latest published baseline.",

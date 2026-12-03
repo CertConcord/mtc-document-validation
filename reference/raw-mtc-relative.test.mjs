@@ -23,6 +23,8 @@ test('unadmitted observer has an original valid signature but no policy role',()
 for (const vector of vectors.cases) test(vector.id, () => {
   const policy = structuredClone(corpus.policy);
   if (vector.mtcRevision) policy.mtcRevision = vector.mtcRevision;
+  if (vector.landmarkPublicationFormat)
+    policy.landmarkPublicationFormat = vector.landmarkPublicationFormat;
   if (vector.minimumTrustedTreeSize)
     policy.minimumTrustedTreeSize = vector.minimumTrustedTreeSize;
   if (vector.landmarkLogOrigin)
@@ -56,5 +58,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.equal(result.referenceTreeSize, 1);
     assert.deepEqual(result.admittedRoles, ['ca', 'mirror']);
     assert.equal(result.mtcRevision, policy.mtcRevision);
+    assert.equal(result.landmarkPublicationFormat,
+      policy.landmarkPublicationFormat ?? null);
   }
 });

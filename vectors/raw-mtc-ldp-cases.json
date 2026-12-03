@@ -13,6 +13,39 @@
       "expected": "LDP_RELATIVE_ISSUANCE_BOUND"
     },
     {
+      "id": "mtc09-ldp-format-not-selected",
+      "response": "direct",
+      "policyOverride": {"mtcRevision": "09"},
+      "expected": "REJECTED",
+      "reason": "MTC_POLICY"
+    },
+    {
+      "id": "mtc09-ldp-original-direct",
+      "response": "direct",
+      "policyOverride": {"mtcRevision": "09", "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf"},
+      "expected": "LDP_RELATIVE_ISSUANCE_BOUND"
+    },
+    {
+      "id": "mtc09-ldp-original-chained",
+      "response": "chained",
+      "policyOverride": {"mtcRevision": "09", "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf"},
+      "expected": "LDP_RELATIVE_ISSUANCE_BOUND"
+    },
+    {
+      "id": "mtc09-ldp-wrong-format-selection",
+      "response": "direct",
+      "policyOverride": {"mtcRevision": "09", "landmarkPublicationFormat": "mtc-tlog-unspecified"},
+      "expected": "REJECTED",
+      "reason": "MTC_POLICY"
+    },
+    {
+      "id": "mtc09-ldp-wrong-list-digest",
+      "response": "direct",
+      "policyOverride": {"mtcRevision": "09", "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf", "landmarkPublicationSha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+      "expected": "REJECTED",
+      "reason": "MTC_LDP_SOURCE"
+    },
+    {
       "id": "mtc-ldp-wrong-source-range",
       "response": "wrong-source-range",
       "expected": "REJECTED",

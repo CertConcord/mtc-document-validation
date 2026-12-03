@@ -59,8 +59,8 @@ test('an archive cannot appoint an MTC CA or cosigner policy', () => {
     policy: {...original, requiredRoles: []}}), {code: 'MTC_POLICY'});
   assert.throws(() => assessRawMtcIssuance({...input,
     policy: {...original, representation: 'relative'}}), {code: 'MTC_POLICY'});
-  assert.throws(() => assessRawMtcIssuance({...input,
-    policy: {...original, mtcRevision: '09'}}), {code: 'MTC_UNSUPPORTED'});
+  assert.equal(assessRawMtcIssuance({...input,
+    policy: {...original, mtcRevision: '09'}}).decision, 'ISSUANCE_PROVEN');
   assert.throws(() => assessRawMtcIssuance({...input,
     policy: {...original, mtcRevision: '8'}}), {code: 'MTC_UNSUPPORTED'});
   assert.throws(() => assessRawMtcIssuance({...input,

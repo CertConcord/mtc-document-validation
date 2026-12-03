@@ -6,7 +6,8 @@ const bad = () => { throw new DerError('MTC_LANDMARK_FORMAT'); };
 const decimal = value => /^(?:[0-9]+)$/.test(value);
 const maximum = (1n << 48n) - 1n;
 
-// MTC -07 section 6.4.3 publication syntax. The result is parsed source
+// MTC -07/-08 section 6.4.3 LF publication syntax, retained as an explicit
+// application format selection for MTC -09. The result is parsed source
 // claims, not an authenticated trusted-subtree admission.
 export function parseMtcLandmarkPublication(bytes, admittedAt) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > 1048576 ||
