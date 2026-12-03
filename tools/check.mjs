@@ -1598,6 +1598,37 @@ assert.equal(delegatedRetirement.addedOriginals['delegated-status-monitor-observ
   createHash('sha256').update(Buffer.concat([
     Buffer.from(externalResponder.mtc.resolutionHead.monitor.rawBase64,'base64'),
     Buffer.from(externalResponder.mtc.resolutionHead.monitor.signatureBase64,'base64')])).digest('hex'));
+const crossFormat=json('vectors/coherent-relative-cross-format-retirement.json');
+const crossCases=json('vectors/coherent-relative-cross-format-retirement-cases.json');
+assert.equal(crossFormat.format,'original-cross-format-relative-retirement-v1');
+assert.equal(crossCases.format,'original-cross-format-relative-retirement-cases-v1');
+assert.equal(crossFormat.baseCorpus,'raw-ldp-relative-document-status.json');
+assert.equal(crossFormat.archiveCorpus,'raw-ldp-relative-document-archive.json');
+assert.equal(crossFormat.priorCorpus,'coherent-relative-retirement.json');
+assert.deepEqual(Object.keys(crossFormat.formats),['pades','jades']);
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-retirement').map(x=>[x.id,x.expected]),
+crossCases.cases.map(x=>[x.id,x.expected]));
+assert.equal(crossCases.cases.length,30);
+for(const [id,item] of Object.entries(crossFormat.actions))
+  if(!id.endsWith('-requirement'))checkRelativeSigned(item,`cross-format action ${id}`);
+for(const item of crossFormat.publication.entries)
+  checkRelativeBytes(item,'cross-format source entry');
+checkRelativeSigned(crossFormat.publication.head,'cross-format source head');
+checkRelativeSigned(crossFormat.publication.monitor,'cross-format source monitor');
+checkRelativeBytes(crossFormat.publication.proof,'cross-format source proof');
+for(const [id,item] of Object.entries(crossFormat.sharedOriginals))
+  checkRelativeBytes(item,`cross-format shared original ${id}`);
+for(const [format,selected] of Object.entries(crossFormat.formats)){
+  assert.equal(selected.policy.signatureForm,'embedded',format);
+  assert.equal(selected.policy.required.some(x=>x.role==='detached-signature'),false,format);
+  assert.equal(Object.keys(selected.receipts).length,30,format);
+  checkRelativeSigned(selected.manifest,`cross-format ${format} inventory`);
+  for(const [id,item] of Object.entries(selected.receipts))
+    checkRelativeSigned(item,`cross-format ${format} receipt ${id}`);
+  for(const [id,item] of Object.entries(selected.originals))
+    checkRelativeBytes(item,`cross-format ${format} original ${id}`);
+}
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
