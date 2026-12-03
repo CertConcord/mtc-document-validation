@@ -3040,6 +3040,26 @@
     {"id":"transfer-jades-signed-wrong-digest","expected":"REJECTED","component":"coherent-relative-cross-format-transfer"},
     {"id":"transfer-jades-gap","expected":"INDETERMINATE","component":"coherent-relative-cross-format-transfer"},
     {"id":"transfer-jades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-transfer"},
-    {"id":"transfer-jades-old-cades-set","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-transfer"}
+    {"id":"transfer-jades-old-cades-set","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-transfer"},
+    {"id":"successor-pades-31-items","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-old-second","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-scope-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-manifest-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-cross-manifest","expected":"REJECTED","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-signed-wrong-digest","expected":"REJECTED","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-future-at-first","expected":"TRANSFER_INPUT","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-anchor-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-pades-admission-too-early","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-31-items","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-old-second","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-scope-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-manifest-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-cross-manifest","expected":"REJECTED","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-signed-wrong-digest","expected":"REJECTED","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-future-at-first","expected":"TRANSFER_INPUT","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-anchor-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-successor"},
+    {"id":"successor-jades-admission-too-early","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-successor"}
   ]
 }
