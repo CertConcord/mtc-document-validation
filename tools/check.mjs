@@ -1717,6 +1717,82 @@ for(const [format,selected] of Object.entries(crossSuccessor.formats)){
     }
   }
 }
+const newTimestamp=json('vectors/coherent-relative-cross-format-new-timestamp.json');
+const newTimestampCases=json('vectors/coherent-relative-cross-format-new-timestamp-cases.json');
+assert.equal(newTimestamp.format,'original-cross-format-new-timestamp-custody-v1');
+assert.equal(newTimestampCases.format,'original-cross-format-new-timestamp-cases-v1');
+assert.equal(newTimestamp.transferCorpus,'vectors/coherent-relative-cross-format-transfer.json');
+assert.equal(newTimestamp.retirementCorpus,'vectors/coherent-relative-cross-format-retirement.json');
+assert.equal(newTimestamp.archiveCorpus,'vectors/raw-ldp-relative-document-archive.json');
+assert.equal(newTimestampCases.sourceCorpus,'vectors/coherent-relative-cross-format-new-timestamp.json');
+assert.deepEqual(Object.keys(newTimestamp.formats),['pades','jades']);
+assert.equal(newTimestampCases.cases.length,52);
+const newTimestampExpected=row=>row.expectedError??
+  (row.expected==='FORMAT_BOUND_CLAIMS'?row.id.includes('-pades-')?
+    'PADES_LTA_BOUND_CLAIMS':'JADES_LTA_BOUND_CLAIMS':row.expected)??
+  (row.expectedObservation==='REJECTED'?'REJECTED':
+    row.expectedResponsibility==='INDETERMINATE'||
+    row.expectedObservation==='INDETERMINATE'?'INDETERMINATE':'BOUND_CLAIMS');
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-new-timestamp').map(x=>[x.id,x.expected]),
+newTimestampCases.cases.map(x=>[x.id,newTimestampExpected(x)]));
+assert.equal(newTimestamp.claimedTimes.firstAcceptance,1796083209);
+assert.equal(newTimestamp.claimedTimes.newTimestamp,1796083220);
+assert.equal(newTimestamp.claimedTimes.manifestDeclaration,1796083221);
+assert.equal(newTimestamp.claimedTimes.successorSelection,1796083222);
+assert.equal(newTimestamp.claimedTimes.secondAcceptance,1796083270);
+for(const [format,selected] of Object.entries(newTimestamp.formats)){
+  const old=crossTransfer.formats[format];
+  const oldRaw=Buffer.from(old.requiredSetRawBase64,'base64');
+  const successorRaw=Buffer.from(selected.successorSet.rawBase64,'base64');
+  const next=JSON.parse(successorRaw.toString('utf8'));
+  const manifestRaw=Buffer.from(selected.manifest.rawBase64,'base64');
+  const manifest=JSON.parse(manifestRaw.toString('utf8'));
+  const signature=Buffer.from(selected.manifest.signatureBase64,'base64');
+  const hash=value=>createHash('sha256').update(value).digest('hex');
+  assert.equal(selected.oldSetSha256,old.requiredSetSha256);
+  assert.equal(selected.firstHandoffRawSha256,old.handoffs.first.rawSha256);
+  assert.equal(selected.firstObservationRawSha256,old.observations.first.rawSha256);
+  assert.equal(successorRaw.length,selected.successorSet.bytes);
+  assert.equal(hash(successorRaw),selected.successorSet.sha256);
+  assert.equal(successorRaw.toString('utf8'),JSON.stringify(next));
+  assert.equal(next.previousSetSha256,hash(oldRaw));
+  assert.equal(next.selectedAt,newTimestamp.claimedTimes.successorSelection);
+  assert.equal(next.items.length,35);
+  assert.equal(manifest.items.length,34);
+  assert.deepEqual(next.items.filter(item=>JSON.parse(oldRaw.toString('utf8')).items
+    .some(oldItem=>oldItem.id===item.id)),JSON.parse(oldRaw.toString('utf8')).items);
+  assert.equal(hash(manifestRaw),selected.manifest.rawSha256);
+  assert.equal(hash(signature),selected.manifest.signatureSha256);
+  assert.equal(signature.length,64);
+  assert.equal(manifest.declaredAt,newTimestamp.claimedTimes.manifestDeclaration);
+  for(const [id,item] of Object.entries(selected.newOriginals))
+    checkRelativeBytes(item,`new timestamp ${format} ${id}`);
+  for(const [id,item] of Object.entries(selected.negativeOriginals))
+    checkRelativeBytes(item,`new timestamp ${format} negative ${id}`);
+  const manifestOriginal=Buffer.concat([manifestRaw,signature]);
+  assert.equal(hash(manifestOriginal),selected.newOriginals['retirement-manifest'].sha256);
+  assert.equal(hash(manifestOriginal),next.items.find(item=>
+    item.id==='retirement-manifest').sha256);
+  assert.equal(Object.keys(selected.receipts).length,34);
+  for(const [id,receipt] of Object.entries(selected.receipts)){
+    const raw=Buffer.from(receipt.rawBase64,'base64');
+    const signed=Buffer.from(receipt.signatureBase64,'base64');
+    assert.equal(hash(raw),receipt.rawSha256,id);
+    assert.equal(hash(signed),receipt.signatureSha256,id);
+    assert.equal(signed.length,64,id);
+  }
+  for(const [name,item] of Object.entries(selected.signedRecords)){
+    const raw=Buffer.from(item.rawBase64,'base64');
+    assert.equal(raw.length,item.rawBytes,name);
+    assert.equal(hash(raw),item.rawSha256,name);
+    if(item.signatureBase64)assert.equal(Buffer.from(item.signatureBase64,'base64').length,64);
+    else {
+      assert.equal(Buffer.from(item.predecessorSignatureBase64,'base64').length,64);
+      assert.equal(Buffer.from(item.successorSignatureBase64,'base64').length,64);
+    }
+  }
+}
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
