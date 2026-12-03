@@ -1793,6 +1793,43 @@ for(const [format,selected] of Object.entries(newTimestamp.formats)){
     }
   }
 }
+const repeated=json('vectors/coherent-relative-cross-format-repeated-successor.json');
+const repeatedCases=json('vectors/coherent-relative-cross-format-repeated-successor-cases.json');
+assert.equal(repeated.format,'original-cross-format-repeated-successor-custody-v1');
+assert.equal(repeatedCases.format,'original-cross-format-repeated-successor-cases-v1');
+assert.equal(repeated.sourceCorpus,'vectors/coherent-relative-cross-format-new-timestamp.json');
+assert.equal(repeatedCases.sourceCorpus,'vectors/coherent-relative-cross-format-repeated-successor.json');
+assert.deepEqual(Object.keys(repeated.formats),['pades','jades']);
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-repeated-successor').map(x=>[x.id,x.expected]),
+repeatedCases.cases.map(x=>[x.id,x.expected]));
+for(const [format,selected] of Object.entries(repeated.formats)){
+  const hash=value=>createHash('sha256').update(value).digest('hex');
+  const raw=Buffer.from(selected.thirdSet.base64,'base64');
+  assert.equal(raw.length,selected.thirdSet.bytes);
+  assert.equal(hash(raw),selected.thirdSet.sha256);
+  const set=JSON.parse(raw.toString('utf8'));
+  const previous=newTimestamp.formats[format].successorSet;
+  const old=JSON.parse(Buffer.from(previous.rawBase64,'base64'));
+  assert.equal(set.previousSetSha256,previous.sha256);
+  assert.equal(set.version,3);
+  assert.equal(set.items.length,36);
+  assert.deepEqual(set.items.filter(item=>item.id!=='custody-audit'),old.items);
+  const audit=Buffer.from(selected.audit.base64,'base64');
+  assert.equal(audit.length,selected.audit.bytes);
+  assert.equal(hash(audit),selected.audit.sha256);
+  assert.equal(set.items.find(item=>item.id==='custody-audit').sha256,selected.audit.sha256);
+  for(const [name,item] of Object.entries(selected.records)){
+    const bytes=Buffer.from(item.rawBase64,'base64');
+    assert.equal(bytes.length,item.rawBytes??bytes.length,name);
+    assert.equal(hash(bytes),item.rawSha256,name);
+  }
+  for(const [name,item] of Object.entries(selected.heads)){
+    assert.equal(item.entryIds.length,JSON.parse(Buffer.from(item.head.rawBase64,'base64')).treeSize,name);
+    for(const part of [item.head,item.monitor])
+      assert.equal(hash(Buffer.from(part.rawBase64,'base64')),part.rawSha256,name);
+  }
+}
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}

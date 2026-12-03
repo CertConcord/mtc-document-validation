@@ -90,6 +90,8 @@ The [PAdES reference](reference/pades-mtc.mjs), its [original corpus](vectors/ra
 
 The [JAdES reference](reference/jades-mtc.mjs), its [original corpus](vectors/raw-jades.json) and [cases](vectors/raw-jades-cases.json) apply TS 119 182-1 V1.2.1 to a flattened JWS JSON signature with an `Ed25519` key (RFC 9864), `x5t#S256` and `iat`. At B-T the `etsiU` carries a `sigTst` over the signature value, and at B-LT a `tstVD` with the TSA certificates, `xVals` with the CA representation and `rVals` with the status records. At B-LTA, `arcTst` elements cover the payload, protected header, signature value and the preceding `etsiU` elements. The results are `JADES_BOUND_CLAIMS`, `JADES_LT_BOUND_CLAIMS` and `JADES_LTA_BOUND_CLAIMS`.
 
+The [repeated-successor custody originals](vectors/coherent-relative-cross-format-repeated-successor.json) and [replay](reference/coherent-relative-cross-format-repeated-successor.test.mjs) extend the retained PAdES and JAdES S1/S2 evidence through two more signed handoffs. The third handoff keeps the 35-item S2; an observer-signed audit of its item digests and that handoff is independently admitted as S3's 36th original before the fourth handoff. The two participants sign each handoff's set digest and complete item IDs; the observer separately signs its item digests at the claimed acceptance second. The resolution head already contains the S1-to-S2 switch. The first later head extends S2, and the next switches to S3. The direct replay checks every supplied original, while the later authenticated heads check the exact selected set and observation for each handoff without changing the earlier resolution facts.
+
 Run with Node.js 24.15 or later:
 
     npm run check
