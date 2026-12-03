@@ -50,7 +50,9 @@ for (const vector of vectors.cases) test(vector.id, () => {
     assert.equal(result.certificateSha256, corpus.certificate.sha256);
     assert.equal(result.landmarkPublicationSha256, policy.landmarkPublicationSha256);
     assert.deepEqual(result.admittedRoles, ['ca']);
-    assert.equal(result.mtcRevision, '08');
+    assert.equal(result.mtcRevision, policy.mtcRevision);
+    assert.equal(result.landmarkPublicationFormat,
+      policy.landmarkPublicationFormat ?? null);
     assert.equal(result.proofCount, vector.response === 'chained' ? 2 : 1);
     assert.equal(result.checkpointTreeSize, vector.response === 'chained' ? 6 : 5);
   }

@@ -17,6 +17,33 @@
       "expected": "GOOD"
     },
     {
+      "id": "mtc09-ldp-status-ocsp-good",
+      "format": "status",
+      "kind": "OCSP",
+      "record": "ocsp-good",
+      "mtcRevision": "09",
+      "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf",
+      "expected": "GOOD"
+    },
+    {
+      "id": "mtc09-ldp-status-crl-good",
+      "format": "status",
+      "kind": "CRL",
+      "record": "crl-good",
+      "mtcRevision": "09",
+      "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf",
+      "expected": "GOOD"
+    },
+    {
+      "id": "mtc09-ldp-status-wrong-format",
+      "format": "status",
+      "kind": "OCSP",
+      "record": "ocsp-good",
+      "mtcRevision": "09",
+      "landmarkPublicationFormat": "other-service-format",
+      "expected": "MTC_POLICY"
+    },
+    {
       "id": "ldp-status-crl-revoked",
       "format": "status",
       "kind": "CRL",
@@ -147,6 +174,14 @@
       "id": "ldp-cades-b-lt-ocsp",
       "format": "cades",
       "item": "blt-ocsp",
+      "expected": "CADES_LT_BOUND_CLAIMS"
+    },
+    {
+      "id": "mtc09-ldp-cades-b-lt-ocsp",
+      "format": "cades",
+      "item": "blt-ocsp",
+      "mtcRevision": "09",
+      "landmarkPublicationFormat": "mtc-08-section-6.4.3-lf",
       "expected": "CADES_LT_BOUND_CLAIMS"
     },
     {

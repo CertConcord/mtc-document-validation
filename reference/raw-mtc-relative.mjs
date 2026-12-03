@@ -79,6 +79,7 @@ export function assessRawMtcRelativeIssuance({certificateDer, policy,
     });
     return {decision: 'RELATIVE_ISSUANCE_BOUND', reason: null,
       certificateSha256, mtcRevision: candidate.admitted.mtcRevision,
+      landmarkPublicationFormat: candidate.admitted.landmarkPublicationFormat,
       logNumber: candidate.logNumber,
       index: candidate.index, landmarkNumber: selection.landmarkNumber,
       landmarkPublicationSha256: publication.publicationSha256,

@@ -161,6 +161,7 @@ export function assessRawMtcLdpResponse(inputs) {
       fail('MTC_LDP_CHECKPOINT');
     return {decision: 'LDP_RELATIVE_ISSUANCE_BOUND', reason: null,
       certificateSha256, responseSha256, mtcRevision: candidate.admitted.mtcRevision,
+      landmarkPublicationFormat: candidate.admitted.landmarkPublicationFormat,
       logNumber: candidate.logNumber, index: candidate.index,
       landmarkNumber: selected.landmarkNumber,
       landmarkPublicationSha256: publication.publicationSha256,
