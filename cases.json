@@ -3112,6 +3112,26 @@
     {"id":"new-timestamp-jades-future-at-first","expected":"TRANSFER_INPUT","component":"coherent-relative-cross-format-new-timestamp"},
     {"id":"new-timestamp-jades-bad-handoff-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-new-timestamp"},
     {"id":"new-timestamp-jades-anchor-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-new-timestamp"},
-    {"id":"new-timestamp-jades-admission-too-early","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-new-timestamp"}
+    {"id":"new-timestamp-jades-admission-too-early","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-new-timestamp"},
+    {"id":"repeated-successor-pades-direct-good","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-third-same-set","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-audit-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-audit-mismatch","expected":"REJECTED","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-anchor-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-link-mismatch","expected":"TRANSFER_SET_LINK","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-monitored-good","expected":"HISTORY_FACTS_RESOLVED","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-monitored-old-set","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-pades-monitored-wrong-observation","expected":"TRANSFER_OBSERVATION","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-direct-good","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-third-same-set","expected":"BOUND_CLAIMS","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-audit-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-audit-mismatch","expected":"REJECTED","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-anchor-mismatch","expected":"TRANSFER_SET_ANCHOR","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-link-mismatch","expected":"TRANSFER_SET_LINK","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-bad-signature","expected":"TRANSFER_HANDOFF_SIGNATURE","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-monitored-good","expected":"HISTORY_FACTS_RESOLVED","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-monitored-old-set","expected":"TRANSFER_SET_TIME","component":"coherent-relative-cross-format-repeated-successor"},
+    {"id":"repeated-successor-jades-monitored-wrong-observation","expected":"TRANSFER_OBSERVATION","component":"coherent-relative-cross-format-repeated-successor"}
   ]
 }

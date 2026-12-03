@@ -25,16 +25,26 @@ function capturePolicy(value) {
     const row = value.custodianKeys[i];
     custodianKeys.push(row && {id: row.id, publicKeySpkiBase64: row.publicKeySpkiBase64});
   }
+  const singular = value.successorSet;
+  const plural = value.successorSets;
+  if (singular !== undefined && plural !== undefined) fail('HISTORY_INPUT');
+  if (plural !== undefined && !Array.isArray(plural)) fail('HISTORY_INPUT');
+  const successorSets = plural === undefined ? undefined : [];
+  if (successorSets)
+    for (let i = 0, n = plural.length; i < n; i++)
+      successorSets.push(captureSuccessor(plural[i]));
   return {initialCustodianId: value.initialCustodianId, observerId: value.observerId,
     selectedAt: value.selectedAt, retiredAt: value.retiredAt, documentThrough: value.documentThrough,
     requiredSetSha256: value.requiredSetSha256, custodianKeys,
     observerPublicKeySpkiBase64: value.observerPublicKeySpkiBase64,
-    successorSet: value.successorSet === undefined ? undefined : captureSuccessor(value.successorSet)};
+    successorSet: singular === undefined ? undefined : captureSuccessor(singular),
+    successorSets};
 }
 
 const transferPolicy = policy => {
-  const {successorSet, ...rest} = policy;
-  return successorSet === undefined ? rest : {...rest, successorSet};
+  const {successorSet, successorSets, ...rest} = policy;
+  return successorSets !== undefined ? {...rest, successorSets} :
+    successorSet === undefined ? rest : {...rest, successorSet};
 };
 
 // Converts the section 5.3 custody chain logged under one monitored head into
@@ -58,7 +68,8 @@ export function resolveCustodyHistory(input) {
   const bounded = reason => ({decision: 'BOUNDED', reason, publication: logged.result});
   // Records of an admitted section 5.4 successor set belong to the same chain.
   const setDigests = new Set([policy.requiredSetSha256,
-    ...(policy.successorSet ? [policy.successorSet.requiredSetSha256] : [])]);
+    ...(policy.successorSet ? [policy.successorSet.requiredSetSha256] : []),
+    ...(policy.successorSets ?? []).map(row => row.requiredSetSha256)]);
   const ours = item => setDigests.has(item.row.requiredSetSha256);
   const entries = logged.entries.map(parseTransferEntry).filter(ours);
   const parsedHandoffs = entries.filter(x => x.kind === 'handoff');
@@ -78,13 +89,14 @@ export function resolveCustodyHistory(input) {
   const transfer = assessRawTransferClaims({policy: transferPolicy(policy),
     requiredSetRaw: input.requiredSetRaw,
     ...(policy.successorSet ? {successorSetRaw: input.successorSetRaw} : {}),
+    ...(policy.successorSets ? {successorSetRaws: input.successorSetRaws} : {}),
     handoffs: handoffs.map(x => ({raw: x.raw, predecessorSignature: x.predecessorSignature,
       successorSignature: x.successorSignature})),
     observations: observations.map(x => ({raw: x.raw, signature: x.signature})),
     supplied: input.supplied,
     // A head observed before an admitted successor's selection may still end on
     // the required set; the switch then has to appear in a later head.
-    ...(policy.successorSet ? {pendingObservedAt: headObservedAt} : {})});
+    ...(policy.successorSet || policy.successorSets ? {pendingObservedAt: headObservedAt} : {})});
   if (transfer.decision === 'REJECTED')
     fail(transfer.observationClaims.reasons.find(r => r.code === 'TRANSFER_BYTES_MISMATCH')
       ? 'TRANSFER_BYTES_MISMATCH' : 'HISTORY_CLAIMS_REJECTED');
@@ -103,12 +115,15 @@ export function resolveCustodyHistory(input) {
 
   let lastRaw = handoffs.at(-1).raw;
   let lastRow = handoffs.at(-1).row;
-  // A later handoff keeps the set its chain uses. Once, while the chain still uses
-  // the required set, it may switch to the admitted successor set under the
-  // section 5.4 checks; the set state carries across later heads.
-  const successor = transfer.successorState;
+  // Each later head carries the selected set in the same ordered chain.
+  const successors = transfer.successorStates ??
+    (transfer.successorState ? [transfer.successorState] : []);
+  const setOrder = [policy.requiredSetSha256, ...successors.map(x => x.sha256)];
+  const setStates = new Map([transfer.requiredState, ...successors]
+    .map(x => [x.sha256, x]));
   let currentSet = lastRow.requiredSetSha256;
   const laterSets = new Map();
+  const laterHandoffs = new Map();
   const previousValues = new Set(handoffs.map(x => x.row.previousSha256));
   const observedItems = new Map(observations.map(x => [x.row.handoffId, JSON.stringify(x.row.items)]));
   // Later heads chain under the shared section 3.3.2 rule; only the entries each adds are read.
@@ -121,10 +136,15 @@ export function resolveCustodyHistory(input) {
       const prior = observedItems.get(item.row.handoffId);
       if (prior !== undefined && prior !== JSON.stringify(item.row.items))
         fail('TRANSFER_BYTES_MISMATCH');
-      // An observation of a switching handoff lists the successor set's items.
-      if (laterSets.get(item.row.handoffId) === successor?.sha256 &&
-          (item.row.requiredSetSha256 !== successor.sha256 || item.row.items.some(x =>
-            !successor.items.some(y => y.id === x.id && y.sha256 === x.sha256)))) fail('TRANSFER_OBSERVATION');
+      const laterSet = setStates.get(laterSets.get(item.row.handoffId));
+      const laterHandoff = laterHandoffs.get(item.row.handoffId);
+      if (laterSet) {
+        if (item.row.requiredSetSha256 !== laterSet.sha256 ||
+            item.row.observedAt !== laterHandoff.acceptedAt ||
+            item.row.items.length !== laterSet.items.length) fail('TRANSFER_OBSERVATION');
+        if (item.row.items.some(x => !laterSet.items.some(y =>
+          y.id === x.id && y.sha256 === x.sha256))) fail('TRANSFER_OBSERVATION');
+      }
       continue;
     }
     if (!keys.has(item.row.toId) || !keys.has(item.row.fromId)) fail('HISTORY_ROSTER_MISMATCH');
@@ -136,14 +156,17 @@ export function resolveCustodyHistory(input) {
     if (item.row.acceptedAt <= knowledgeThrough || (notAfter !== null && item.row.acceptedAt <= notAfter))
       fail('HISTORY_BACKDATED_RECORD');
     if (item.row.requiredSetSha256 !== currentSet) {
-      if (!successor || currentSet !== policy.requiredSetSha256 || item.row.requiredSetSha256 !== successor.sha256)
+      const next = successors[setOrder.indexOf(currentSet)];
+      if (!next || item.row.requiredSetSha256 !== next.sha256)
         fail('TRANSFER_SET_GAP');
-      assertSuccessorSwitch({successor, before: lastRow, switching: item.row});
-      if (item.row.itemIds.some(id => !successor.items.some(x => x.id === id))) fail('TRANSFER_HANDOFF');
-      currentSet = successor.sha256;
-    } else if (successor && currentSet === policy.requiredSetSha256 && item.row.acceptedAt >= successor.selectedAt)
+      assertSuccessorSwitch({successor: next, before: lastRow, switching: item.row});
+      if (item.row.itemIds.some(id => !next.items.some(x => x.id === id))) fail('TRANSFER_HANDOFF');
+      currentSet = next.sha256;
+    } else if (successors[setOrder.indexOf(currentSet)] &&
+        item.row.acceptedAt >= successors[setOrder.indexOf(currentSet)].selectedAt)
       fail('TRANSFER_SET_TIME');
     laterSets.set(item.row.id, currentSet);
+    laterHandoffs.set(item.row.id, item.row);
     previousValues.add(item.row.previousSha256);
     lastRaw = item.raw;
     lastRow = item.row;
