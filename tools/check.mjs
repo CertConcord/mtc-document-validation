@@ -1665,6 +1665,58 @@ for(const [format,selected] of Object.entries(crossTransfer.formats)){
     }
   }
 }
+const crossSuccessor=json('vectors/coherent-relative-cross-format-successor.json');
+const crossSuccessorCases=json('vectors/coherent-relative-cross-format-successor-cases.json');
+assert.equal(crossSuccessor.format,'original-cross-format-successor-transfer-v1');
+assert.equal(crossSuccessorCases.format,'original-cross-format-successor-cases-v1');
+assert.equal(crossSuccessor.sourceCorpus,'vectors/coherent-relative-cross-format-transfer.json');
+assert.equal(crossSuccessor.retirementCorpus,'vectors/coherent-relative-cross-format-retirement.json');
+assert.equal(crossSuccessorCases.sourceCorpus,'vectors/coherent-relative-cross-format-successor.json');
+assert.deepEqual(Object.keys(crossSuccessor.formats),['pades','jades']);
+assert.equal(crossSuccessorCases.cases.length,20);
+const crossSuccessorExpected=row=>row.expectedError??(
+  row.expectedObservation==='REJECTED'?'REJECTED':
+    row.expectedResponsibility==='INDETERMINATE'||
+    row.expectedObservation==='INDETERMINATE'?'INDETERMINATE':'BOUND_CLAIMS');
+assert.deepEqual(json('cases.json').cases.filter(x=>
+  x.component==='coherent-relative-cross-format-successor').map(x=>[x.id,x.expected]),
+crossSuccessorCases.cases.map(x=>[x.id,crossSuccessorExpected(x)]));
+for(const [format,selected] of Object.entries(crossSuccessor.formats)){
+  const old=crossTransfer.formats[format];
+  const oldRaw=Buffer.from(old.requiredSetRawBase64,'base64');
+  const newRaw=Buffer.from(selected.successorSet.rawBase64,'base64');
+  const next=JSON.parse(newRaw.toString('utf8'));
+  const manifest=Buffer.from(selected.manifestOriginal.base64,'base64');
+  const sha=value=>createHash('sha256').update(value).digest('hex');
+  assert.equal(selected.oldSetSha256,old.requiredSetSha256);
+  assert.equal(selected.firstHandoffRawSha256,old.handoffs.first.rawSha256);
+  assert.equal(selected.firstObservationRawSha256,old.observations.first.rawSha256);
+  assert.equal(newRaw.length,selected.successorSet.bytes);
+  assert.equal(sha(newRaw),selected.successorSet.sha256);
+  assert.equal(newRaw.toString('utf8'),JSON.stringify(next));
+  assert.equal(next.version,2);
+  assert.equal(next.previousSetSha256,sha(oldRaw));
+  assert.equal(next.selectedAt,crossSuccessor.claimedTimes.successorSelection);
+  assert.equal(next.items.length,31);
+  assert.deepEqual(next.items.filter(item=>item.id!=='retirement-manifest'),
+    JSON.parse(oldRaw.toString('utf8')).items);
+  checkRelativeBytes(selected.manifestOriginal,`cross-format ${format} successor manifest`);
+  assert.equal(sha(manifest),next.items.find(item=>
+    item.id==='retirement-manifest').sha256);
+  assert(manifest.equals(Buffer.concat([Buffer.from(crossFormat.formats[format]
+    .manifest.rawBase64,'base64'),Buffer.from(crossFormat.formats[format]
+    .manifest.signatureBase64,'base64')])));
+  for(const [name,item] of Object.entries(selected.signedRecords)){
+    const raw=Buffer.from(item.rawBase64,'base64');
+    assert.equal(raw.length,item.rawBytes,name);
+    assert.equal(sha(raw),item.rawSha256,name);
+    if(item.signatureBase64)assert.equal(Buffer.from(item.signatureBase64,'base64').length,64);
+    else {
+      assert.equal(Buffer.from(item.predecessorSignatureBase64,'base64').length,64);
+      assert.equal(Buffer.from(item.successorSignatureBase64,'base64').length,64);
+    }
+  }
+}
 const ldpSource=json('sources.json').sources.find(x=>x.id==='mtcLdp00');
 assert(ldpSource && ldpSource.url.endsWith('/draft-ietf-plants-mtc-ldp-00.txt'));
 for(const s of json('sources.json').sources){assert(s.url.startsWith('https://'));assert(/^[a-f0-9]{64}$/.test(s.sha256));}
