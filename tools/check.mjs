@@ -1367,6 +1367,40 @@ for(const [id,item] of Object.entries(mtcNote.original)){
 }
 assert.equal(mtcNote.source.certificateSha256,mtcNote.certificate.sha256);
 assert.equal(mtcNote.source.publicationSha256,mtcNote.publication.sha256);
+const mtcNoteSigner=json('vectors/raw-mtc-tlog-note-signer.json');
+const mtcNoteSignerCases=json('vectors/raw-mtc-tlog-note-signer-cases.json');
+assert.equal(mtcNoteSigner.format,'original-mtc09-c2sp-v010-document-note-v1');
+assert.equal(mtcNoteSignerCases.format,'original-mtc09-c2sp-v010-document-note-cases-v1');
+assert.equal(mtcNoteSignerCases.corpus,'raw-mtc-tlog-note-signer.json');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-tlog-note-signer')
+  .map(x=>[x.id,x.expected]),mtcNoteSignerCases.cases.map(x=>[x.id,x.expected]));
+const noteSignerBytes=Buffer.from(mtcNoteSigner.note.base64,'base64');
+assert.equal(noteSignerBytes.toString('base64'),mtcNoteSigner.note.base64);
+assert.equal(noteSignerBytes.length,mtcNoteSigner.note.bytes);
+assert.equal(createHash('sha256').update(noteSignerBytes).digest('hex'),mtcNoteSigner.note.sha256);
+const noteSignerIssuance=json(`vectors/${mtcNoteSigner.source.issuanceCorpus}`);
+const noteSignerDocuments=json(`vectors/${mtcNoteSigner.source.documentCorpus}`);
+const noteSignerSha=item=>createHash('sha256').update(item).digest('hex');
+assert.equal(noteSignerSha(Buffer.from(noteSignerIssuance.certificate.base64,'base64')),
+  mtcNoteSigner.certificateSha256);
+assert.equal(noteSignerSha(Buffer.from(noteSignerIssuance.publication.base64,'base64')),
+  mtcNoteSigner.publicationSha256);
+for(const [name,source] of [
+  ['cades',Buffer.from(noteSignerDocuments.signedData.cades.base64,'base64')],
+  ['cadesTimestamp',Buffer.from(noteSignerDocuments.signedData['cades-timestamp'].base64,'base64')],
+  ['pades',Buffer.from(noteSignerDocuments.pdfs.pades.base64,'base64')],
+  ['jades',Buffer.from(noteSignerDocuments.jws.jades.json)],
+  ['jadesTimestamp',Buffer.from(noteSignerDocuments.jws['jades-timestamp'].json)]])
+  assert.equal(noteSignerSha(source),mtcNoteSigner.originals[name],name);
+for(const [index,row] of mtcNoteSigner.checkpointRows.entries()){
+  const original=noteSignerIssuance.checkpoints[['ca','mirrorMl'][index]];
+  assert(original,row.idHex);
+  assert.equal(original.idHex,row.idHex);
+  assert.equal(noteSignerSha(Buffer.from(original.message.base64,'base64')),
+    row.messageSha256,row.idHex);
+  assert.equal(noteSignerSha(Buffer.from(original.signature.base64,'base64')),
+    row.signatureSha256,row.idHex);
+}
 const mtcRelativeCases=json('vectors/raw-mtc-relative-cases.json');
 assert.equal(mtcRelative.format,'frozen-original-mtc07-relative-proof-corpus-v1');
 assert.equal(mtcRelativeCases.format,'original-mtc07-relative-issuance-cases-v1');
