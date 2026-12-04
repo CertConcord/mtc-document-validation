@@ -7,6 +7,8 @@ import {verifyMtcReferenceCheckpoint} from './raw-mtc-checkpoint.mjs';
 import {verifyMtcSubtreeConsistencyProof} from './raw-mtc-consistency.mjs';
 import {assessRawMtcLdpResponse} from './raw-mtc-ldp.mjs';
 import {MAX_MTC_LDP_RESPONSE_BYTES} from './raw-mtc-ldp.mjs';
+import {assessRawMtcTlogNoteRelativeIssuance,
+  MAX_MTC_TLOG_NOTE_BYTES} from './raw-mtc-tlog-note.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -19,17 +21,32 @@ export function captureMtcSignerRelative(relative) {
   const suppliedResponse = relative.ldpResponseBytes;
   const response = suppliedResponse === undefined ? undefined :
     snapshotMtcBuffer(suppliedResponse, 'MTC_LDP_INPUT', MAX_MTC_LDP_RESPONSE_BYTES);
+  const suppliedNote = relative.checkpointNoteBytes;
+  const noteBytes = suppliedNote === undefined ? undefined :
+    snapshotMtcBuffer(suppliedNote, 'MTC_NOTE_INPUT', MAX_MTC_TLOG_NOTE_BYTES);
+  const note = noteBytes !== undefined;
+  const suppliedPublication = relative.landmarkPublication;
+  const suppliedReference = relative.referenceCheckpoint;
+  const suppliedSignatures = relative.checkpointSignatures;
+  const suppliedProof = relative.subtreeConsistencyProof;
+  const direct = {
+    landmarkPublication: note && suppliedPublication !== undefined
+      ? snapshotMtcBuffer(suppliedPublication, 'MTC_LANDMARK_FORMAT', 1048576)
+      : suppliedPublication,
+    referenceCheckpoint: suppliedReference,
+    checkpointSignatures: suppliedSignatures,
+    subtreeConsistencyProof: note && suppliedProof !== undefined
+      ? snapshotMtcBuffer(suppliedProof, 'MTC_CONSISTENCY', 49 * 32) : suppliedProof};
   let policy;
   try { policy = structuredClone(relative.policy); }
   catch { policy = null; }
-  const direct = {landmarkPublication: relative.landmarkPublication,
-    referenceCheckpoint: relative.referenceCheckpoint,
-    checkpointSignatures: relative.checkpointSignatures,
-    subtreeConsistencyProof: relative.subtreeConsistencyProof};
   const ldp = response !== undefined;
-  const captured = {policy, ...direct, ...(ldp ? {ldpResponseBytes: response} : {})};
-  return {relative: captured, ldp,
-    mixed: ldp && Object.values(direct).some(value => value !== undefined)};
+  const captured = {policy, ...direct, ...(ldp ? {ldpResponseBytes: response} : {}),
+    ...(note ? {checkpointNoteBytes: noteBytes} : {})};
+  return {relative: captured, ldp, note,
+    mixed: (ldp && (note || Object.values(direct).some(value => value !== undefined))) ||
+      (note && (direct.referenceCheckpoint !== undefined ||
+        direct.checkpointSignatures !== undefined))};
 }
 
 // This bounded path authenticates one relative certificate's selected
@@ -111,9 +128,14 @@ export function assessMtcSignerIssuance({certificateDer, mtcPolicy, relative}) {
   if (captured.mixed) return null;
   relative = captured.relative;
   const ldp = captured.ldp;
+  const note = captured.note;
   const result = ldp
     ? assessRawMtcLdpResponse({certificateDer, policy: relative.policy,
       responseBytes: relative.ldpResponseBytes})
+    : note ? assessRawMtcTlogNoteRelativeIssuance({certificateDer,
+      policy: relative.policy, landmarkPublication: relative.landmarkPublication,
+      noteBytes: relative.checkpointNoteBytes,
+      subtreeConsistencyProof: relative.subtreeConsistencyProof})
     : assessRawMtcRelativeIssuance({certificateDer, policy: relative.policy,
       landmarkPublication: relative.landmarkPublication, referenceCheckpoint: relative.referenceCheckpoint,
       checkpointSignatures: relative.checkpointSignatures,
@@ -124,6 +146,7 @@ export function assessMtcSignerIssuance({certificateDer, mtcPolicy, relative}) {
     referenceTreeSize: ldp ? result.checkpointTreeSize : result.referenceTreeSize,
     ...(ldp ? {proofSource: 'LDP_RESPONSE', responseSha256: result.responseSha256,
       checkpointTimestamp: result.checkpointTimestamp, proofCount: result.proofCount} : {}),
+    ...(note ? {proofSource: 'C2SP_NOTE', noteSha256: result.noteSha256} : {}),
     admittedRoles: result.admittedRoles,
     cosignatures: result.cosignatures}} : {}};
 }

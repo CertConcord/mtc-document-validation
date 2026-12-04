@@ -7,7 +7,7 @@ import {assessRawMtcRelativeIssuance} from './raw-mtc-relative.mjs';
 
 const label = Buffer.from('subtree/v1\n\0', 'ascii');
 const spkiPrefix = Buffer.from('30820532300b06096086480165030403110382052100', 'hex');
-const maximumNoteBytes = 200_000;
+export const MAX_MTC_TLOG_NOTE_BYTES = 200_000;
 const maximumSignatures = 32;
 const fail = code => { throw new DerError(code); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -103,13 +103,13 @@ export function assessRawMtcTlogNoteRelativeIssuance({certificateDer, policy,
   const certificateSha256 = sha256(certificate);
   let noteSha256;
   try {
-    const note = snapshotMtcBuffer(noteBytes, 'MTC_NOTE_INPUT', maximumNoteBytes);
+    const note = snapshotMtcBuffer(noteBytes, 'MTC_NOTE_INPUT', MAX_MTC_TLOG_NOTE_BYTES);
     noteSha256 = sha256(note);
     let selectedPolicy;
     try { selectedPolicy = structuredClone(policy); }
     catch { fail('MTC_NOTE_POLICY'); }
-    if (!selectedPolicy ||
-        typeof selectedPolicy.checkpointNoteSha256 !== 'string' ||
+    if (!selectedPolicy) fail('MTC_NOTE_POLICY');
+    if (typeof selectedPolicy.checkpointNoteSha256 !== 'string' ||
         !/^[a-f0-9]{64}$/.test(selectedPolicy.checkpointNoteSha256) ||
         selectedPolicy.checkpointNoteSha256 !== noteSha256)
       fail('MTC_NOTE_SOURCE');
