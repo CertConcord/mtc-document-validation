@@ -108,8 +108,7 @@ export function assessRawMtcTlogNoteRelativeIssuance({certificateDer, policy,
     let selectedPolicy;
     try { selectedPolicy = structuredClone(policy); }
     catch { fail('MTC_NOTE_POLICY'); }
-    if (!selectedPolicy) fail('MTC_NOTE_POLICY');
-    if (typeof selectedPolicy.checkpointNoteSha256 !== 'string' ||
+    if (!selectedPolicy || typeof selectedPolicy.checkpointNoteSha256 !== 'string' ||
         !/^[a-f0-9]{64}$/.test(selectedPolicy.checkpointNoteSha256) ||
         selectedPolicy.checkpointNoteSha256 !== noteSha256)
       fail('MTC_NOTE_SOURCE');

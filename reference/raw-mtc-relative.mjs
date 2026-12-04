@@ -21,6 +21,21 @@ export function captureMtcSignerRelative(relative) {
   const suppliedResponse = relative.ldpResponseBytes;
   const response = suppliedResponse === undefined ? undefined :
     snapshotMtcBuffer(suppliedResponse, 'MTC_LDP_INPUT', MAX_MTC_LDP_RESPONSE_BYTES);
+  // Keep the existing direct and LDP read order. A selected note needs its
+  // native bytes, publication and proof captured before policy access.
+  if (!('checkpointNoteBytes' in relative)) {
+    let policy;
+    try { policy = structuredClone(relative.policy); }
+    catch { policy = null; }
+    const direct = {landmarkPublication: relative.landmarkPublication,
+      referenceCheckpoint: relative.referenceCheckpoint,
+      checkpointSignatures: relative.checkpointSignatures,
+      subtreeConsistencyProof: relative.subtreeConsistencyProof};
+    const ldp = response !== undefined;
+    return {relative: {policy, ...direct,
+      ...(ldp ? {ldpResponseBytes: response} : {})}, ldp, note: false,
+      mixed: ldp && Object.values(direct).some(value => value !== undefined)};
+  }
   const suppliedNote = relative.checkpointNoteBytes;
   const noteBytes = suppliedNote === undefined ? undefined :
     snapshotMtcBuffer(suppliedNote, 'MTC_NOTE_INPUT', MAX_MTC_TLOG_NOTE_BYTES);
@@ -39,7 +54,7 @@ export function captureMtcSignerRelative(relative) {
       ? snapshotMtcBuffer(suppliedProof, 'MTC_CONSISTENCY', 49 * 32) : suppliedProof};
   let policy;
   try { policy = structuredClone(relative.policy); }
-  catch { policy = null; }
+  catch { fail('MTC_NOTE_POLICY'); }
   const ldp = response !== undefined;
   const captured = {policy, ...direct, ...(ldp ? {ldpResponseBytes: response} : {}),
     ...(note ? {checkpointNoteBytes: noteBytes} : {})};
@@ -146,7 +161,8 @@ export function assessMtcSignerIssuance({certificateDer, mtcPolicy, relative}) {
     referenceTreeSize: ldp ? result.checkpointTreeSize : result.referenceTreeSize,
     ...(ldp ? {proofSource: 'LDP_RESPONSE', responseSha256: result.responseSha256,
       checkpointTimestamp: result.checkpointTimestamp, proofCount: result.proofCount} : {}),
-    ...(note ? {proofSource: 'C2SP_NOTE', noteSha256: result.noteSha256} : {}),
+    ...(note ? {proofSource: 'C2SP_NOTE', noteSha256: result.noteSha256,
+      referenceRootSha256: result.referenceRootSha256} : {}),
     admittedRoles: result.admittedRoles,
     cosignatures: result.cosignatures}} : {}};
 }

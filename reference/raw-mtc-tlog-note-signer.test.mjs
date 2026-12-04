@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
-import {assessMtcSignerIssuance} from './raw-mtc-relative.mjs';
+import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const corpus = load('raw-mtc-tlog-note-signer.json');
@@ -16,6 +16,7 @@ const timestampSource = load(corpus.source.timestampCorpus);
 const b64 = item => Buffer.from(item.base64, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const noteOriginal = b64(corpus.note);
+const noteRootHex = Buffer.from(noteOriginal.toString('utf8').split('\n')[2], 'base64').toString('hex');
 const certificateDer = b64(issuance.certificate);
 const publication = b64(issuance.publication);
 const timestamp = (() => {
@@ -104,6 +105,25 @@ test('the outer document call keeps note and publication bytes before policy acc
     corpus.publicationSha256);
 });
 
+test('existing direct and LDP inputs read policy before direct proof fields', () => {
+  for (const mode of ['direct', 'ldp']) {
+    const order = [];
+    const values = {ldpResponseBytes: mode === 'ldp' ? Buffer.from([0]) : undefined,
+      policy: {mtcRevision: '09'},
+      landmarkPublication: mode === 'direct' ? Buffer.from(publication) : undefined,
+      referenceCheckpoint: undefined,
+      checkpointSignatures: mode === 'direct' ? [] : undefined,
+      subtreeConsistencyProof: mode === 'direct' ? Buffer.alloc(0) : undefined};
+    const input = {};
+    for (const [name, value] of Object.entries(values))
+      Object.defineProperty(input, name, {get() { order.push(name); return value; }});
+    const captured = captureMtcSignerRelative(input);
+    assert.equal(captured.ldp, mode === 'ldp');
+    assert.equal(captured.note, false);
+    assert.deepEqual(order, Object.keys(values));
+  }
+});
+
 for (const vector of vectors.cases) test(vector.id, () => {
   const policy = structuredClone(issuance.policies.bothMl);
   policy.mtcRevision = '09';
@@ -163,6 +183,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
       assert.equal(proof.proofSource, 'C2SP_NOTE');
     }
     assert.equal(proof.referenceTreeSize, 1);
+    assert.equal(proof.referenceRootSha256, noteRootHex);
     assert.deepEqual(proof.admittedRoles, ['ca', 'mirror']);
   }
 });

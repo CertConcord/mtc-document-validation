@@ -179,7 +179,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
   policy.checkpointNoteSha256 = vector.sourceMismatch ? '0'.repeat(64) : sha(noteBytes);
   if (vector.publicationMismatch) policy.landmarkPublicationSha256 = '0'.repeat(64);
   const result = assessRawMtcTlogNoteRelativeIssuance({
-    certificateDer: decode(corpus.certificate), policy,
+    certificateDer: decode(corpus.certificate), policy: vector.nullPolicy ? null : policy,
     landmarkPublication: decode(corpus.publication), noteBytes,
     subtreeConsistencyProof: Buffer.from(corpus.subtreeProofHex, 'hex')
   });

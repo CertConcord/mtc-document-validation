@@ -31,6 +31,7 @@
     {"id":"note-oversize","note":"caNote","onlyCa":true,"mutation":"oversize","expected":"MTC_NOTE_INPUT"},
     {"id":"note-too-many-signatures","note":"caNote","onlyCa":true,"mutation":"too-many-signatures","expected":"MTC_NOTE_FORMAT"},
     {"id":"note-source-mismatch","note":"caNote","onlyCa":true,"sourceMismatch":true,"expected":"MTC_NOTE_SOURCE"},
+    {"id":"note-null-policy-retains-source-classification","note":"caNote","onlyCa":true,"nullPolicy":true,"expected":"MTC_NOTE_SOURCE"},
     {"id":"note-publication-source-mismatch","note":"caNote","onlyCa":true,"publicationMismatch":true,"expected":"MTC_LANDMARK_SOURCE"},
     {"id":"note-wrong-landmark-format","note":"caNote","onlyCa":true,"landmarkFormat":"wrong","expected":"MTC_POLICY"},
     {"id":"note-old-revision","note":"caNote","onlyCa":true,"mtcRevision":"08","expected":"MTC_NOTE_POLICY"},
