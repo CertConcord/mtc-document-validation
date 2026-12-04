@@ -21,9 +21,10 @@ export function captureMtcSignerRelative(relative) {
   const suppliedResponse = relative.ldpResponseBytes;
   const response = suppliedResponse === undefined ? undefined :
     snapshotMtcBuffer(suppliedResponse, 'MTC_LDP_INPUT', MAX_MTC_LDP_RESPONSE_BYTES);
-  // Keep the existing direct and LDP read order. A selected note needs its
-  // native bytes, publication and proof captured before policy access.
-  if (!('checkpointNoteBytes' in relative)) {
+  // Read the optional note once. An undefined value keeps the existing direct
+  // and LDP policy-before-proof order; a selected note captures native bytes first.
+  const suppliedNote = relative.checkpointNoteBytes;
+  if (suppliedNote === undefined) {
     let policy;
     try { policy = structuredClone(relative.policy); }
     catch { policy = null; }
@@ -36,10 +37,8 @@ export function captureMtcSignerRelative(relative) {
       ...(ldp ? {ldpResponseBytes: response} : {})}, ldp, note: false,
       mixed: ldp && Object.values(direct).some(value => value !== undefined)};
   }
-  const suppliedNote = relative.checkpointNoteBytes;
-  const noteBytes = suppliedNote === undefined ? undefined :
-    snapshotMtcBuffer(suppliedNote, 'MTC_NOTE_INPUT', MAX_MTC_TLOG_NOTE_BYTES);
-  const note = noteBytes !== undefined;
+  const noteBytes = snapshotMtcBuffer(suppliedNote, 'MTC_NOTE_INPUT', MAX_MTC_TLOG_NOTE_BYTES);
+  const note = true;
   const suppliedPublication = relative.landmarkPublication;
   const suppliedReference = relative.referenceCheckpoint;
   const suppliedSignatures = relative.checkpointSignatures;

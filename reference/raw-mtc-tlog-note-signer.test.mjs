@@ -106,7 +106,7 @@ test('the outer document call keeps note and publication bytes before policy acc
 });
 
 test('existing direct and LDP inputs read policy before direct proof fields', () => {
-  for (const mode of ['direct', 'ldp']) {
+  for (const mode of ['direct', 'ldp']) for (const selector of ['omitted', 'explicit', 'getter']) {
     const order = [];
     const values = {ldpResponseBytes: mode === 'ldp' ? Buffer.from([0]) : undefined,
       policy: {mtcRevision: '09'},
@@ -117,10 +117,31 @@ test('existing direct and LDP inputs read policy before direct proof fields', ()
     const input = {};
     for (const [name, value] of Object.entries(values))
       Object.defineProperty(input, name, {get() { order.push(name); return value; }});
+    let noteReads = 0;
+    if (selector === 'explicit') input.checkpointNoteBytes = undefined;
+    if (selector === 'getter')
+      Object.defineProperty(input, 'checkpointNoteBytes', {get() {
+        noteReads++;
+        order.push('checkpointNoteBytes');
+        return undefined;
+      }});
     const captured = captureMtcSignerRelative(input);
     assert.equal(captured.ldp, mode === 'ldp');
     assert.equal(captured.note, false);
-    assert.deepEqual(order, Object.keys(values));
+    assert.equal(noteReads, selector === 'getter' ? 1 : 0);
+    const expected = Object.keys(values);
+    if (selector === 'getter') expected.splice(1, 0, 'checkpointNoteBytes');
+    assert.deepEqual(order, expected);
+    const uncloneable = {...values, policy: {value: () => {}}};
+    if (selector === 'explicit') uncloneable.checkpointNoteBytes = undefined;
+    if (selector === 'getter')
+      Object.defineProperty(uncloneable, 'checkpointNoteBytes', {get() {
+        return undefined;
+      }});
+    const failedClone = captureMtcSignerRelative(uncloneable);
+    assert.equal(failedClone.ldp, mode === 'ldp');
+    assert.equal(failedClone.note, false);
+    assert.equal(failedClone.relative.policy, null);
   }
 });
 
