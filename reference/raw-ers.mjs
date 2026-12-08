@@ -262,8 +262,10 @@ export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBou
         let tsa = authorities.findIndex(a => a.tsaDer.equals(supplied.tsaDer));
         if (tsa < 0) tsa = authorities.push(supplied) - 1;
         timing.push({tsa, lowerMicros: time - BigInt(claim.accuracyMicros), upperMicros: BigInt(claim.claimedUpperBoundMicros)});
-        if (previousTime !== null && time < previousTime) bad('ERS_TIME_ORDER');
-        previousTime = time;
+        // Each timestamp covers the previous one's hash, so only an upper bound before the previous lower
+        // bound contradicts the order (RFC 4998 sections 5.1, 5.3; RFC 3161 section 2.4.2).
+        if (previousTime !== null && BigInt(claim.claimedUpperBoundMicros) < previousTime) bad('ERS_TIME_ORDER');
+        previousTime = time - BigInt(claim.accuracyMicros);
         observations.push({chain, index, tokenSha256: hex(stamp.token),
           rootSha256: hex(coveredDer), tsaSha256: claim.tsaSha256,
           genTimeMicros: claim.genTimeMicros,

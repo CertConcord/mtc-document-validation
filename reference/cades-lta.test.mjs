@@ -66,7 +66,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
   if (vector.expected === 'CADES_LTA_BOUND_CLAIMS') {
     const times = result.archiveTimestamps.map(a => a.genTime);
     const {first, second} = corpus.archiveTimes;
-    assert.deepEqual(times, vector.signedData === 'lta-two-archives' ? [first, second] : [first]);
+    assert.deepEqual(times, vector.archiveTimes ?? (vector.signedData === 'lta-two-archives' ? [first, second] : [first]));
     assert.equal(result.existenceAtMicros, String((times[times.length - 1] + 1) * 1000000));
     assert.equal(result.longTerm.stateAtMicros, String(lt.timestampBounds.upper * 1000000));
   }

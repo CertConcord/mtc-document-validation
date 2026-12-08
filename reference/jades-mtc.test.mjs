@@ -61,7 +61,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
     if (vector.lt) assert.equal(result.longTerm.stateAtMicros, String(corpus.timestampBounds.upper * 1000000));
     if (vector.archive) {
       const {first, second} = corpus.archiveTimes;
-      const times = vector.jws === 'jades-b-lta-two-archives' ? [first, second] : [first];
+      const times = vector.archiveGenTimes ?? (vector.jws === 'jades-b-lta-two-archives' ? [first, second] : [first]);
       assert.deepEqual(result.archiveTimestamps.map(a => a.genTime), times);
       assert.equal(result.existenceAtMicros, String((times[times.length - 1] + 1) * 1000000));
     }

@@ -36,7 +36,8 @@
     {
       "id": "ldp-relative-ers-before-archive",
       "item": "beforeArchive",
-      "expected": "CADES_ERS_TIME_ORDER"
+      "expected": "CADES_ERS_BOUND_CLAIMS",
+      "stamps": 1
     }
   ]
 }

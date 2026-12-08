@@ -44,6 +44,13 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.reason ?? result.decision, vector.expected);
   assert.equal(result.signedDataSha256, item.sha256);
   assert.ok(!Object.hasOwn(result, 'VALID'));
+  if (vector.expected === 'CADES_ERS_BOUND_CLAIMS' && vector.existenceAtMicros) {
+    // Overlapping with the timestamp it covers: bound, with the record's own upper bound as existence time.
+    assert.equal(result.evidenceRecords.length, 1);
+    assert.equal(result.evidenceRecords[0].stamps, vector.stamps);
+    assert.equal(result.existenceAtMicros, vector.existenceAtMicros);
+    return;
+  }
   if (vector.expected === 'CADES_ERS_BOUND_CLAIMS') {
     const parallel = corpus.times.parallel[vector.signedData];
     if (parallel) {

@@ -215,6 +215,9 @@ function evidenceBinding({entry, contentInfo, documentDer, evidence, crls, ocsps
   const first = result.observations[0], last = result.observations[result.observations.length - 1];
   return {lowerMicros: 2n * BigInt(first.genTimeMicros) - BigInt(first.claimedUpperBoundMicros),
     upperMicros: last.claimedUpperBoundMicros, stamps: result.observations.length,
+    // The first timestamp covers what came before; the last one bounds the record's own end.
+    firstUpperMicros: BigInt(first.claimedUpperBoundMicros),
+    lastLowerMicros: 2n * BigInt(last.genTimeMicros) - BigInt(last.claimedUpperBoundMicros),
     evidenceSha256: result.evidenceSha256};
 }
 
@@ -225,7 +228,7 @@ function evidenceBinding({entry, contentInfo, documentDer, evidence, crls, ocsps
 function evidenceChain({entries, ancestors, documentDer, evidence, crls, ocsps}) {
   if (entries.length > 8) fail('CADES_ERS_ATTRIBUTES_UNSUPPORTED');
   const results = [];
-  let remaining = [...entries], previousUpper = null;
+  let remaining = [...entries], previousLower = null;
   while (remaining.length) {
     const contentInfo = withoutNodes(ancestors, remaining.map(e => e.attribute));
     const hash = digest('sha256', contentInfo).toString('hex');
@@ -235,14 +238,14 @@ function evidenceChain({entries, ancestors, documentDer, evidence, crls, ocsps})
     const binding = entries.length === 1 ? remaining : remaining.filter(e => bound(e) === e.tokens.length);
     if (!binding.length) fail('CADES_ERS_UNPROTECTED');
     if (binding.length > 1) fail('CADES_ERS_ORDER');
-    // Every parallel value is verified; each starts no earlier than the latest
-    // upper bound of the attribute before it.
+    // Every parallel value is verified. It covers the attributes before it, so its upper
+    // bound must not precede the latest lower bound of the attribute before it.
     const values = binding[0].tokens.map(token =>
       evidenceBinding({entry: {...binding[0], token}, contentInfo, documentDer, evidence, crls, ocsps}));
-    if (previousUpper !== null && values.some(v => v.lowerMicros < previousUpper)) fail('CADES_ERS_TIME_ORDER');
+    if (previousLower !== null && values.some(v => v.firstUpperMicros < previousLower)) fail('CADES_ERS_TIME_ORDER');
     const uppers = values.map(v => BigInt(v.upperMicros));
     const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
-    previousUpper = maxUpper;
+    previousLower = values.map(v => v.lastLowerMicros).reduce((a, b) => (b > a ? b : a));
     results.push({...values[0], lowerMicros: values.map(v => v.lowerMicros).reduce((a, b) => (b < a ? b : a)),
       upperMicros: minUpper.toString(), maxUpperMicros: maxUpper.toString(), values});
     remaining = remaining.filter(e => e !== binding[0]);
@@ -284,7 +287,7 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     return {entry, stamp, index, covers, tsa: at};
   });
   checked.sort((a, b) => a.covers.length - b.covers.length);
-  let previousUpper = BigInt(signatureStamp.claimedUpperBoundMicros);
+  let previousLower = BigInt(signatureStamp.genTimeMicros) - BigInt(signatureStamp.accuracyMicros);
   const RANK = {sha256: 0, sha512: 1};
   // Ordered by how many other archive timestamps each covers; the unsigned index
   // comparison then requires every earlier one and none of the later ones.
@@ -298,9 +301,11 @@ function archiveChain({values, certificatesNode, crlsNode, contentTypeDer, docum
     item.crls = grownIndex(item.index.crls, children(crlsNode), algorithm, checked[position - 1]?.crls);
     compareIndex(item.index.unsigned, hashed.filter(v => !later.has(v)).map(v => h(algorithm, v.hashed)));
     const lower = BigInt(item.stamp.genTimeMicros) - BigInt(item.stamp.accuracyMicros);
-    if (lower < previousUpper) fail('CADES_LTA_TIME_ORDER');
+    // The index covers every earlier archive timestamp, so only an upper bound before the previous
+    // lower bound contradicts the order.
+    if (BigInt(item.stamp.claimedUpperBoundMicros) < previousLower) fail('CADES_LTA_TIME_ORDER');
     item.lowerMicros = lower;
-    previousUpper = BigInt(item.stamp.claimedUpperBoundMicros);
+    previousLower = lower;
     return {genTime: item.stamp.genTime, claimedUpperBoundMicros: item.stamp.claimedUpperBoundMicros,
       accuracySource: item.stamp.accuracySource,
       tsaSha256: item.stamp.tsaSha256};
@@ -671,9 +676,11 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
       if (version !== (longTermResult.otherRevocationInfo ? 5 : 1)) fail('CADES_STRUCTURE');
       delete longTermResult.otherRevocationInfo;
       if (recordEntries.length) {
-        const before = archiveResult ? archiveResult.stamps[archiveResult.stamps.length - 1].claimedUpperBoundMicros
-          : timestampResult.claimedUpperBoundMicros;
-        if (evidenceResults[0].lowerMicros < BigInt(before)) fail('CADES_ERS_TIME_ORDER');
+        // The first record binds the signature with its timestamps, so only an upper bound before the
+        // latest timestamp's lower bound contradicts the order.
+        const before = archiveResult ? archiveResult.timing[archiveResult.timing.length - 1].lowerMicros
+          : BigInt(timestampResult.genTimeMicros) - BigInt(timestampResult.accuracyMicros);
+        if (evidenceResults[0].values.some(v => v.firstUpperMicros < before)) fail('CADES_ERS_TIME_ORDER');
         recordResult = evidenceResults;
       }
     } else if (timestamp !== undefined) {

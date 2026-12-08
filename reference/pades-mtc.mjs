@@ -433,9 +433,10 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
         laterRecords: records(dss).filter(r => !initial.some(i => i.bytes.equals(r.bytes))),
         lt, timestamp, certificateDer, stamp: cades.timestamp});
     } else if (dss) fail('PADES_DSS_UNADMITTED');
-    // Document timestamps run forward from the signature timestamp's upper bound.
+    // Each document timestamp covers the earlier revisions, so its upper bound must not precede the
+    // previous timestamp's lower bound.
     // Each imprints with SHA-256 or SHA-512, not weaker than the one before it.
-    let previousUpper = cades.timestamp && BigInt(cades.timestamp.claimedUpperBoundMicros);
+    let previousLower = cades.timestamp && BigInt(cades.timestamp.genTimeMicros) - BigInt(cades.timestamp.accuracyMicros);
     let previousAlgorithm = 'sha256';
     const timing = [];
     const documentTimestamps = stamps.map(({token, covered}) => {
@@ -450,9 +451,9 @@ export function assessPadesMtcSignature({pdfBytes, certificateDer, mtcPolicy, re
         issuerDer: tsa.issuerDer, policy: tsa.policy, imprintAlgorithm: algorithm});
       if (claim.decision !== 'SIGNED_CLAIM') fail(claim.reasons[0] ?? 'PADES_DOC_TIMESTAMP');
       const lowerMicros = BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros);
-      if (lowerMicros < previousUpper) fail('PADES_LTA_TIME_ORDER');
-      previousUpper = BigInt(claim.claimedUpperBoundMicros);
-      timing.push({tsa: at, lowerMicros, upperMicros: previousUpper});
+      if (BigInt(claim.claimedUpperBoundMicros) < previousLower) fail('PADES_LTA_TIME_ORDER');
+      previousLower = lowerMicros;
+      timing.push({tsa: at, lowerMicros, upperMicros: BigInt(claim.claimedUpperBoundMicros)});
       return {genTime: claim.genTime, claimedUpperBoundMicros: claim.claimedUpperBoundMicros, tsaSha256: claim.tsaSha256,
         accuracySource: claim.accuracySource};
     });
