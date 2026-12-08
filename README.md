@@ -1,10 +1,10 @@
 # MTC Document Validation
 
-Long-term validation and preservation requirements for documents signed using Merkle Tree Certificates, including evidence closure, independent monitoring and issuer retirement.
+Long-term validation requirements for documents signed using Merkle Tree Certificates in multi-party ecosystems with an independently operated cosigner.
 
 **Draft 106.** The edition advances once per Framework relock cycle: changes merged between two relocks share one edition, each adds its entry to the revision note, and a locked version is named by its edition and commit.
 
-[Draft](draft.md) defines the technical scope and limits. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases.
+[Draft](draft.md) is the normative core: the MTC-specific requirements, their scope and deployment preconditions. The [implementation profile](profile.md) is implementation configuration, not a specification: it records the reference implementation's choices, inputs, result codes and corpora, and cites the RFCs, ETSI standards and MTC drafts for everything they define. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases. The corpora described below are test material for the profile.
 
 The [offline C2SP checkpoint-note reference](reference/raw-mtc-tlog-note.mjs), [original signed notes](vectors/raw-mtc-tlog-note.json), and [cases](vectors/raw-mtc-tlog-note-cases.json) admit complete retained `mtc-tlog@v0.1.0` notes as MTC -09 relative reference checkpoints. Independent policy selects the note SHA-256, CA and mirror ML-DSA-44 keys and roles, full log origin, the MTC -08 LF landmark publication digest and format, and the minimum trusted tree size. The verifier checks signed-note syntax, exact origin, canonical root and size, key IDs, individual timestamps and reconstructed binary MTC signatures before binding the certificate's subtree. Fixed offline originals contain CA-only, CA-plus-mirror, and signed unknown-extra lines, including a 256-byte unknown name alongside the valid CA signature. Negative cases separate source, signature, identity, quorum and publication failures.
 
