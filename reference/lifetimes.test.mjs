@@ -10,12 +10,20 @@ test('hash renewal extends protection past the original hash deadline',()=>asser
 test('protection deadlines and interval ordering reject gaps',()=>{
   for (const [change,code] of [
     [(r,p)=>p.dataValidUntil=101,'ERS_INITIAL_PROTECTION_LATE'],
-    [(r)=>{r[1].genTime=100;r[1].poeUpperBound=101;},'ERS_INTERVAL_ORDER'],
+    [(r)=>{r[1].genTime=97;r[1].poeUpperBound=98;},'ERS_INTERVAL_ORDER'],
     [(r)=>r[0].validUntil=201,'ERS_RENEWAL_LATE'],
     [(r,p)=>p.at=500,'ERS_FINAL_PROTECTION_EXPIRED'],
     [(r,p)=>delete p.hashValidUntil.sha256,'ERS_HASH_LIFETIME_REQUIRED'],
     [(r)=>{r[1].chain=0;r[1].hashOID='sha256';},'ERS_HASH_RENEWAL_LATE'],
   ]) {const r=facts(),p=policy();change(r,p);assert.throws(()=>validate(r,p),{code});}
+});
+// RFC 4998 sections 5.1 and 5.3: the renewal covers the earlier timestamp, so overlapping accuracy intervals are
+// consistent (RFC 3161 section 2.4.2); an upper bound before the earlier lower bound contradicts the order.
+test('overlapping renewal intervals pass and only a contradiction rejects',()=>{
+  const overlap=facts();overlap[1].genTime=100;overlap[1].poeUpperBound=101;assert.equal(validate(overlap,policy()),true);
+  const edge=facts();edge[1].genTime=98;edge[1].poeUpperBound=99;assert.equal(validate(edge,policy()),true);
+  const before=facts();before[1].genTime=97;before[1].poeUpperBound=98;assert.throws(()=>validate(before,policy()),{code:'ERS_INTERVAL_ORDER'});
+  const late=facts();late[0].validUntil=201;assert.throws(()=>validate(late,policy()),{code:'ERS_RENEWAL_LATE'});
 });
 test('unverified malformed facts are not accepted as a preservation result',()=>{
   const r=facts();r[0].poeUpperBound=1;assert.throws(()=>validate(r,policy()),{code:'ERS_RECORD_FACTS'});

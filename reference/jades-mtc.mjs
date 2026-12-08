@@ -256,10 +256,11 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
       // signature value, each base64url and separated by '.', then a '.' and the
       // characters of every preceding etsiU element (without JSON quotes), in order.
       // Every token of an arcTst verifies under one admitted TSA, no TSA twice, and
-      // starts no earlier than the latest upper bound of the element before it.
+      // covers every element before it, so its upper bound must not precede the latest lower bound of the
+      // timestamp before it.
       // The tokens of one arcTst share an imprint algorithm, SHA-256 or SHA-512, not
       // weaker than that of the arcTst before it.
-      let previousUpper = BigInt(stamp.claimedUpperBoundMicros);
+      let previousLower = BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros);
       let previousAlgorithm = 'sha256';
       const timing = [];
       archiveTimestamps = archives.map(({index, value}, position) => {
@@ -282,13 +283,13 @@ export function assessJadesMtcSignature({jwsJson, certificateDer, mtcPolicy, rel
           if (used.has(at)) fail('JADES_ARCHIVE_TSA_REPEATED');
           used.add(at);
           const lowerMicros = BigInt(claim.genTimeMicros) - BigInt(claim.accuracyMicros);
-          if (lowerMicros < previousUpper) fail('JADES_LTA_TIME_ORDER');
+          if (BigInt(claim.claimedUpperBoundMicros) < previousLower) fail('JADES_LTA_TIME_ORDER');
           timing.push({tsa: at, lowerMicros, upperMicros: BigInt(claim.claimedUpperBoundMicros), position});
           return claim;
         });
         const uppers = claims.map(c => BigInt(c.claimedUpperBoundMicros));
         const minUpper = uppers.reduce((a, b) => (b < a ? b : a)), maxUpper = uppers.reduce((a, b) => (b > a ? b : a));
-        previousUpper = maxUpper;
+        previousLower = timing.filter(t => t.position === position).map(t => t.lowerMicros).reduce((a, b) => (b > a ? b : a));
         return {genTime: claims[0].genTime, claimedUpperBoundMicros: minUpper.toString(),
           maxUpperBoundMicros: maxUpper.toString(),
           tokens: claims.map(c => ({tsaSha256: c.tsaSha256, genTime: c.genTime, claimedUpperBoundMicros: c.claimedUpperBoundMicros,
