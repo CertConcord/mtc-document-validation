@@ -37,7 +37,7 @@ const embeddedToken = (recordDer, chain, index) => {
 
 test('original ERS bytes match frozen counts and SHA-256', () => {
   assert.equal(corpus.format, 'frozen-rfc4998-original-der-corpus-v1');
-  assert.equal(Object.keys(corpus.objects).length, 58);
+  assert.equal(Object.keys(corpus.objects).length, 59);
   for (const [id, item] of Object.entries(corpus.objects)) {
     const original = bytes(id);
     assert.equal(original.length, item.bytes, id);
@@ -47,7 +47,7 @@ test('original ERS bytes match frozen counts and SHA-256', () => {
 
 test('original ERS binding, renewal and signed adversarial pairings', async t => {
   assert.equal(vectors.format, 'original-rfc4998-one-object-cases-v1');
-  assert.equal(vectors.cases.length, 35);
+  assert.equal(vectors.cases.length, 36);
   for (const vector of vectors.cases) {
     await t.test(vector.id, () => {
       const recordDer = bytes(vector.record);
@@ -63,9 +63,9 @@ test('original ERS binding, renewal and signed adversarial pairings', async t =>
         assert.ok(!Object.hasOwn(actual, forbidden), `${vector.id}: ${forbidden}`);
       if (actual.decision === 'BOUND_CLAIMS') {
         assert.equal(actual.observations.length, vector.observationCount, vector.id);
-        assert.ok(actual.observations.every((observation, i, all) =>
+        assert.equal(actual.observations.every((observation, i, all) =>
           i === 0 || BigInt(all[i - 1].genTimeMicros) <=
-            BigInt(observation.genTimeMicros)), vector.id);
+            BigInt(observation.genTimeMicros)), vector.genTimeOrder !== 'decreasing', vector.id);
         assert.ok(actual.observations.every(observation =>
           observation.requestBinding === (vector.requestBinding ?? 'CHECKED')), vector.id);
       }

@@ -3269,6 +3269,12 @@
     {"id":"retirement-key-continuity-jades-v3-original-receipt-missing","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement-key-continuity"},
     {"id":"retirement-key-continuity-jades-wrong-prior-original-digest","expected":"RETIREMENT_CHAIN_SCOPE_CHANGED","component":"coherent-relative-cross-format-retirement-key-continuity"},
     {"id":"retirement-key-continuity-jades-selected-set-transfer-digest","expected":"RETIREMENT_TRANSFER_SCOPE","component":"coherent-relative-cross-format-retirement-key-continuity"},
-    {"id":"retirement-key-continuity-jades-old-archive-receipt","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement-key-continuity"}
+    {"id":"retirement-key-continuity-jades-old-archive-receipt","expected":"INDETERMINATE","component":"coherent-relative-cross-format-retirement-key-continuity"},
+    {"id":"ers-overlapping-decreasing-centre-renewal","component":"raw-ers","expected":"BOUND_CLAIMS"},
+    {"id":"cades-lta-overlapping-signature-timestamp","expected":"CADES_LTA_BOUND_CLAIMS","component":"raw-cades-lta"},
+    {"id":"cades-ers-multi-second-overlaps-first","expected":"CADES_ERS_BOUND_CLAIMS","component":"raw-cades-ers"},
+    {"id":"cades-ers-before-signature-timestamp-lower","expected":"CADES_ERS_TIME_ORDER","component":"raw-cades-ers"},
+    {"id":"jades-arctst-overlapping-sigtst","expected":"JADES_LTA_BOUND_CLAIMS","component":"raw-jades"},
+    {"id":"pades-dts-overlapping-signature-timestamp","expected":"PADES_LTA_BOUND_CLAIMS","component":"raw-pades"}
   ]
 }

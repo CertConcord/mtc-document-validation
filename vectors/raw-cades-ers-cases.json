@@ -42,6 +42,8 @@
     {"id":"cades-ers-parallel-five-values","signedData":"ers-parallel-five-values","expected":"CADES_ERS_VALUES_UNSUPPORTED"},
     {"id":"cades-ers-multi-parallel-then-second","signedData":"ers-multi-parallel-then-second","expected":"CADES_ERS_BOUND_CLAIMS"},
     {"id":"cades-ers-multi-parallel-partially-binding","signedData":"ers-multi-parallel-partially-binding","expected":"CADES_ERS_UNPROTECTED"},
-    {"id":"cades-ers-multi-parallel-value-renewed-late","signedData":"ers-multi-parallel-value-renewed-late","expected":"CADES_ERS_TIME_ORDER"}
+    {"id":"cades-ers-multi-parallel-value-renewed-late","signedData":"ers-multi-parallel-value-renewed-late","expected":"CADES_ERS_TIME_ORDER"},
+    {"id":"cades-ers-multi-second-overlaps-first","signedData":"ers-multi-second-overlaps-first","expected":"CADES_ERS_BOUND_CLAIMS"},
+    {"id":"cades-ers-before-signature-timestamp-lower","signedData":"ers-before-signature-timestamp-lower","expected":"CADES_ERS_TIME_ORDER"}
   ]
 }

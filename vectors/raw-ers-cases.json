@@ -59,6 +59,7 @@
     {"id":"ers-empty-sequence","record":"ers-initial-empty-sequence","requestSet":"initial","expected":"REJECTED","reason":"ERS_SEQUENCE_EMPTY"},
     {"id":"ers-duplicate-digest-union","record":"ers-initial-duplicate-digest","requestSet":"initial","expected":"UNSUPPORTED","reason":"ERS_ALGORITHM_UNSUPPORTED"},
     {"id":"ers-truncated-original-der","record":"ers-initial-truncated","requestSet":"initial","expected":"REJECTED","reason":"DER_MALFORMED"},
-    {"id":"ers-trailing-byte","record":"ers-initial-trailing","requestSet":"initial","expected":"REJECTED","reason":"DER_MALFORMED"}
+    {"id":"ers-trailing-byte","record":"ers-initial-trailing","requestSet":"initial","expected":"REJECTED","reason":"DER_MALFORMED"},
+    {"id":"ers-overlapping-decreasing-centre-renewal","record":"ers-hash-renewal-decreasing-centre","requestSet":"hash-renewal","expected":"BOUND_CLAIMS","observationCount":3,"genTimeOrder":"decreasing","description":"Derived from ers-hash-renewed: the hash-renewal ATS token (chain 1, index 0) is validly re-signed by the test TSA with genTime 20261126231150Z (1795734710000000 us) instead of 20261126231153Z; its imprint, nonce and accuracy (1500000 us) are unchanged, so it still covers H(document) and H(prior ArchiveTimeStampSequence) as before; the previous ATS token (chain 0, index 1) keeps genTime 20261126231151Z (1795734711000000 us, accuracy 1500000 us). Previous interval [1795734709500000, 1795734712500000] us, renewal interval [1795734708500000, 1795734711500000] us: the centres decrease but the renewal upper bound is not before the previous lower bound."}
   ]
 }
