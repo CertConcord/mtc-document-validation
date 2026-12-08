@@ -10,7 +10,7 @@ A signed document may need to be verified after its signing certificate expires,
 
 MTC adds value to document signing only where an independent party can detect issuance that the certification authority (CA) did not authorize or later edited out of its own records. This draft therefore applies to multi-party document ecosystems, such as cross-border electronic signatures, contracts between independent organizations and public registers, under two deployment preconditions:
 
-- At least one cosigner MUST be operated independently of the CA, as a mirror or witness of its issuance log ([MTC] §5.3, §10.2). The cosigner that Geomys operates for TrustAsia's issuance logs, described in TrustAsia's IAB PQWS position paper (slides-pqws-s26-00), shows that such operators exist; that deployment is a TLS test deployment, and no document-signing deployment is claimed here.
+- At least one cosigner MUST be operated independently of the CA, as a mirror or witness of its issuance log ([MTC] §5.3, §10.2). The cosigner that Geomys operates for TrustAsia's issuance logs, described in TrustAsia's IAB PQWS position paper [PQWS-TRUSTASIA], shows that such operators exist; that deployment is a TLS test deployment, and no document-signing deployment is claimed here.
 - Closed systems within a single jurisdiction, where the CA's audit record is the only party a relying party consults, are out of scope. They gain nothing from MTC that an ordinary certificate and audit log do not already provide.
 
 The selected MTC baseline is [draft-ietf-plants-merkle-tree-certs-08](https://www.ietf.org/archive/id/draft-ietf-plants-merkle-tree-certs-08.txt) ([MTC]) with [draft-ietf-tls-trust-anchor-ids-07](https://www.ietf.org/archive/id/draft-ietf-tls-trust-anchor-ids-07.txt). A deployment MUST select an exact MTC revision in its admitted policy (`mtcRevision` `07`, `08` or `09`), the verifier MUST capture that value once before applying representation-specific checks, and every MTC result MUST report it. Any other value is unsupported. Evidence admitted under one revision keeps that admission; an implementation that no longer supports a revision MUST NOT claim to have validated it under a successor. MTC verification steps are those of [MTC]; this draft does not restate them.
@@ -25,7 +25,7 @@ Results are REJECTED when the evidence contradicts the claim, INDETERMINATE when
 
 ## 3. Deployment model for document signing
 
-This section answers, for document signing, the four questions that TrustAsia's IAB PQWS position paper asks of each MTC use case.
+This section answers, for document signing, the four questions that [PQWS-TRUSTASIA] asks of each MTC use case.
 
 Identity model. The subject of the signing certificate identifies the signer as the selected application requires. The relying party admits the MTC CA through its CA representation and cosigner policy ([MTC] §5.5, §7.1, §7.3), configured outside the document. The CA's own key and any classical intermediate do not stand in for that admission.
 
@@ -85,7 +85,7 @@ When a required dependency is unavailable, such as a retained landmark, an admit
 
 ## 11. Security considerations
 
-An independent cosigner lets a party other than the CA detect issuance in a signer's name that the CA did not authorize, and detect later editing of the CA's records. Independent, timed cosignatures fix the certificate's existence at a time independently of the CA key, so a later CA key compromise or weakened CA algorithm cannot produce indistinguishable backdated certificates. These properties depend on the cosigner being independent in fact. They do not detect misuse of a legitimately issued signing key.
+The main reasons to use MTC for document signing are two detection properties: an independent cosigner lets a party other than the CA detect issuance in a signer's name that the CA did not authorize, and detect later editing of the CA's records. Independent, timed cosignatures also fix the certificate's existence at a time independently of the CA key, but this adds time evidence only for a signature that has no independent RFC 3161 signature timestamp: without such a timestamp, a later CA key compromise or weakened CA algorithm cannot produce indistinguishable backdated certificates. These properties depend on the cosigner being independent in fact. They do not detect misuse of a legitimately issued signing key.
 
 Adversarial cases include missing proof material, archive-supplied trust, substituted representations, inconsistent log scope, stale status and retrospective compromise; the profile lists the corpora that exercise them.
 
@@ -93,4 +93,5 @@ Adversarial cases include missing proof material, archive-supplied trust, substi
 
 - [MTC] draft-ietf-plants-merkle-tree-certs-08.
 - [RFC5035] Enhanced Security Services (ESS) Update: Adding CertID Algorithm Agility.
+- [PQWS-TRUSTASIA] TrustAsia Technologies, "From End-to-End Test Deployment to Ecosystem Coordination: Lessons from Deploying Merkle Tree Certificates", IAB PQWS position paper, <https://www.ietf.org/slides/slides-pqws-s26-00.pdf>.
 - RFC 3161, RFC 4998, RFC 5280, RFC 6960; ETSI EN 319 102-1, EN 319 122-1, EN 319 142-1 and TS 119 182-1, as pinned in [sources.json](sources.json) and applied in the [implementation profile](profile.md).
