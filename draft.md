@@ -91,7 +91,7 @@ For an MTC signing certificate, a delegated OCSP responder or an indirect CRL is
 
 When a required dependency is unavailable, such as a retained landmark, an admitted cosigner key, a status record, a time proof or an archive retrieval, the affected conclusion is INDETERMINATE. It is not REJECTED, and it is never treated as satisfied. Trying a weaker policy is not recovery, and unsupported revisions fail explicitly.
 
-A policy member is unavailable when the policy lists it but states no key whose validity covers the state time. If the threshold cannot be reached without the unavailable members, the issuance proof is INDETERMINATE. When the policy states a key whose validity covers that time, a cosignature that does not verify under it is REJECTED, whichever key the signature claims. Cosignatures under IDs the policy does not list do not count, and a required member whose cosignature is missing is a quorum failure, which is REJECTED.
+A policy member is unavailable when the policy lists it but states no key whose validity covers the state time. When the policy states a key whose validity covers that time, a cosignature that does not verify under it is REJECTED, whichever key the signature claims. Cosignatures under IDs the policy does not list do not count. If the verified cosignatures do not reach the threshold, the verifier counts every cosignature the certificate carries from an unavailable member as valid: the issuance proof is INDETERMINATE when that count reaches the threshold, and otherwise it is a quorum failure, which is REJECTED.
 
 ## 11. Security considerations
 
