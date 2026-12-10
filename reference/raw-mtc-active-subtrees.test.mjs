@@ -170,13 +170,26 @@ for(const vector of vectors.cases)test(vector.id,()=>{
   }
   if(vector.fakeBuffer&&vector.fakeBuffer!=='publication')
     subtreeProofs[vector.fakeIndex][vector.fakeBuffer]=fakeBufferPrototype();
+  const received=[];
   const result=assessRawMtcActiveSubtreeSet({policy,sourceAdmission,
     landmarkPublication,previousLandmarkPublication,
     acceptedHeadNumber:vector.acceptedHeadNumber,
     referenceCheckpoint,checkpointSignatures,subtreeProofs,
-    ...(vector.pqCoverUpperBound===undefined?{}:{classicalCoverage:({signatureHash})=>
-      ({coverUpperBound:vector.pqCoverUpperBound,signatureHash})})});
+    ...(vector.pqCoverUpperBound===undefined?{}:{classicalCoverage:({role,signatureHash})=>{
+      received.push([role,signatureHash]);
+      return {coverUpperBound:vector.pqCoverUpperBound};
+    }})});
   assert.equal(result.reason??result.decision,vector.expected);
+  // The callback receives SHA-256 hex over each classical checkpoint signature exactly as retained.
+  if(vector.pqCoverUpperBound!==undefined){
+    const classical=checkpointSignatures.filter(item=>createPublicKey({key:Buffer.from(policy.cosigners
+      .find(c=>c.idHex===item.idHex).publicKeySpkiBase64,'base64'),format:'der',type:'spki'})
+      .asymmetricKeyType==='ed25519');
+    assert(classical.length>0);
+    assert.deepEqual([...new Set(received.map(([,h])=>h))].sort(),
+      classical.map(item=>hash(item.signature).toString('hex')).sort());
+    assert(received.every(([role])=>role.startsWith('checkpoint-')));
+  }
   if(vector.expected==='ACTIVE_SUBTREE_SET_BOUND'||
       vector.expected==='ACTIVE_SUBTREE_SUFFIX_BOUND'){
     assert.equal(result.source.publicationSha256,publication.sha256);

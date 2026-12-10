@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {observeClassical} from './cert-der.mjs';
 
-const ALGORITHMS = ['ed25519', 'ecdsa-p256', 'ecdsa-p384', 'rsa'];
+const ALGORITHMS = ['ed25519', 'ecdsa-p256', 'ecdsa-p384', 'ecdsa-p521', 'rsa'];
 const deadlines = at => Object.fromEntries(ALGORITHMS.map(a => [a, at]));
-const cover = upper => ({signatureHash}) => ({coverUpperBound: upper, signatureHash});
+const cover = upper => () => ({coverUpperBound: upper});
 
 // Runs fn and returns its result with the classical events it caused.
 export function observed(fn) {
@@ -42,7 +42,7 @@ export function classicalBoundaries(name, {run, stateTime, prefix, positive, rol
     check({classicalDeadlines: deadlines(stateTime), classicalCoverage: cover(stateTime - 1)}, true));
 }
 
-// The two callback failure cases, run once.
+// The callback failure cases, run once: a callback that throws and one that has no coverage.
 export function classicalCallbackFailures(name, {run, stateTime, prefix}) {
   const code = `${prefix}_CLASSICAL_DEADLINE_NO_POE`;
   test(`${name}: a throwing coverage callback is no coverage`, () => {
@@ -50,12 +50,48 @@ export function classicalCallbackFailures(name, {run, stateTime, prefix}) {
       classicalCoverage: () => { throw new Error('coverage source unavailable'); }});
     assert.equal(result.reason, code);
   });
-  test(`${name}: coverage for another signature hash is no coverage`, () => {
-    const result = run({classicalDeadlines: deadlines(stateTime),
-      classicalCoverage: () => ({coverUpperBound: stateTime - 1, signatureHash: '00'.repeat(32)})});
+  test(`${name}: a callback without coverage returns undefined`, () => {
+    const result = run({classicalDeadlines: deadlines(stateTime), classicalCoverage: () => undefined});
     assert.equal(result.reason, code);
   });
 }
+
+// Runs the entry at its deadline with covering callbacks and returns the SHA-256 hex signature hashes the
+// callback received for each role.
+export function receivedHashes(run, stateTime) {
+  const received = new Map();
+  const result = run({classicalDeadlines: deadlines(stateTime), classicalCoverage: ({role, signatureHash}) => {
+    received.set(role, [...(received.get(role) ?? []), signatureHash]);
+    return {coverUpperBound: stateTime - 1};
+  }});
+  return {result, received};
+}
+
+// A minimal DER reader, independent of the reference parsers, for computing expected signature bytes.
+export function derItems(bytes) {
+  const items = [];
+  for (let at = 0; at < bytes.length;) {
+    const tag = bytes[at];
+    let length = bytes[at + 1], header = 2;
+    if (length & 0x80) {
+      const count = length & 0x7f;
+      length = 0;
+      for (let i = 0; i < count; i++) length = length * 256 + bytes[at + 2 + i];
+      header += count;
+    }
+    items.push({tag, content: bytes.subarray(at + header, at + header + length)});
+    at += header + length;
+  }
+  return items;
+}
+export const derContent = bytes => derItems(bytes)[0].content;
+// signatureValue of a certificate, CRL or OCSP BasicResponse: the BIT STRING content after the unused-bits byte.
+export const signedBitString = bytes => {
+  const bit = derItems(derContent(bytes))[2];
+  assert.equal(bit.tag, 0x03);
+  assert.equal(bit.content[0], 0);
+  return bit.content.subarray(1);
+};
 
 // One digest over every expectation in the top-level case lists of cases.json and vectors/*.json: the case ID
 // with each field whose name starts with "expected", and "reason". A test compares it with the digest of the
