@@ -1,4 +1,5 @@
 import {X509Certificate, createHash, verify} from 'node:crypto';
+import {types} from 'node:util';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw} from './der.mjs';
 import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink, subjectPolicies} from './pinned-constraints.mjs';
@@ -33,7 +34,7 @@ export const MTC_ALGORITHMS = Object.freeze({
 // when the caller's classicalCoverage callback shows post-quantum evidence of the signature bound strictly
 // before the deadline. Every algorithm defaults to 2027-03-15T00:00:00Z, as in the Framework S2 table; a relying
 // party configures others per evaluation through classicalDeadlines, whose keys must be keys of this table and
-// whose values must be non-negative safe integers (otherwise MTC_POLICY).
+// whose values must be non-negative safe integers (otherwise MTC_CLASSICAL_DEADLINE_CONFIG).
 export const CLASSICAL_DEADLINES = Object.freeze({
   'ed25519': 1805068800,
   'ecdsa-p256': 1805068800,
@@ -41,27 +42,32 @@ export const CLASSICAL_DEADLINES = Object.freeze({
   'ecdsa-p521': 1805068800,
   'rsa': 1805068800
 });
-// Reads a classicalDeadlines configuration once and returns a frozen snapshot. Only a plain object (prototype
-// Object.prototype or null) is accepted; every own key, string or symbol, must name a table entry and be an
-// enumerable own data property whose value is a non-negative safe integer. Anything else is MTC_POLICY, never a
-// missing-coverage result and never ignored.
-const classicalDeadlinesValid = overrides => {
-  if (!overrides || typeof overrides !== 'object') return false;
-  const prototype = Object.getPrototypeOf(overrides);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  return Reflect.ownKeys(overrides).every(key => {
-    const property = Object.getOwnPropertyDescriptor(overrides, key);
-    return typeof key === 'string' && Object.hasOwn(CLASSICAL_DEADLINES, key) && property?.enumerable === true &&
-      Object.hasOwn(property, 'value') && Number.isSafeInteger(property.value) && property.value >= 0;
-  });
-};
+// The S2 configuration errors are thrown DerErrors, the INVALID form of this component, raised before any
+// evidence is read. A plain object is one whose prototype is Object.prototype or null and that is neither a
+// proxy nor an array.
+const CONFIG = 'MTC_CLASSICAL_DEADLINE_CONFIG';
+const plainRecord = value => value !== null && typeof value === 'object' && !types.isProxy(value) &&
+  !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+// Reads a classicalDeadlines configuration once and returns a frozen snapshot. Every own key, string or symbol,
+// must name a table entry and be an enumerable own data property whose value is a non-negative safe integer.
+// Anything else is MTC_CLASSICAL_DEADLINE_CONFIG, never a missing-coverage result and never ignored.
 export function checkClassicalDeadlines(overrides) {
   if (overrides === undefined) return undefined;
-  if (!classicalDeadlinesValid(overrides)) throw new DerError('MTC_POLICY');
+  if (!plainRecord(overrides)) throw new DerError(CONFIG);
   const snapshot = Object.create(null);
-  for (const key of Reflect.ownKeys(overrides)) snapshot[key] = Object.getOwnPropertyDescriptor(overrides, key).value;
-  if (!classicalDeadlinesValid(snapshot)) throw new DerError('MTC_POLICY');
+  for (const key of Reflect.ownKeys(overrides)) {
+    const property = Object.getOwnPropertyDescriptor(overrides, key);
+    if (!(typeof key === 'string' && Object.hasOwn(CLASSICAL_DEADLINES, key) && property.enumerable &&
+      Object.hasOwn(property, 'value') && Number.isSafeInteger(property.value) && property.value >= 0))
+      throw new DerError(CONFIG);
+    snapshot[key] = property.value;
+  }
   return Object.freeze(snapshot);
+}
+// A classicalCoverage that is given and is not a function is MTC_CLASSICAL_DEADLINE_CONFIG.
+export function checkClassicalCoverage(coverage) {
+  if (coverage !== undefined && typeof coverage !== 'function') throw new DerError(CONFIG);
+  return coverage;
 }
 
 // The classical algorithm name of a verifying key, or null for a post-quantum key.
@@ -111,19 +117,24 @@ export function collectClassical(fn, gated = false) {
 export function classicalAdmitted({algorithm, role, signatureHash, stateTime, policy}) {
   classicalObserver?.({event: 'decide', algorithm, role, signatureHash});
   const overrides = checkClassicalDeadlines(policy?.classicalDeadlines);
+  const coverage = checkClassicalCoverage(policy?.classicalCoverage);
   const deadline = overrides && Object.hasOwn(overrides, algorithm) ? overrides[algorithm] : CLASSICAL_DEADLINES[algorithm];
   if (!Number.isSafeInteger(deadline)) return {admitted: false, basis: 'no-deadline'};
   if (stateTime < deadline) return {admitted: true, basis: 'before-deadline', deadline};
-  const coverage = policy?.classicalCoverage;
-  if (typeof coverage !== 'function') return {admitted: false, basis: 'no-coverage', deadline};
+  if (coverage === undefined) return {admitted: false, basis: 'no-coverage', deadline};
   let cover;
   // The callback receives the SHA-256 hex of the signature value bytes and returns {coverUpperBound}, or
-  // undefined when it has no coverage.
-  try { cover = coverage({algorithm, role, signatureHash, deadline}); }
+  // undefined when it has no coverage. A callback that throws supplies no coverage.
+  try { cover = coverage(Object.freeze({algorithm, role, signatureHash, deadline})); }
   catch { return {admitted: false, basis: 'coverage-error', deadline}; }
-  if (!cover || !Number.isSafeInteger(cover.coverUpperBound) || !(cover.coverUpperBound < deadline))
-    return {admitted: false, basis: 'not-covered', deadline};
-  return {admitted: true, basis: 'covered', deadline, coverUpperBound: cover.coverUpperBound};
+  if (cover === undefined) return {admitted: false, basis: 'no-coverage', deadline};
+  // Any other answer must be a plain object with the one key coverUpperBound, a finite non-negative number of
+  // seconds; else MTC_CLASSICAL_COVERAGE_DECISION.
+  const upper = plainRecord(cover) && Object.keys(cover).length === 1 ? cover.coverUpperBound : undefined;
+  if (typeof upper !== 'number' || !Number.isFinite(upper) || upper < 0)
+    throw new DerError('MTC_CLASSICAL_COVERAGE_DECISION');
+  if (!(upper < deadline)) return {admitted: false, basis: 'not-covered', deadline};
+  return {admitted: true, basis: 'covered', deadline, coverUpperBound: upper};
 }
 
 // Runs an entry that has a state time (seconds) and applies classicalAdmitted to every classical signature
@@ -152,8 +163,9 @@ export const classicalDeny = (code, result, reasonObjects = false) => ({...resul
 export function classicalEntry(prefix, stateTime, policy, fn, {reasonObjects = false} = {}) {
   // One snapshot of the configuration, taken before the entry runs, is what classicalAdmitted reads.
   const classicalDeadlines = checkClassicalDeadlines(policy?.classicalDeadlines);
+  const classicalCoverage = checkClassicalCoverage(policy?.classicalCoverage);
   if (stateTime === undefined) return reportClassical(fn);
-  const snapshot = Object.freeze({classicalDeadlines, classicalCoverage: policy?.classicalCoverage});
+  const snapshot = Object.freeze({classicalDeadlines, classicalCoverage});
   return gateClassical({prefix, stateTime, policy: snapshot, positive: classicalPositive,
     deny: (code, result) => classicalDeny(code, result, reasonObjects)}, fn);
 }
