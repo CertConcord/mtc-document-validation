@@ -41,14 +41,27 @@ export const CLASSICAL_DEADLINES = Object.freeze({
   'ecdsa-p521': 1805068800,
   'rsa': 1805068800
 });
-// Rejects a classicalDeadlines configuration with an unknown key or a value that is not a non-negative safe
-// integer. A configuration error is MTC_POLICY, never a missing-coverage result.
+// Reads a classicalDeadlines configuration once and returns a frozen snapshot. Only a plain object (prototype
+// Object.prototype or null) is accepted; every own key, string or symbol, must name a table entry and be an
+// enumerable own data property whose value is a non-negative safe integer. Anything else is MTC_POLICY, never a
+// missing-coverage result and never ignored.
+const classicalDeadlinesValid = overrides => {
+  if (!overrides || typeof overrides !== 'object') return false;
+  const prototype = Object.getPrototypeOf(overrides);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Reflect.ownKeys(overrides).every(key => {
+    const property = Object.getOwnPropertyDescriptor(overrides, key);
+    return typeof key === 'string' && Object.hasOwn(CLASSICAL_DEADLINES, key) && property?.enumerable === true &&
+      Object.hasOwn(property, 'value') && Number.isSafeInteger(property.value) && property.value >= 0;
+  });
+};
 export function checkClassicalDeadlines(overrides) {
   if (overrides === undefined) return undefined;
-  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides) ||
-      !Object.keys(overrides).every(k => Object.hasOwn(CLASSICAL_DEADLINES, k) &&
-        Number.isSafeInteger(overrides[k]) && overrides[k] >= 0)) throw new DerError('MTC_POLICY');
-  return overrides;
+  if (!classicalDeadlinesValid(overrides)) throw new DerError('MTC_POLICY');
+  const snapshot = Object.create(null);
+  for (const key of Reflect.ownKeys(overrides)) snapshot[key] = Object.getOwnPropertyDescriptor(overrides, key).value;
+  if (!classicalDeadlinesValid(snapshot)) throw new DerError('MTC_POLICY');
+  return Object.freeze(snapshot);
 }
 
 // The classical algorithm name of a verifying key, or null for a post-quantum key.
@@ -137,9 +150,11 @@ export const classicalDeny = (code, result, reasonObjects = false) => ({...resul
 // Wraps an entry: with a state time it gates, without one (stateTime undefined) it reports. Entries whose
 // reasons are objects pass reasonObjects.
 export function classicalEntry(prefix, stateTime, policy, fn, {reasonObjects = false} = {}) {
-  checkClassicalDeadlines(policy?.classicalDeadlines);
+  // One snapshot of the configuration, taken before the entry runs, is what classicalAdmitted reads.
+  const classicalDeadlines = checkClassicalDeadlines(policy?.classicalDeadlines);
   if (stateTime === undefined) return reportClassical(fn);
-  return gateClassical({prefix, stateTime, policy, positive: classicalPositive,
+  const snapshot = Object.freeze({classicalDeadlines, classicalCoverage: policy?.classicalCoverage});
+  return gateClassical({prefix, stateTime, policy: snapshot, positive: classicalPositive,
     deny: (code, result) => classicalDeny(code, result, reasonObjects)}, fn);
 }
 export function gateClassical({prefix, stateTime, policy, positive, deny}, fn) {

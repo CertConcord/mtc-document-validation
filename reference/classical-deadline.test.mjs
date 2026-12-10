@@ -177,6 +177,16 @@ test('a malformed classicalDeadlines configuration is MTC_POLICY', () => {
     {rsa: 1.5}, {rsa: 2 ** 53}, [], null, 'ed25519'])
     assert.throws(at(value), {code: 'MTC_POLICY'}, JSON.stringify(value));
   assert.equal(at({ed25519: 0, 'ecdsa-p521': DEADLINE})().admitted, false);
+  // Only plain objects with enumerable own data properties under table keys are read.
+  class Deadlines { get rsa() { return DEADLINE; } }
+  const hidden = {};
+  Object.defineProperty(hidden, 'rsa', {value: -5, enumerable: false});
+  const accessor = {};
+  Object.defineProperty(accessor, 'ed25519', {get: () => DEADLINE, enumerable: true});
+  for (const [name, value] of [['Map', new Map([['rsa', 5]])], ['array', [DEADLINE]], ['class instance', new Deadlines()],
+    ['non-enumerable key', hidden], ['symbol key', {[Symbol('rsa')]: DEADLINE}], ['getter', accessor]])
+    assert.throws(at(value), {code: 'MTC_POLICY'}, name);
+  assert.equal(at(Object.assign(Object.create(null), {ed25519: DEADLINE + 1}))().admitted, true);
   const {corpus, timestamp, certificate, lt} = documentCorpus('raw-cades-lt.json', 'raw-cades-lt-cases.json');
   const run = extra => () => assessCadesMtcSignature({signedDataDer: b64(corpus.signedData['lt-ocsp-and-crl-good'].base64),
     documentDer: b64(corpus.document.base64), certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy,
@@ -184,6 +194,18 @@ test('a malformed classicalDeadlines configuration is MTC_POLICY', () => {
   assert.throws(run({classicalDeadlines: {'ecdsa-p999': DEADLINE}}), {code: 'MTC_POLICY'});
   assert.throws(run({classicalDeadlines: {ed25519: '1805068800'}}), {code: 'MTC_POLICY'});
   assert.equal(run({classicalDeadlines: {ed25519: DEADLINE}})().decision, 'CADES_LT_BOUND_CLAIMS');
+  assert.throws(run({classicalDeadlines: hidden}), {code: 'MTC_POLICY'});
+  // The entry decides with the snapshot it took before running: a value changed while it runs is not seen.
+  // The certificate carries an admitted Ed25519 mirror cosignature (raw-mtc-mldsa.json, policy caOnly).
+  const mldsa = load('raw-mtc-mldsa.json');
+  const certificateDer = b64(mldsa.objects['mldsa-ca-ed25519-mirror'].base64);
+  const moving = {ed25519: DEADLINE + 1};
+  const gated = classicalEntry('ISSUANCE', DEADLINE, {classicalDeadlines: moving}, () => {
+    moving.ed25519 = 0;
+    return assessRawMtcIssuance({certificateDer, policy: mldsa.policies.caOnly});
+  });
+  assert.equal(gated.decision, 'ISSUANCE_PROVEN');
+  assert.equal(moving.ed25519, 0);
 });
 
 // ECDSA P-521 maps to its own deadline. The P-521 key is the existing test TSA key of raw-tsa-algorithms.json;
