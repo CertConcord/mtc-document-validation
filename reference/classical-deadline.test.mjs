@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {X509Certificate, createHash} from 'node:crypto';
+import {X509Certificate, createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
-import {CLASSICAL_DEADLINES, classicalAdmitted, classicalAlgorithm, classicalEntry} from './cert-der.mjs';
+import {CLASSICAL_DEADLINES, classicalAdmitted, classicalAlgorithm, classicalEntry, verifyNoted} from './cert-der.mjs';
+import {assessRawStatus} from './raw-status.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
@@ -41,8 +42,65 @@ test('classicalAdmitted applies the default deadline at its boundaries', () => {
   assert.ok(Object.isFrozen(seen));
   assert.equal(at(DEADLINE - 1, {classicalDeadlines: {ed25519: DEADLINE - 1}}), false);
   assert.equal(at(DEADLINE, {classicalDeadlines: {ed25519: DEADLINE + 1}}), true);
-  assert.equal(classicalAdmitted({algorithm: 'ecdsa-other', role: 'timestamp', signatureHash: hash,
-    stateTime: 0}).admitted, false);
+});
+
+// A classical algorithm outside the table is UNSUPPORTED MTC_CLASSICAL_ALGORITHM_UNSUPPORTED at every state time,
+// with or without coverage, and in an entry without a state time; it is never <prefix>_CLASSICAL_DEADLINE_NO_POE.
+test('a classical algorithm outside the table is MTC_CLASSICAL_ALGORITHM_UNSUPPORTED', () => {
+  const UNSUPPORTED = {code: 'MTC_CLASSICAL_ALGORITHM_UNSUPPORTED'};
+  const keys = {p224: generateKeyPairSync('ec', {namedCurve: 'secp224r1'}),
+    secp256k1: generateKeyPairSync('ec', {namedCurve: 'secp256k1'}), ed448: generateKeyPairSync('ed448')};
+  assert.equal(classicalAlgorithm(keys.p224.publicKey), 'ecdsa-other');
+  assert.equal(classicalAlgorithm(keys.secp256k1.publicKey), 'ecdsa-other');
+  assert.equal(classicalAlgorithm(keys.ed448.publicKey), 'ed448');
+  for (const algorithm of ['ecdsa-other', 'ed448', 'dsa', 'rsa-pss'])
+    for (const stateTime of [0, DEADLINE - 1, DEADLINE])
+      assert.throws(() => classicalAdmitted({algorithm, role: 'timestamp', signatureHash: 'ab'.repeat(32), stateTime,
+        policy: {classicalCoverage: () => ({coverUpperBound: 0})}}), UNSUPPORTED, `${algorithm} ${stateTime}`);
+  // Through the gate, with and without a state time: the key is refused before its signature is verified.
+  const data = Buffer.from('signed');
+  for (const {privateKey, publicKey} of Object.values(keys)) {
+    const type = publicKey.asymmetricKeyType === 'ec' ? 'sha256' : null;
+    const signature = sign(type, data, privateKey);
+    for (const stateTime of [DEADLINE - 1, DEADLINE, undefined])
+      assert.throws(() => classicalEntry('STATUS', stateTime, {}, () =>
+        ({decision: 'GOOD', ok: verifyNoted('timestamp', type, data, publicKey, signature)})), UNSUPPORTED);
+  }
+});
+
+// The raw status entry with an admitted issuer whose key is P-224 and a target that key validly signs: the
+// target's signature is refused as UNSUPPORTED before it is verified.
+test('a P-224 issuer key makes raw status UNSUPPORTED MTC_CLASSICAL_ALGORITHM_UNSUPPORTED', () => {
+  const corpus = load('raw-status-der.json');
+  const object = id => b64(corpus.objects[id].derBase64);
+  const length = n => Buffer.from(n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff]);
+  const tlv = (tag, content) => Buffer.concat([Buffer.from([tag]), length(content.length), content]);
+  const rebuild = (der, replace) => {
+    const [tbs, ...rest] = derItems(derContent(der));
+    const fields = derItems(tbs.content).map((item, index) => replace(index) ?? tlv(item.tag, item.content));
+    const signed = tlv(0x30, Buffer.concat(fields));
+    return {signed, rest};
+  };
+  const {privateKey, publicKey} = generateKeyPairSync('ec', {namedCurve: 'secp224r1'});
+  // Field 6 of a v3 TBSCertificate is subjectPublicKeyInfo; field 2 is the signature AlgorithmIdentifier.
+  const ca = rebuild(object('ca'), index => index === 6 ? publicKey.export({type: 'spki', format: 'der'}) : undefined);
+  const issuerDer = tlv(0x30, Buffer.concat([ca.signed, ...ca.rest.map(item => tlv(item.tag, item.content))]));
+  const ecdsaSha256 = Buffer.from('300a06082a8648ce3d040302', 'hex');
+  const leaf = rebuild(object('leaf'), index => index === 2 ? ecdsaSha256 : undefined);
+  const targetDer = tlv(0x30, Buffer.concat([leaf.signed, ecdsaSha256,
+    tlv(0x03, Buffer.concat([Buffer.from([0]), sign('sha256', leaf.signed, privateKey)]))]));
+  assert.ok(new X509Certificate(targetDer).verify(new X509Certificate(issuerDer).publicKey));
+  assert.equal(classicalAlgorithm(new X509Certificate(issuerDer).publicKey), 'ecdsa-other');
+  const input = stateAt => ({kind: 'OCSP', recordDer: object('good-ca'), targetDer, issuerDer,
+    requestDer: object('request-nonce'), stateAt, knownAt: stateAt,
+    policy: {issuerSha256: sha(issuerDer), sourceId: 'admitted-archive', compromiseMode: 'use-invalidity-date'},
+    admittedReceipt: {recordSha256: corpus.objects['good-ca'].sha256, observedAt: 1795729180,
+      sourceId: 'admitted-archive'}});
+  for (const stateAt of [1795815600, DEADLINE]) {
+    const result = assessRawStatus(input(stateAt));
+    assert.equal(result.decision, 'UNSUPPORTED', String(stateAt));
+    assert.deepEqual(result.reasons, ['MTC_CLASSICAL_ALGORITHM_UNSUPPORTED'], String(stateAt));
+  }
 });
 
 // A callback that throws or returns undefined gives no coverage. Any other answer must be a plain object whose

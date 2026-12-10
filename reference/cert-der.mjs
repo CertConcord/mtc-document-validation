@@ -70,16 +70,25 @@ export function checkClassicalCoverage(coverage) {
   return coverage;
 }
 
-// The classical algorithm name of a verifying key, or null for a post-quantum key.
+// The classical algorithm name of a verifying key, or null for a post-quantum (ML-DSA) key. Every other key
+// type is classical; one outside CLASSICAL_DEADLINES keeps a name that is not a table key ('ecdsa-other',
+// 'ed448', 'dsa', 'rsa-pss').
 export function classicalAlgorithm(key) {
   const type = key?.asymmetricKeyType;
-  if (type === 'ed25519' || type === 'rsa') return type;
+  if (typeof type !== 'string' || type.startsWith('ml-dsa-')) return null;
   if (type === 'ec') {
     const curve = key.asymmetricKeyDetails?.namedCurve;
     return curve === 'prime256v1' ? 'ecdsa-p256' : curve === 'secp384r1' ? 'ecdsa-p384' :
       curve === 'secp521r1' ? 'ecdsa-p521' : 'ecdsa-other';
   }
-  return null;
+  return type;
+}
+// A classical algorithm outside the deadline table is not admitted at any state time, and not by an entry without
+// one: UNSUPPORTED, thrown as MTC_CLASSICAL_ALGORITHM_UNSUPPORTED. It is refused before the signature is verified.
+export const CLASSICAL_ALGORITHM_UNSUPPORTED = 'MTC_CLASSICAL_ALGORITHM_UNSUPPORTED';
+export function assertClassicalSupported(key) {
+  const algorithm = classicalAlgorithm(key);
+  if (algorithm !== null && !Object.hasOwn(CLASSICAL_DEADLINES, algorithm)) bad(CLASSICAL_ALGORITHM_UNSUPPORTED);
 }
 
 // Every evaluation scope open while a classical signature verifies records it. A raw function reports the
@@ -88,6 +97,7 @@ const classicalScopes = [];
 let classicalObserver = null;
 export function observeClassical(observer) { classicalObserver = observer; }
 export function noteClassical(key, role, signature) {
+  assertClassicalSupported(key);
   const algorithm = classicalAlgorithm(key);
   if (algorithm === null) return;
   const entry = {algorithm, role, signatureHash: createHash('sha256').update(signature).digest('hex')};
@@ -96,12 +106,14 @@ export function noteClassical(key, role, signature) {
 }
 // crypto.verify that records a classical signature once it verifies.
 export function verifyNoted(role, algorithm, data, key, signature) {
+  assertClassicalSupported(key);
   const ok = verify(algorithm, data, key, signature);
   if (ok) noteClassical(key, role, signature);
   return ok;
 }
 // X509Certificate.verify that records the issuer's classical signature over the certificate.
 export function x509Verified(role, cert, issuer) {
+  assertClassicalSupported(issuer.x509.publicKey);
   const ok = cert.x509.verify(issuer.x509.publicKey);
   if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes);
   return ok;
@@ -118,8 +130,8 @@ export function classicalAdmitted({algorithm, role, signatureHash, stateTime, po
   classicalObserver?.({event: 'decide', algorithm, role, signatureHash});
   const overrides = checkClassicalDeadlines(policy?.classicalDeadlines);
   const coverage = checkClassicalCoverage(policy?.classicalCoverage);
+  if (!Object.hasOwn(CLASSICAL_DEADLINES, algorithm)) bad(CLASSICAL_ALGORITHM_UNSUPPORTED);
   const deadline = overrides && Object.hasOwn(overrides, algorithm) ? overrides[algorithm] : CLASSICAL_DEADLINES[algorithm];
-  if (!Number.isSafeInteger(deadline)) return {admitted: false, basis: 'no-deadline'};
   if (stateTime < deadline) return {admitted: true, basis: 'before-deadline', deadline};
   if (coverage === undefined) return {admitted: false, basis: 'no-coverage', deadline};
   let cover;
