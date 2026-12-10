@@ -1,3 +1,4 @@
+import {classicalBoundaries} from './classical-boundary.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createPublicKey,verify} from 'node:crypto';
@@ -150,3 +151,19 @@ for(const vector of vectors.cases)test(vector.id,()=>{
   }else assert.throws(call,{code:vector.expected});
   if(vector.speciesMutation)assert.equal(speciesCalls,0);
 });
+
+// PQ-first S2: the Ed25519 inventory, archive and publication signatures of the original positive bundle
+// pass the deadline gate.
+{
+  const run=extra=>{
+    const publication=published('five');
+    const original=originals('five',publication);
+    const bundle=corpus.bundles.five;
+    const retrieved=Object.entries(bundle.receipts).map(([id,item])=>({id,
+      bytes:Buffer.from(original[id]),receipt:envelope(item)}));
+    return assessRawRetirementClosure({policy:structuredClone(corpus.policy),
+      publication,manifest:envelope(bundle.manifest),retrieved,checkAt:corpus.checkAt,...extra});
+  };
+  classicalBoundaries('retirement inventory and retrieval',{run,stateTime:corpus.checkAt,prefix:'RETIREMENT',
+    roles:['retirement-record','publication-'],positive:r=>r.decision==='BOUND_RETIREMENT_RETRIEVAL_CLAIMS'});
+}

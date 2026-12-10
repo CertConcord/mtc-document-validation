@@ -1,3 +1,4 @@
+import {verifyNoted} from './cert-der.mjs';
 import {verify} from 'node:crypto';
 import {DerError} from './der.mjs';
 import {verifyMtcLogConsistencyProof} from './raw-mtc-log-consistency.mjs';
@@ -81,7 +82,7 @@ export function verifyMtcReferenceCheckpoint({reference, signatures, admitted,
       snapshotMtcBuffer(rawProof, 'MTC_CHECKPOINT_FORMAT');
     seen.add(idHex);
     const parsed = parsedCheckpoint(message, cosigner.name, logOrigin);
-    if (!verify(null, message, cosigner.key, signature))
+    if (!verifyNoted(`checkpoint-${cosigner.role}`, null, message, cosigner.key, signature))
       fail('MTC_CHECKPOINT_SIGNATURE');
     if (!selected && consistencyProof === undefined)
       selected = {treeSize: parsed.treeSize, rootHash: Buffer.from(parsed.root)};

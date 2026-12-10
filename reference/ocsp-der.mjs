@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa} from './cert-der.mjs';
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -176,7 +176,7 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
     const signature = bitString(basic[2]);
     const profile = ocspSignatureProfile(signer.x509.publicKey, basic[1], path);
     if (signature.unused !== 0 || !profile || (profile.rsaKey && signer.x509.publicKey.asymmetricKeyType !== 'rsa')) return false;
-    return verify(profile.digest, raw(basic[0]), signer.x509.publicKey, signature.bytes);
+    return verifyNoted('ocsp', profile.digest, raw(basic[0]), signer.x509.publicKey, signature.bytes);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;
@@ -204,7 +204,7 @@ export function assertOcspSigningUsage(signer) {
   if (!keyUsageBit(signer, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
 }
 
-const signedBy = (cert, issuer) => { try { return cert.x509.verify(issuer.x509.publicKey); } catch { return false; } };
+const signedBy = (cert, issuer) => { try { return x509Verified('certificate', cert, issuer); } catch { return false; } };
 const keyUsageBit = (cert, mask) => {
   const usage = cert.extensions.get('2.5.29.15');
   return !!usage && (bitString(one(usage.value, 0x03)).bytes[0] & mask) !== 0;
@@ -325,7 +325,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(profile.digest, signed,
+    if (!verifyNoted('ocsp', profile.digest, signed,
       signer.x509.publicKey, signature.bytes))
       bad('OCSP_SIGNATURE_INVALID');
   } catch (error) {

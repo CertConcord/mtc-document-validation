@@ -173,7 +173,9 @@ for(const vector of vectors.cases)test(vector.id,()=>{
   const result=assessRawMtcActiveSubtreeSet({policy,sourceAdmission,
     landmarkPublication,previousLandmarkPublication,
     acceptedHeadNumber:vector.acceptedHeadNumber,
-    referenceCheckpoint,checkpointSignatures,subtreeProofs});
+    referenceCheckpoint,checkpointSignatures,subtreeProofs,
+    ...(vector.pqCoverUpperBound===undefined?{}:{classicalCoverage:({signatureHash})=>
+      ({coverUpperBound:vector.pqCoverUpperBound,signatureHash})})});
   assert.equal(result.reason??result.decision,vector.expected);
   if(vector.expected==='ACTIVE_SUBTREE_SET_BOUND'||
       vector.expected==='ACTIVE_SUBTREE_SUFFIX_BOUND'){
