@@ -331,7 +331,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
     if (!verifyNoted('crl', profile.digest, raw(outer[0]),
-      issuer.x509.publicKey, signature.bytes))
+      issuer.x509.publicKey, signature.bytes, issuer))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;
@@ -489,7 +489,7 @@ export function crlSignedBy(recordDer, cert, path = {}) {
     const signature = bitString(outer[2]);
     if (!profile?.algorithmMatches || !profile.keyMatches || signature.unused !== 0) return false;
     if (profile.classic?.ecdsa) strictEcdsaSignature(signature.bytes);
-    return verifyNoted('crl', profile.digest, raw(outer[0]), cert.x509.publicKey, signature.bytes);
+    return verifyNoted('crl', profile.digest, raw(outer[0]), cert.x509.publicKey, signature.bytes, cert);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;

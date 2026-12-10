@@ -177,7 +177,7 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
     const signature = bitString(basic[2]);
     const profile = ocspSignatureProfile(signer.x509.publicKey, basic[1], path);
     if (signature.unused !== 0 || !profile || (profile.rsaKey && signer.x509.publicKey.asymmetricKeyType !== 'rsa')) return false;
-    return verifyNoted('ocsp', profile.digest, raw(basic[0]), signer.x509.publicKey, signature.bytes);
+    return verifyNoted('ocsp', profile.digest, raw(basic[0]), signer.x509.publicKey, signature.bytes, signer);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;
@@ -330,7 +330,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
     if (!verifyNoted('ocsp', profile.digest, signed,
-      signer.x509.publicKey, signature.bytes))
+      signer.x509.publicKey, signature.bytes, signer))
       bad('OCSP_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;
