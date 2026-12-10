@@ -102,8 +102,10 @@ export function classicalAdmitted({algorithm, role, signatureHash, stateTime, po
 }
 
 // Runs an entry that has a state time (seconds) and applies classicalAdmitted to every classical signature
-// it verified. A positive conclusion that relied on one not admitted becomes
-// deny('<prefix>_CLASSICAL_DEADLINE_NO_POE', result); other conclusions stand.
+// it verified, including one beyond what a quorum needs (an MTC entry verifies every admitted cosigner present).
+// A positive conclusion becomes deny('<prefix>_CLASSICAL_DEADLINE_NO_POE', result) when any of them is not
+// admitted; other conclusions stand. A caller that wants a post-quantum-only conclusion at or after a deadline
+// admits no classical cosigner or classical key for that evaluation.
 const uniqueRecords = records => [...new Map(records.map(r =>
   [`${r.algorithm} ${r.role} ${r.signatureHash}`, r])).values()];
 // A raw function without a state time reports every classical signature it verified. That list alone never

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
-import {CLASSICAL_DEADLINES, classicalAdmitted} from './cert-der.mjs';
+import {CLASSICAL_DEADLINES, classicalAdmitted, classicalEntry} from './cert-der.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
@@ -142,4 +142,25 @@ test('only the three active-subtree expectations differ from main', () => {
     assert.equal(JSON.parse(text).cases.find(x => x.id === id).expected, to, `${n} ${id}`);
   assert.equal(expectationDigest(files, {changed, added}),
     '240bfcac123cbd9d2a865c3a0278ddbbcf4d79df8db4d4cd76c9102a5a2eedd3');
+});
+
+// Every classical signature an entry verified is decided, not only those a quorum needs. In the ML-DSA corpus
+// the ML-DSA-44 CA alone meets the caOnly quorum, and the certificate also carries a valid cosignature of the
+// admitted Ed25519 mirror. A caller gating at the deadline gets INDETERMINATE while the mirror is admitted, and
+// the proven result once its policy admits no classical cosigner.
+test('an admitted Ed25519 cosigner beyond the quorum is still decided', () => {
+  const corpus = load('raw-mtc-mldsa.json');
+  const certificateDer = b64(corpus.objects['mldsa-ca-ed25519-mirror'].base64);
+  const caOnly = corpus.policies.caOnly;
+  const pqOnly = {...caOnly, cosigners: caOnly.cosigners.filter(c => c.role !== 'mirror')};
+  const run = (policy, stateTime = DEADLINE) => classicalEntry('ISSUANCE', stateTime, {},
+    () => assessRawMtcIssuance({certificateDer, policy}));
+  const mixed = run(caOnly);
+  assert.equal(mixed.decision, 'INDETERMINATE');
+  assert.equal(mixed.reason, 'ISSUANCE_CLASSICAL_DEADLINE_NO_POE');
+  assert.deepEqual(mixed.cosignatures.map(c => c.algorithm), ['ml-dsa-44', 'ed25519']);
+  const postQuantum = run(pqOnly);
+  assert.equal(postQuantum.decision, 'ISSUANCE_PROVEN');
+  assert.deepEqual(postQuantum.cosignatures.map(c => c.algorithm), ['ml-dsa-44']);
+  assert.equal(run(caOnly, DEADLINE - 1).decision, 'ISSUANCE_PROVEN');
 });
