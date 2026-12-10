@@ -1,3 +1,4 @@
+import {classicalBoundaries} from './classical-boundary.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -122,3 +123,14 @@ test('document substitution and unadmitted key cannot reuse claims', () => {
     policy:{...bytes.policy,requirements:[bytes.policy.requirements[0]]},records,document}),
   {code:'AUTHORITY_INPUT'});
 });
+
+// PQ-first S2: the Ed25519 authority records of the original positive vector pass the deadline gate.
+{
+  const v=vectors.cases.find(x=>x.id==='authority-original-signed-claims');
+  const records=v.records.map(id=>({rawBase64:bytes.objects[id].rawBase64,
+    signatureBase64:bytes.objects[id].signatureBase64}));
+  const run=extra=>assessRawAuthorityHistory({stateAt:v.stateAt,knownAt:v.knownAt,
+    policy:structuredClone(bytes.policy),records,document:Buffer.from(document),...extra});
+  classicalBoundaries('authority-history records',{run,stateTime:v.stateAt,prefix:'AUTHORITY',
+    roles:['authority-record'],positive:r=>r.decision==='BOUND_CLAIMS'});
+}

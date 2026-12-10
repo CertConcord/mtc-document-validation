@@ -1,6 +1,6 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, rejectUnprocessedCritical,
-  OID as certOID, outsideKeyUsage} from './cert-der.mjs';
+  OID as certOID, outsideKeyUsage, verifyNoted, reportClassical} from './cert-der.mjs';
 import {SUBJECT_EXTENSIONS} from './pinned-constraints.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
   positiveInteger, raw, smallInteger} from './der.mjs';
@@ -227,7 +227,7 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   signedAttrs[0] = 0x31; // CMS signs the DER SET OF tag, not the IMPLICIT [0].
   if (profile.kind === 'ecdsa') strictEcdsaSignature(signature);
   try {
-    if (!verify(profile.kind === 'mldsa' ? null : profile.digest, signedAttrs, tsa.x509.publicKey, signature))
+    if (!verifyNoted('timestamp', profile.kind === 'mldsa' ? null : profile.digest, signedAttrs, tsa.x509.publicKey, signature))
       bad('TIMESTAMP_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;
@@ -362,7 +362,7 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
     ...(admitAtsHashIndex ? {atsHashIndexDer} : {})};
 }
 
-export function assessRawTimestamp({responseDer, requestDer, coveredDer,
+function assessRawTimestamp_unchecked({responseDer, requestDer, coveredDer,
   tsaDer, issuerDer, policy}) {
   if (![responseDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
@@ -469,7 +469,7 @@ export function selectTimestampAuthority(tokenDer, admitted) {
 // checked when retained; no response status is inferred from a bare token.
 // imprintAlgorithm: 'sha512' admits a SHA-512 imprint instead of SHA-256, for section
 // 4.2 renewal chains and for archive timestamps (sections 6.3, 6.5, 6.6).
-export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
+function assessRawTimestampToken_unchecked({tokenDer, requestDer, coveredDer,
   tsaDer, issuerDer, policy, admitAtsHashIndex = false, imprintAlgorithm = 'sha256'}) {
   if (![tokenDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
@@ -498,4 +498,13 @@ export function assessRawTimestampToken({tokenDer, requestDer, coveredDer,
     return {decision: unresolved ? 'INDETERMINATE' : unsupported ? 'UNSUPPORTED' : 'REJECTED',
       reasons: [error.code], tokenSha256};
   }
+}
+
+// PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
+export function assessRawTimestamp(input) {
+  return reportClassical(() => assessRawTimestamp_unchecked(input));
+}
+
+export function assessRawTimestampToken(input) {
+  return reportClassical(() => assessRawTimestampToken_unchecked(input));
 }

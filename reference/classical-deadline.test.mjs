@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync, readdirSync} from 'node:fs';
+import {CLASSICAL_DEADLINES, classicalAdmitted, classicalEntry} from './cert-der.mjs';
+import {assessCadesMtcSignature} from './cades-mtc.mjs';
+import {assessJadesMtcSignature} from './jades-mtc.mjs';
+import {assessPadesMtcSignature} from './pades-mtc.mjs';
+import {assessRawMtcStatus} from './raw-status.mjs';
+import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
+import {classicalBoundaries, classicalCallbackFailures, expectationDigest, observed} from './classical-boundary.mjs';
+
+const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
+const b64 = value => Buffer.from(value, 'base64');
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const DEADLINE = 1805068800; // 2027-03-15T00:00:00Z
+
+test('every classical algorithm in the table defaults to the 2027-03-15 deadline', () => {
+  assert.deepEqual(Object.keys(CLASSICAL_DEADLINES).sort(), ['ecdsa-p256', 'ecdsa-p384', 'ed25519', 'rsa']);
+  for (const [algorithm, deadline] of Object.entries(CLASSICAL_DEADLINES)) assert.equal(deadline, DEADLINE, algorithm);
+  assert.ok(Object.isFrozen(CLASSICAL_DEADLINES));
+});
+
+test('classicalAdmitted applies the default deadline at its boundaries', () => {
+  const hash = 'ab'.repeat(32);
+  const at = (stateTime, policy) => classicalAdmitted({algorithm: 'ed25519', role: 'document-signer',
+    signatureHash: hash, stateTime, policy}).admitted;
+  const cover = upper => ({classicalCoverage: () => ({coverUpperBound: upper, signatureHash: hash})});
+  assert.equal(at(DEADLINE - 1), true);
+  assert.equal(at(DEADLINE), false);
+  assert.equal(at(DEADLINE, cover(DEADLINE)), false);
+  assert.equal(at(DEADLINE, cover(DEADLINE - 1)), true);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => { throw new Error('x'); }}), false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE - 1, signatureHash: '00'.repeat(32)})}), false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: String(DEADLINE - 1), signatureHash: hash})}), false);
+  assert.equal(at(DEADLINE - 1, {classicalDeadlines: {ed25519: DEADLINE - 1}}), false);
+  assert.equal(at(DEADLINE, {classicalDeadlines: {ed25519: DEADLINE + 1}}), true);
+  assert.equal(at(DEADLINE - 1, {classicalDeadlines: {ed25519: 'later'}}), false);
+  assert.equal(classicalAdmitted({algorithm: 'ecdsa-other', role: 'timestamp', signatureHash: hash,
+    stateTime: 0}).admitted, false);
+});
+
+// Document containers: one long-term vector each, whose state time is lt.evaluatedAt.
+function documentCorpus(name, casesName) {
+  const corpus = load(name), vectors = load(casesName);
+  const tsaCorpus = load(corpus.timestampPolicy.corpus);
+  const der = id => b64(tsaCorpus.objects[id].base64);
+  const tsa = der(corpus.timestampPolicy.tsa), tsaIssuer = der(corpus.timestampPolicy.issuer);
+  const timestamp = {tsaDer: tsa, issuerDer: tsaIssuer, policy: {issuerSha256: sha(tsaIssuer), tsaSha256: sha(tsa),
+    policyOid: corpus.timestampPolicy.policyOid, maxAccuracyMicros: corpus.timestampPolicy.maxAccuracyMicros}};
+  const certificate = id => b64(corpus.certificates[id].base64);
+  const ca = certificate('ca');
+  const d = vectors.defaults;
+  const lt = {issuerDer: ca, evaluatedAt: d.evaluatedAt, mtcPolicy: corpus.mtcPolicy,
+    statusPolicy: {issuerSha256: sha(ca), sourceId: d.sourceId, crlDistributionPoint: corpus.crlDistributionPoint,
+      compromiseMode: d.compromiseMode}};
+  return {corpus, timestamp, certificate, lt};
+}
+
+{
+  const {corpus, timestamp, certificate, lt} = documentCorpus('raw-cades-lt.json', 'raw-cades-lt-cases.json');
+  const run = extra => assessCadesMtcSignature({signedDataDer: b64(corpus.signedData['lt-ocsp-and-crl-good'].base64),
+    documentDer: b64(corpus.document.base64), certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy,
+    timestamp, lt, ...extra});
+  const entry = {run, stateTime: lt.evaluatedAt, prefix: 'CADES', roles: ['document-signer', 'cosigner-'],
+    positive: r => r.decision === 'CADES_LT_BOUND_CLAIMS'};
+  test('CAdES LT vector is positive at its own state time', () => assert.equal(run({}).decision, 'CADES_LT_BOUND_CLAIMS'));
+  classicalBoundaries('CAdES document signer and MTC cosigners', entry);
+  classicalCallbackFailures('CAdES', entry);
+}
+
+{
+  const {corpus, timestamp, certificate, lt} = documentCorpus('raw-jades.json', 'raw-jades-cases.json');
+  const run = extra => assessJadesMtcSignature({jwsJson: corpus.jws['jades-b-lt'].json,
+    certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy, timestamp, lt, ...extra});
+  classicalBoundaries('JAdES document signer', {run, stateTime: lt.evaluatedAt, prefix: 'JADES',
+    roles: ['document-signer', 'cosigner-'], positive: r => r.decision === 'JADES_LT_BOUND_CLAIMS'});
+}
+
+{
+  const {corpus, timestamp, certificate, lt} = documentCorpus('raw-pades.json', 'raw-pades-cases.json');
+  const run = extra => assessPadesMtcSignature({pdfBytes: b64(corpus.pdf['pades-b-lt'].base64),
+    certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy, timestamp, lt, ...extra});
+  classicalBoundaries('PAdES document signer', {run, stateTime: lt.evaluatedAt, prefix: 'PADES',
+    roles: ['document-signer', 'cosigner-'], positive: r => r.decision === 'PADES_LT_BOUND_CLAIMS'});
+}
+
+// Direct MTC CA status records: the state time is stateAt.
+{
+  const corpus = load('raw-mtc-status-der.json'), vectors = load('raw-mtc-status-cases.json');
+  const bytes = id => b64(corpus.objects[id].derBase64);
+  const d = vectors.defaults;
+  const input = (kind, record) => ({kind, recordDer: bytes(record), targetDer: bytes(d.target),
+    issuerDer: bytes(d.issuer), stateAt: d.stateAt, knownAt: d.knownAt,
+    policy: {issuerSha256: corpus.objects[d.issuer].sha256, sourceId: d.sourceId,
+      crlDistributionPoint: d.crlDistributionPoint, compromiseMode: d.compromiseMode},
+    mtcPolicy: corpus.mtcPolicy,
+    admittedReceipt: {recordSha256: corpus.objects[record].sha256, observedAt: d.receiptAt, sourceId: d.sourceId}});
+  const positive = r => r.decision === 'GOOD';
+  classicalBoundaries('MTC cosigners of a status target', {run: extra => assessRawMtcStatus({...input('OCSP', 'ocsp-good'),
+    ...extra}), stateTime: d.stateAt, prefix: 'STATUS', roles: ['cosigner-ca'], positive});
+  classicalBoundaries('direct MTC CA OCSP', {run: extra => assessRawMtcStatus({...input('OCSP', 'ocsp-good'), ...extra}),
+    stateTime: d.stateAt, prefix: 'STATUS', roles: ['ocsp'], positive});
+  classicalBoundaries('direct MTC CA CRL', {run: extra => assessRawMtcStatus({...input('CRL', 'crl-good'), ...extra}),
+    stateTime: d.stateAt, prefix: 'STATUS', roles: ['crl'], positive});
+}
+
+// A raw issuance result lists every classical cosignature it counted, so a caller can gate each one.
+test('raw MTC issuance lists each counted Ed25519 cosignature', () => {
+  for (const [file, certificateId] of [['raw-cades-lt.json', 'target'], ['raw-jades.json', 'target'],
+    ['raw-pades.json', 'target']]) {
+    const corpus = load(file);
+    const certificateDer = b64(corpus.certificates[certificateId].base64);
+    const {result, events} = observed(() => assessRawMtcIssuance({certificateDer, policy: corpus.mtcPolicy}));
+    assert.equal(result.decision, 'ISSUANCE_PROVEN', file);
+    const counted = result.cosignatures.filter(c => c.algorithm === 'ed25519');
+    assert.ok(counted.length > 0, file);
+    // The roles come from result.cosignatures, which the issuance check builds without the classical record.
+    assert.equal(result.classicalSignatures.length, counted.length, file);
+    assert.equal(new Set(result.classicalSignatures.map(s => s.signatureHash)).size, counted.length, file);
+    assert.deepEqual(result.classicalSignatures.map(s => s.role).sort(),
+      counted.map(c => `cosigner-${c.role}`).sort(), file);
+    assert.equal(events.filter(e => e.event === 'decide').length, 0, 'a raw result decides nothing');
+  }
+});
+
+// The deadline changes exactly three committed expectations: active subtree sets evaluated after 1805068800
+// whose Ed25519 checkpoint cosignatures have no post-quantum coverage. Every other expectation is the one on
+// main 817dff45, whose digest is below; the added coverage controls are new cases.
+test('only the three active-subtree expectations differ from main', () => {
+  const from = 'ACTIVE_SUBTREE_SET_BOUND', to = 'MTC_ACTIVE_CLASSICAL_DEADLINE_NO_POE';
+  const changed = Object.fromEntries(['active-five-equal-expiration-still-active',
+    'active-nonzero-expired-predecessor', 'active-same-latest-expiry-refresh'].map(id => [id, {from, to}]));
+  const added = [...Object.keys(changed).map(id => `${id}-pq-covered`),
+    'active-five-equal-expiration-still-active-pq-cover-at-deadline'];
+  const root = new URL('../', import.meta.url);
+  const names = ['cases.json', ...readdirSync(new URL('vectors/', root)).filter(n => n.endsWith('.json'))
+    .map(n => `vectors/${n}`)];
+  const files = names.map(n => [n, readFileSync(new URL(n, root), 'utf8')]);
+  for (const id of Object.keys(changed)) for (const [n, text] of files.filter(([n]) =>
+    ['cases.json', 'vectors/raw-mtc-active-subtree-cases.json'].includes(n)))
+    assert.equal(JSON.parse(text).cases.find(x => x.id === id).expected, to, `${n} ${id}`);
+  assert.equal(expectationDigest(files, {changed, added}),
+    '240bfcac123cbd9d2a865c3a0278ddbbcf4d79df8db4d4cd76c9102a5a2eedd3');
+});
+
+// Every classical signature an entry verified is decided, not only those a quorum needs. In the ML-DSA corpus
+// the ML-DSA-44 CA alone meets the caOnly quorum, and the certificate also carries a valid cosignature of the
+// admitted Ed25519 mirror. A caller gating at the deadline gets INDETERMINATE while the mirror is admitted, and
+// the proven result once its policy admits no classical cosigner.
+test('an admitted Ed25519 cosigner beyond the quorum is still decided', () => {
+  const corpus = load('raw-mtc-mldsa.json');
+  const certificateDer = b64(corpus.objects['mldsa-ca-ed25519-mirror'].base64);
+  const caOnly = corpus.policies.caOnly;
+  const pqOnly = {...caOnly, cosigners: caOnly.cosigners.filter(c => c.role !== 'mirror')};
+  const run = (policy, stateTime = DEADLINE) => classicalEntry('ISSUANCE', stateTime, {},
+    () => assessRawMtcIssuance({certificateDer, policy}));
+  const mixed = run(caOnly);
+  assert.equal(mixed.decision, 'INDETERMINATE');
+  assert.equal(mixed.reason, 'ISSUANCE_CLASSICAL_DEADLINE_NO_POE');
+  assert.deepEqual(mixed.cosignatures.map(c => c.algorithm), ['ml-dsa-44', 'ed25519']);
+  const postQuantum = run(pqOnly);
+  assert.equal(postQuantum.decision, 'ISSUANCE_PROVEN');
+  assert.deepEqual(postQuantum.cosignatures.map(c => c.algorithm), ['ml-dsa-44']);
+  assert.equal(run(caOnly, DEADLINE - 1).decision, 'ISSUANCE_PROVEN');
+});

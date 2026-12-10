@@ -1,3 +1,4 @@
+import {classicalBoundaries} from './classical-boundary.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,createPublicKey,verify} from 'node:crypto';
@@ -99,3 +100,16 @@ for(const vector of vectors.cases)test(vector.id,()=>{
   if(vector.speciesMutation)assert.equal(speciesCalls,0);
   if(vector.countLengthReads)assert.equal(lengthReads,1);
 });
+
+// PQ-first S2: the Ed25519 log head and monitor observation of a positive vector pass the deadline gate.
+{
+  const vector=vectors.cases.find(x=>x.expected==='MONITORED_STREAM_THROUGH'&&x.head==='five'&&
+    Object.keys(x).every(k=>['id','head','expected','knownAt'].includes(k)));
+  const knownAt=vector.knownAt??corpus.knownAt;
+  const run=extra=>assessRawPublicationWitness({policy:structuredClone(corpus.policy),
+    entries:corpus.entries.map(x=>Buffer.from(x.base64,'base64')),head:raw(corpus.heads.five),
+    monitor:raw(corpus.observations[vector.monitor??'five']),anchor:structuredClone(corpus.anchor),
+    proof:Buffer.from(corpus.proofs.five,'hex'),knownAt,...extra});
+  classicalBoundaries('publication-witness head and monitor',{run,stateTime:knownAt,prefix:'PUBLICATION',
+    roles:['publication-'],positive:r=>r.decision==='MONITORED_STREAM_THROUGH'});
+}

@@ -1,7 +1,7 @@
 import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa} from './cert-der.mjs';
+  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -330,7 +330,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (!profile.keyMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verify(profile.digest, raw(outer[0]),
+    if (!verifyNoted('crl', profile.digest, raw(outer[0]),
       issuer.x509.publicKey, signature.bytes))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {
@@ -489,7 +489,7 @@ export function crlSignedBy(recordDer, cert, path = {}) {
     const signature = bitString(outer[2]);
     if (!profile?.algorithmMatches || !profile.keyMatches || signature.unused !== 0) return false;
     if (profile.classic?.ecdsa) strictEcdsaSignature(signature.bytes);
-    return verify(profile.digest, raw(outer[0]), cert.x509.publicKey, signature.bytes);
+    return verifyNoted('crl', profile.digest, raw(outer[0]), cert.x509.publicKey, signature.bytes);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
     throw error;

@@ -1,4 +1,4 @@
-import {X509Certificate, createHash} from 'node:crypto';
+import {X509Certificate, createHash, verify} from 'node:crypto';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw} from './der.mjs';
 import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink, subjectPolicies} from './pinned-constraints.mjs';
@@ -27,6 +27,117 @@ export const MTC_ALGORITHMS = Object.freeze({
   'ml-dsa-65': Object.freeze({oid: '2.16.840.1.101.3.4.3.18', identifierHex: '300b0609608648016503040312', joseAlg: 'ML-DSA-65', signatureLength: 3309}),
   'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', joseAlg: 'ML-DSA-87', signatureLength: 4627})
 });
+
+// Classical signature deadlines (PQ-first S2, seconds since the epoch). A classical signature verified for a
+// conclusion counts at a state time before its algorithm's deadline. At or after the deadline it counts only
+// when the caller's classicalCoverage callback shows post-quantum evidence of the same signature bound strictly
+// before the deadline. Every algorithm defaults to 2027-03-15T00:00:00Z, as in the Framework S2 table; a relying
+// party configures others per evaluation through classicalDeadlines.
+export const CLASSICAL_DEADLINES = Object.freeze({
+  'ed25519': 1805068800,
+  'ecdsa-p256': 1805068800,
+  'ecdsa-p384': 1805068800,
+  'rsa': 1805068800
+});
+
+// The classical algorithm name of a verifying key, or null for a post-quantum key.
+export function classicalAlgorithm(key) {
+  const type = key?.asymmetricKeyType;
+  if (type === 'ed25519' || type === 'rsa') return type;
+  if (type === 'ec') {
+    const curve = key.asymmetricKeyDetails?.namedCurve;
+    return curve === 'prime256v1' ? 'ecdsa-p256' : curve === 'secp384r1' ? 'ecdsa-p384' : 'ecdsa-other';
+  }
+  return null;
+}
+
+// Every evaluation scope open while a classical signature verifies records it. A raw function reports the
+// records of its own scope; an entry with a state time passes each record through classicalAdmitted.
+const classicalScopes = [];
+let classicalObserver = null;
+export function observeClassical(observer) { classicalObserver = observer; }
+export function noteClassical(key, role, signature) {
+  const algorithm = classicalAlgorithm(key);
+  if (algorithm === null) return;
+  const entry = {algorithm, role, signatureHash: createHash('sha256').update(signature).digest('hex')};
+  for (const scope of classicalScopes) scope.records.push(entry);
+  classicalObserver?.({event: 'note', gated: classicalScopes.some(scope => scope.gated), ...entry});
+}
+// crypto.verify that records a classical signature once it verifies.
+export function verifyNoted(role, algorithm, data, key, signature) {
+  const ok = verify(algorithm, data, key, signature);
+  if (ok) noteClassical(key, role, signature);
+  return ok;
+}
+// X509Certificate.verify that records the issuer's classical signature over the certificate.
+export function x509Verified(role, cert, issuer) {
+  const ok = cert.x509.verify(issuer.x509.publicKey);
+  if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes);
+  return ok;
+}
+export function collectClassical(fn, gated = false) {
+  const scope = {records: [], gated};
+  classicalScopes.push(scope);
+  try { return {result: fn(), records: scope.records}; }
+  finally { classicalScopes.splice(classicalScopes.lastIndexOf(scope), 1); }
+}
+
+// The single S2 decision for one classical signature at one state time (seconds).
+export function classicalAdmitted({algorithm, role, signatureHash, stateTime, policy}) {
+  classicalObserver?.({event: 'decide', algorithm, role, signatureHash});
+  const overrides = policy?.classicalDeadlines;
+  if (overrides !== undefined && (!overrides || typeof overrides !== 'object' ||
+      !Object.values(overrides).every(v => Number.isSafeInteger(v) && v >= 0))) return {admitted: false, basis: 'policy'};
+  const deadline = overrides && Object.hasOwn(overrides, algorithm) ? overrides[algorithm] : CLASSICAL_DEADLINES[algorithm];
+  if (!Number.isSafeInteger(deadline)) return {admitted: false, basis: 'no-deadline'};
+  if (stateTime < deadline) return {admitted: true, basis: 'before-deadline', deadline};
+  const coverage = policy?.classicalCoverage;
+  if (typeof coverage !== 'function') return {admitted: false, basis: 'no-coverage', deadline};
+  let cover;
+  try { cover = coverage({algorithm, role, signatureHash, deadline}); }
+  catch { return {admitted: false, basis: 'coverage-error', deadline}; }
+  if (!cover || !Number.isSafeInteger(cover.coverUpperBound) || cover.signatureHash !== signatureHash ||
+      !(cover.coverUpperBound < deadline)) return {admitted: false, basis: 'not-covered', deadline};
+  return {admitted: true, basis: 'covered', deadline, coverUpperBound: cover.coverUpperBound};
+}
+
+// Runs an entry that has a state time (seconds) and applies classicalAdmitted to every classical signature
+// it verified, including one beyond what a quorum needs (an MTC entry verifies every admitted cosigner present).
+// A positive conclusion becomes deny('<prefix>_CLASSICAL_DEADLINE_NO_POE', result) when any of them is not
+// admitted; other conclusions stand. A caller that wants a post-quantum-only conclusion at or after a deadline
+// admits no classical cosigner or classical key for that evaluation.
+const uniqueRecords = records => [...new Map(records.map(r =>
+  [`${r.algorithm} ${r.role} ${r.signatureHash}`, r])).values()];
+// A raw function without a state time reports every classical signature it verified. That list alone never
+// makes a conclusion acceptable at or after a deadline: a caller with a state time applies classicalAdmitted.
+export function reportClassical(fn) {
+  const {result, records} = collectClassical(fn);
+  // Added in place, so properties a caller reads from the raw result stay as they were.
+  if (records.length && result && typeof result === 'object' && Object.isExtensible(result))
+    Object.defineProperty(result, 'classicalSignatures', {value: uniqueRecords(records), enumerable: true,
+      configurable: true, writable: true});
+  return result;
+}
+export const classicalPositive = result => !!result &&
+  !['REJECTED', 'INDETERMINATE', 'UNSUPPORTED', 'OUT_OF_SCOPE'].includes(result.decision);
+export const classicalDeny = (code, result, reasonObjects = false) => ({...result, decision: 'INDETERMINATE',
+  reason: code, ...(Array.isArray(result.reasons) ? {reasons: [reasonObjects ? {code} : code]} : {})});
+// Wraps an entry: with a state time it gates, without one (stateTime undefined) it reports. Entries whose
+// reasons are objects pass reasonObjects.
+export function classicalEntry(prefix, stateTime, policy, fn, {reasonObjects = false} = {}) {
+  if (stateTime === undefined) return reportClassical(fn);
+  return gateClassical({prefix, stateTime, policy, positive: classicalPositive,
+    deny: (code, result) => classicalDeny(code, result, reasonObjects)}, fn);
+}
+export function gateClassical({prefix, stateTime, policy, positive, deny}, fn) {
+  const {result, records} = collectClassical(fn, true);
+  if (!records.length || !positive(result)) return result;
+  const code = `${prefix}_CLASSICAL_DEADLINE_NO_POE`;
+  if (!Number.isSafeInteger(stateTime) || stateTime < 0) return deny(code, result);
+  // Every record is decided, so the result does not depend on the order the signatures verified in.
+  const refused = uniqueRecords(records).filter(record => !classicalAdmitted({...record, stateTime, policy}).admitted);
+  return refused.length ? deny(code, result) : result;
+}
 
 // noRevAvail (RFC 9608, id-ce 56, draft-105): the issuer publishes no revocation information for the certificate, so no
 // CRL or OCSP response can show that it is not revoked. It is read whatever its criticality, which RFC 9608 requires to be
@@ -202,7 +313,7 @@ export function admittedIssuer(target, issuer, expectedSha256, stateAt,
   criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', link = 'ISSUER') {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');
   if (!target.issuer.equals(issuer.subject)) bad('TARGET_ISSUER_MISMATCH');
-  try { if (!target.x509.verify(issuer.x509.publicKey)) bad('TARGET_ISSUER_MISMATCH'); }
+  try { if (!x509Verified('certificate', target, issuer)) bad('TARGET_ISSUER_MISMATCH'); }
   catch (error) {
     if (error instanceof DerError) throw error;
     bad('TARGET_SIGNATURE_UNSUPPORTED');
@@ -249,7 +360,7 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
 // id-pkix-ocsp-nocheck is not required.
 export function admittedResponder(responder, issuer, producedAt, statusChecked = false) {
   if (!responder.issuer.equals(issuer.subject)) bad('RESPONDER_NOT_DELEGATED');
-  try { if (!responder.x509.verify(issuer.x509.publicKey)) bad('RESPONDER_NOT_DELEGATED'); }
+  try { if (!x509Verified('responder-certificate', responder, issuer)) bad('RESPONDER_NOT_DELEGATED'); }
   catch (error) {
     if (error instanceof DerError) throw error;
     bad('RESPONDER_CERT_SIGNATURE_UNSUPPORTED');

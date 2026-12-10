@@ -1,3 +1,4 @@
+import {reportClassical} from './cert-der.mjs';
 import {createHash} from 'node:crypto';
 import {DerError, children, content, expect, oid, one, raw, smallInteger} from './der.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
@@ -190,7 +191,7 @@ function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
 // initial ArchiveTimeStamp then needs a reduced hash tree whose first level holds
 // each of their hashes, and only timestamp renewal is accepted.
 // crls (section 6.4): further CRLs carried beside the record, used like those of cryptoInfos.
-export function assessRawErs({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = []}) {
+function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = []}) {
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
       !alsoBoundDer.every(Buffer.isBuffer) || !Array.isArray(crls) || !crls.every(Buffer.isBuffer) ||
@@ -317,4 +318,9 @@ export function compareEvidenceRecords(earlierDer, laterDer) {
     if (!(error instanceof DerError)) throw error;
     return {growth: false, reason: error.code};
   }
+}
+
+// PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
+export function assessRawErs(input) {
+  return reportClassical(() => assessRawErs_unchecked(input));
 }
