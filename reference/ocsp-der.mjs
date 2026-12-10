@@ -1,6 +1,7 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified} from './cert-der.mjs';
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified,
+  CLASSICAL_ALGORITHM_UNSUPPORTED} from './cert-der.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -204,7 +205,10 @@ export function assertOcspSigningUsage(signer) {
   if (!keyUsageBit(signer, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
 }
 
-const signedBy = (cert, issuer) => { try { return x509Verified('certificate', cert, issuer); } catch { return false; } };
+const signedBy = (cert, issuer) => {
+  try { return x509Verified('certificate', cert, issuer); }
+  catch (error) { if (error?.code === CLASSICAL_ALGORITHM_UNSUPPORTED) throw error; return false; }
+};
 const keyUsageBit = (cert, mask) => {
   const usage = cert.extensions.get('2.5.29.15');
   return !!usage && (bitString(one(usage.value, 0x03)).bytes[0] & mask) !== 0;

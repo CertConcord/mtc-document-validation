@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {X509Certificate, createHash} from 'node:crypto';
+import {X509Certificate, createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
-import {CLASSICAL_DEADLINES, classicalAdmitted, classicalAlgorithm, classicalEntry} from './cert-der.mjs';
+import {CLASSICAL_DEADLINES, classicalAdmitted, classicalAlgorithm, classicalEntry, verifyNoted} from './cert-der.mjs';
+import {assessRawStatus} from './raw-status.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
 import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
-import {classicalBoundaries, classicalCallbackFailures, derContent, derItems, expectationDigest, observed,
+import {classicalBoundaries, derContent, derItems, expectationDigest, observed,
   receivedHashes, signedBitString} from './classical-boundary.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
@@ -33,14 +34,121 @@ test('classicalAdmitted applies the default deadline at its boundaries', () => {
   assert.equal(at(DEADLINE, cover(DEADLINE - 1)), true);
   assert.equal(at(DEADLINE, {classicalCoverage: () => { throw new Error('x'); }}), false);
   assert.equal(at(DEADLINE, {classicalCoverage: () => undefined}), false);
-  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: String(DEADLINE - 1)})}), false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE - 0.5})}), true);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: 0})}), true);
   let seen;
   at(DEADLINE, {classicalCoverage: input => { seen = input; return {coverUpperBound: DEADLINE - 1}; }});
   assert.deepEqual(seen, {algorithm: 'ed25519', role: 'document-signer', signatureHash: hash, deadline: DEADLINE});
+  assert.ok(Object.isFrozen(seen));
   assert.equal(at(DEADLINE - 1, {classicalDeadlines: {ed25519: DEADLINE - 1}}), false);
   assert.equal(at(DEADLINE, {classicalDeadlines: {ed25519: DEADLINE + 1}}), true);
-  assert.equal(classicalAdmitted({algorithm: 'ecdsa-other', role: 'timestamp', signatureHash: hash,
-    stateTime: 0}).admitted, false);
+});
+
+// A classical algorithm outside the table is UNSUPPORTED MTC_CLASSICAL_ALGORITHM_UNSUPPORTED at every state time,
+// with or without coverage, and in an entry without a state time; it is never <prefix>_CLASSICAL_DEADLINE_NO_POE.
+test('a classical algorithm outside the table is MTC_CLASSICAL_ALGORITHM_UNSUPPORTED', () => {
+  const UNSUPPORTED = {code: 'MTC_CLASSICAL_ALGORITHM_UNSUPPORTED'};
+  const keys = {p224: generateKeyPairSync('ec', {namedCurve: 'secp224r1'}),
+    secp256k1: generateKeyPairSync('ec', {namedCurve: 'secp256k1'}), ed448: generateKeyPairSync('ed448')};
+  assert.equal(classicalAlgorithm(keys.p224.publicKey), 'ecdsa-other');
+  assert.equal(classicalAlgorithm(keys.secp256k1.publicKey), 'ecdsa-other');
+  assert.equal(classicalAlgorithm(keys.ed448.publicKey), 'ed448');
+  for (const algorithm of ['ecdsa-other', 'ed448', 'dsa'])
+    for (const stateTime of [0, DEADLINE - 1, DEADLINE])
+      assert.throws(() => classicalAdmitted({algorithm, role: 'timestamp', signatureHash: 'ab'.repeat(32), stateTime,
+        policy: {classicalCoverage: () => ({coverUpperBound: 0})}}), UNSUPPORTED, `${algorithm} ${stateTime}`);
+  // Through the gate, with and without a state time: the key is refused before its signature is verified.
+  const data = Buffer.from('signed');
+  for (const {privateKey, publicKey} of Object.values(keys)) {
+    const type = publicKey.asymmetricKeyType === 'ec' ? 'sha256' : null;
+    const signature = sign(type, data, privateKey);
+    for (const stateTime of [DEADLINE - 1, DEADLINE, undefined])
+      assert.throws(() => classicalEntry('STATUS', stateTime, {}, () =>
+        ({decision: 'GOOD', ok: verifyNoted('timestamp', type, data, publicKey, signature)})), UNSUPPORTED);
+  }
+});
+
+// S2 rsa is RSA of any length: an RSA-PSS key is 'rsa', admitted before the deadline and at it only with coverage.
+test('an RSA-PSS key has the rsa deadline', () => {
+  const {publicKey} = generateKeyPairSync('rsa-pss', {modulusLength: 2048});
+  assert.equal(publicKey.asymmetricKeyType, 'rsa-pss');
+  assert.equal(classicalAlgorithm(publicKey), 'rsa');
+  const at = (stateTime, policy) => classicalAdmitted({algorithm: classicalAlgorithm(publicKey), role: 'certificate',
+    signatureHash: 'ab'.repeat(32), stateTime, policy});
+  assert.equal(at(DEADLINE - 1).basis, 'before-deadline');
+  assert.equal(at(DEADLINE).admitted, false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE})}).admitted, false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE - 1})}).basis, 'covered');
+  assert.equal(at(DEADLINE - 1, {classicalDeadlines: {rsa: DEADLINE - 1}}).admitted, false);
+});
+
+// The raw status entry with an admitted issuer whose key is P-224 and a target that key validly signs: the
+// target's signature is refused as UNSUPPORTED before it is verified.
+test('a P-224 issuer key makes raw status UNSUPPORTED MTC_CLASSICAL_ALGORITHM_UNSUPPORTED', () => {
+  const corpus = load('raw-status-der.json');
+  const object = id => b64(corpus.objects[id].derBase64);
+  const length = n => Buffer.from(n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff]);
+  const tlv = (tag, content) => Buffer.concat([Buffer.from([tag]), length(content.length), content]);
+  const rebuild = (der, replace) => {
+    const [tbs, ...rest] = derItems(derContent(der));
+    const fields = derItems(tbs.content).map((item, index) => replace(index) ?? tlv(item.tag, item.content));
+    const signed = tlv(0x30, Buffer.concat(fields));
+    return {signed, rest};
+  };
+  const {privateKey, publicKey} = generateKeyPairSync('ec', {namedCurve: 'secp224r1'});
+  // Field 6 of a v3 TBSCertificate is subjectPublicKeyInfo; field 2 is the signature AlgorithmIdentifier.
+  const ca = rebuild(object('ca'), index => index === 6 ? publicKey.export({type: 'spki', format: 'der'}) : undefined);
+  const issuerDer = tlv(0x30, Buffer.concat([ca.signed, ...ca.rest.map(item => tlv(item.tag, item.content))]));
+  const ecdsaSha256 = Buffer.from('300a06082a8648ce3d040302', 'hex');
+  const leaf = rebuild(object('leaf'), index => index === 2 ? ecdsaSha256 : undefined);
+  const targetDer = tlv(0x30, Buffer.concat([leaf.signed, ecdsaSha256,
+    tlv(0x03, Buffer.concat([Buffer.from([0]), sign('sha256', leaf.signed, privateKey)]))]));
+  assert.ok(new X509Certificate(targetDer).verify(new X509Certificate(issuerDer).publicKey));
+  assert.equal(classicalAlgorithm(new X509Certificate(issuerDer).publicKey), 'ecdsa-other');
+  const input = stateAt => ({kind: 'OCSP', recordDer: object('good-ca'), targetDer, issuerDer,
+    requestDer: object('request-nonce'), stateAt, knownAt: stateAt,
+    policy: {issuerSha256: sha(issuerDer), sourceId: 'admitted-archive', compromiseMode: 'use-invalidity-date'},
+    admittedReceipt: {recordSha256: corpus.objects['good-ca'].sha256, observedAt: 1795729180,
+      sourceId: 'admitted-archive'}});
+  for (const stateAt of [1795815600, DEADLINE]) {
+    const result = assessRawStatus(input(stateAt));
+    assert.equal(result.decision, 'UNSUPPORTED', String(stateAt));
+    assert.deepEqual(result.reasons, ['MTC_CLASSICAL_ALGORITHM_UNSUPPORTED'], String(stateAt));
+  }
+});
+
+// A callback that throws or returns undefined gives no coverage. Any other answer must be a plain object whose
+// one own key is coverUpperBound, a finite non-negative number; otherwise the thrown
+// MTC_CLASSICAL_COVERAGE_DECISION, the INVALID form.
+test('a malformed coverage answer is MTC_CLASSICAL_COVERAGE_DECISION', () => {
+  const at = answer => () => classicalAdmitted({algorithm: 'rsa', role: 'timestamp', signatureHash: 'ab'.repeat(32),
+    stateTime: DEADLINE, policy: {classicalCoverage: () => answer}});
+  class Cover { constructor() { this.coverUpperBound = DEADLINE - 1; } }
+  for (const [name, answer] of [['null', null], ['number', DEADLINE - 1], ['string', 'covered'], ['true', true],
+    ['empty object', {}], ['string bound', {coverUpperBound: String(DEADLINE - 1)}], ['bigint bound', {coverUpperBound: 1n}],
+    ['NaN bound', {coverUpperBound: NaN}], ['infinite bound', {coverUpperBound: -Infinity}],
+    ['negative bound', {coverUpperBound: -1}], ['extra key', {coverUpperBound: DEADLINE - 1, evidence: 'x'}],
+    ['other key', {upperBound: DEADLINE - 1}], ['array', [DEADLINE - 1]], ['Map', new Map([['coverUpperBound', 1]])],
+    ['class instance', new Cover()], ['proxy', new Proxy({coverUpperBound: DEADLINE - 1}, {})],
+    ['symbol key', {coverUpperBound: DEADLINE - 1, [Symbol('x')]: 2}],
+    ['non-enumerable bound', Object.defineProperty({}, 'coverUpperBound', {value: DEADLINE - 1})]])
+    assert.throws(at(answer), {code: 'MTC_CLASSICAL_COVERAGE_DECISION'}, name);
+  // A getter answer is refused without calling the getter.
+  let calls = 0;
+  assert.throws(at({get coverUpperBound() { calls++; return DEADLINE - 1; }}),
+    {code: 'MTC_CLASSICAL_COVERAGE_DECISION'});
+  assert.equal(calls, 0);
+  // A well-formed answer at or after the deadline does not cover, and is not an error.
+  assert.equal(at({coverUpperBound: DEADLINE})().admitted, false);
+  assert.equal(at({coverUpperBound: Number.MAX_VALUE})().basis, 'not-covered');
+  assert.equal(at(Object.assign(Object.create(null), {coverUpperBound: DEADLINE - 1}))().basis, 'covered');
+  assert.equal(at(undefined)().basis, 'no-coverage');
+  // Before the deadline the callback is not asked, so its answer cannot matter.
+  assert.equal(classicalAdmitted({algorithm: 'rsa', role: 'timestamp', signatureHash: 'ab'.repeat(32),
+    stateTime: DEADLINE - 1, policy: {classicalCoverage: () => null}}).basis, 'before-deadline');
+  const thrown = classicalAdmitted({algorithm: 'rsa', role: 'timestamp', signatureHash: 'ab'.repeat(32),
+    stateTime: DEADLINE, policy: {classicalCoverage: () => { throw new TypeError('down'); }}});
+  assert.deepEqual([thrown.admitted, thrown.basis], [false, 'coverage-error']);
 });
 
 // Document containers: one long-term vector each, whose state time is lt.evaluatedAt.
@@ -69,7 +177,6 @@ function documentCorpus(name, casesName) {
     positive: r => r.decision === 'CADES_LT_BOUND_CLAIMS'};
   test('CAdES LT vector is positive at its own state time', () => assert.equal(run({}).decision, 'CADES_LT_BOUND_CLAIMS'));
   classicalBoundaries('CAdES document signer and MTC cosigners', entry);
-  classicalCallbackFailures('CAdES', entry);
 }
 
 {
@@ -168,14 +275,18 @@ test('an admitted Ed25519 cosigner beyond the quorum is still decided', () => {
   assert.equal(run(caOnly, DEADLINE - 1).decision, 'ISSUANCE_PROVEN');
 });
 
-// A classicalDeadlines configuration with an unknown key or a value that is not a non-negative safe integer is
-// a policy error, MTC_POLICY, before any signature is decided; it is never a missing-coverage result.
-test('a malformed classicalDeadlines configuration is MTC_POLICY', () => {
+// A classicalDeadlines configuration with an unknown key or a value that is not a non-negative safe integer, or
+// a classicalCoverage that is not a function, is INVALID: the thrown MTC_CLASSICAL_DEADLINE_CONFIG, before any
+// signature is decided. It is never a missing-coverage result, and MTC_POLICY never carries it.
+test('a malformed S2 configuration is MTC_CLASSICAL_DEADLINE_CONFIG', () => {
+  const CONFIG = {code: 'MTC_CLASSICAL_DEADLINE_CONFIG'};
   const at = classicalDeadlines => () => classicalAdmitted({algorithm: 'ed25519', role: 'document-signer',
     signatureHash: 'ab'.repeat(32), stateTime: 0, policy: {classicalDeadlines}});
   for (const value of [{'ecdsa-p224': DEADLINE}, {ED25519: DEADLINE}, {ed25519: 'later'}, {ed25519: -1},
-    {rsa: 1.5}, {rsa: 2 ** 53}, [], null, 'ed25519'])
-    assert.throws(at(value), {code: 'MTC_POLICY'}, JSON.stringify(value));
+    {ed25519: -0.5}, {rsa: 1.5}, {rsa: 2 ** 53}, {rsa: Number.MAX_SAFE_INTEGER + 2}, {rsa: NaN}, {rsa: Infinity},
+    {rsa: 10n}, {rsa: null}, [], null, 'ed25519', 0])
+    assert.throws(at(value), CONFIG, String(JSON.stringify(value, (k, v) => typeof v === 'bigint' ? `${v}n` : v)));
+  assert.equal(at({rsa: Number.MAX_SAFE_INTEGER})().admitted, true);
   assert.equal(at({ed25519: 0, 'ecdsa-p521': DEADLINE})().admitted, false);
   // Only plain objects with enumerable own data properties under table keys are read.
   class Deadlines { get rsa() { return DEADLINE; } }
@@ -184,17 +295,31 @@ test('a malformed classicalDeadlines configuration is MTC_POLICY', () => {
   const accessor = {};
   Object.defineProperty(accessor, 'ed25519', {get: () => DEADLINE, enumerable: true});
   for (const [name, value] of [['Map', new Map([['rsa', 5]])], ['array', [DEADLINE]], ['class instance', new Deadlines()],
-    ['non-enumerable key', hidden], ['symbol key', {[Symbol('rsa')]: DEADLINE}], ['getter', accessor]])
-    assert.throws(at(value), {code: 'MTC_POLICY'}, name);
+    ['non-enumerable key', hidden], ['symbol key', {[Symbol('rsa')]: DEADLINE}], ['getter', accessor],
+    ['proxy', new Proxy({rsa: DEADLINE}, {})], ['setter only', Object.defineProperty({}, 'rsa', {set() {}, enumerable: true})]])
+    assert.throws(at(value), CONFIG, name);
+  // classicalCoverage, when given, must be a function, whatever the state time.
+  const coverage = classicalCoverage => () => classicalAdmitted({algorithm: 'ed25519', role: 'document-signer',
+    signatureHash: 'ab'.repeat(32), stateTime: 0, policy: {classicalCoverage}});
+  for (const value of [null, 'covered', DEADLINE - 1, {coverUpperBound: DEADLINE - 1}, [() => undefined], true])
+    assert.throws(coverage(value), CONFIG, String(value));
+  assert.equal(coverage(undefined)().admitted, true);
   assert.equal(at(Object.assign(Object.create(null), {ed25519: DEADLINE + 1}))().admitted, true);
   const {corpus, timestamp, certificate, lt} = documentCorpus('raw-cades-lt.json', 'raw-cades-lt-cases.json');
   const run = extra => () => assessCadesMtcSignature({signedDataDer: b64(corpus.signedData['lt-ocsp-and-crl-good'].base64),
     documentDer: b64(corpus.document.base64), certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy,
     timestamp, lt, ...extra});
-  assert.throws(run({classicalDeadlines: {'ecdsa-p999': DEADLINE}}), {code: 'MTC_POLICY'});
-  assert.throws(run({classicalDeadlines: {ed25519: '1805068800'}}), {code: 'MTC_POLICY'});
+  assert.throws(run({classicalDeadlines: {'ecdsa-p999': DEADLINE}}), CONFIG);
+  assert.throws(run({classicalDeadlines: {ed25519: '1805068800'}}), CONFIG);
   assert.equal(run({classicalDeadlines: {ed25519: DEADLINE}})().decision, 'CADES_LT_BOUND_CLAIMS');
-  assert.throws(run({classicalDeadlines: hidden}), {code: 'MTC_POLICY'});
+  assert.throws(run({classicalDeadlines: hidden}), CONFIG);
+  assert.throws(run({classicalDeadlines: accessor}), CONFIG);
+  assert.throws(run({classicalCoverage: 'covered'}), CONFIG);
+  // An entry without a state time checks the configuration too.
+  const mldsaCorpus = load('raw-mtc-mldsa.json');
+  assert.throws(() => classicalEntry('ISSUANCE', undefined, {classicalCoverage: {}}, () => assessRawMtcIssuance({
+    certificateDer: b64(mldsaCorpus.objects['mldsa-ca-ed25519-mirror'].base64), policy: mldsaCorpus.policies.caOnly})),
+  CONFIG);
   // The entry decides with the snapshot it took before running: a value changed while it runs is not seen.
   // The certificate carries an admitted Ed25519 mirror cosignature (raw-mtc-mldsa.json, policy caOnly).
   const mldsa = load('raw-mtc-mldsa.json');
