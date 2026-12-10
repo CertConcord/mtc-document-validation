@@ -57,8 +57,15 @@ test('a malformed coverage answer is MTC_CLASSICAL_COVERAGE_DECISION', () => {
     ['NaN bound', {coverUpperBound: NaN}], ['infinite bound', {coverUpperBound: -Infinity}],
     ['negative bound', {coverUpperBound: -1}], ['extra key', {coverUpperBound: DEADLINE - 1, evidence: 'x'}],
     ['other key', {upperBound: DEADLINE - 1}], ['array', [DEADLINE - 1]], ['Map', new Map([['coverUpperBound', 1]])],
-    ['class instance', new Cover()], ['proxy', new Proxy({coverUpperBound: DEADLINE - 1}, {})]])
+    ['class instance', new Cover()], ['proxy', new Proxy({coverUpperBound: DEADLINE - 1}, {})],
+    ['symbol key', {coverUpperBound: DEADLINE - 1, [Symbol('x')]: 2}],
+    ['non-enumerable bound', Object.defineProperty({}, 'coverUpperBound', {value: DEADLINE - 1})]])
     assert.throws(at(answer), {code: 'MTC_CLASSICAL_COVERAGE_DECISION'}, name);
+  // A getter answer is refused without calling the getter.
+  let calls = 0;
+  assert.throws(at({get coverUpperBound() { calls++; return DEADLINE - 1; }}),
+    {code: 'MTC_CLASSICAL_COVERAGE_DECISION'});
+  assert.equal(calls, 0);
   // A well-formed answer at or after the deadline does not cover, and is not an error.
   assert.equal(at({coverUpperBound: DEADLINE})().admitted, false);
   assert.equal(at({coverUpperBound: Number.MAX_VALUE})().basis, 'not-covered');

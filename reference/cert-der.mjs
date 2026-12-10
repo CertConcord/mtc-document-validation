@@ -128,9 +128,13 @@ export function classicalAdmitted({algorithm, role, signatureHash, stateTime, po
   try { cover = coverage(Object.freeze({algorithm, role, signatureHash, deadline})); }
   catch { return {admitted: false, basis: 'coverage-error', deadline}; }
   if (cover === undefined) return {admitted: false, basis: 'no-coverage', deadline};
-  // Any other answer must be a plain object with the one key coverUpperBound, a finite non-negative number of
+  // Any other answer must be a plain object whose own keys, string or symbol, are exactly coverUpperBound, held
+  // as an enumerable data property (a getter is never called) whose value is a finite non-negative number of
   // seconds; else MTC_CLASSICAL_COVERAGE_DECISION.
-  const upper = plainRecord(cover) && Object.keys(cover).length === 1 ? cover.coverUpperBound : undefined;
+  const keys = plainRecord(cover) ? Reflect.ownKeys(cover) : [];
+  const field = keys.length === 1 && keys[0] === 'coverUpperBound' ?
+    Object.getOwnPropertyDescriptor(cover, 'coverUpperBound') : undefined;
+  const upper = field?.enumerable && Object.hasOwn(field, 'value') ? field.value : undefined;
   if (typeof upper !== 'number' || !Number.isFinite(upper) || upper < 0)
     throw new DerError('MTC_CLASSICAL_COVERAGE_DECISION');
   if (!(upper < deadline)) return {admitted: false, basis: 'not-covered', deadline};

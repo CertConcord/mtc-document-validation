@@ -66,6 +66,14 @@ export function classicalCallbackFailures(name, {run, stateTime, prefix}) {
       {coverUpperBound: stateTime - 1, source: 'pq'}, {coverUpperBound: -1}])
       assert.throws(() => run({classicalDeadlines: at, classicalCoverage: () => answer}),
         {code: 'MTC_CLASSICAL_COVERAGE_DECISION'}, JSON.stringify(answer));
+    assert.throws(() => run({classicalDeadlines: at,
+      classicalCoverage: () => ({coverUpperBound: stateTime - 1, [Symbol('x')]: 2})}),
+    {code: 'MTC_CLASSICAL_COVERAGE_DECISION'}, 'symbol key');
+    let calls = 0;
+    assert.throws(() => run({classicalDeadlines: at,
+      classicalCoverage: () => ({get coverUpperBound() { calls++; return stateTime - 1; }})}),
+    {code: 'MTC_CLASSICAL_COVERAGE_DECISION'}, 'getter');
+    assert.equal(calls, 0);
   });
   test(`${name}: a malformed S2 configuration is MTC_CLASSICAL_DEADLINE_CONFIG`, () => {
     let read = 0;
