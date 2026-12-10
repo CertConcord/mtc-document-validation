@@ -333,6 +333,83 @@ test('a malformed S2 configuration is MTC_CLASSICAL_DEADLINE_CONFIG', () => {
   assert.equal(moving.ed25519, 0);
 });
 
+// A signature verified with a key taken from a certificate gives the callback certificateHash, the lower-case hex
+// SHA-256 of that certificate's DER: the signing certificate for a document signer, the TSA certificate for a
+// timestamp, the certificate whose key signed a CRL or OCSP response (issuer or delegated responder), and the
+// issuer certificate for a certificate's own signature. A bare key (an MTC cosigner) gives no such field.
+function queries(run, stateTime) {
+  const seen = [];
+  const all = Object.fromEntries(['ed25519', 'ecdsa-p256', 'ecdsa-p384', 'ecdsa-p521', 'rsa'].map(a => [a, stateTime]));
+  const result = run({classicalDeadlines: all, classicalCoverage: query => {
+    seen.push(query);
+    return {coverUpperBound: stateTime - 1};
+  }});
+  const byRole = role => seen.filter(q => q.role === role);
+  return {result, seen, byRole};
+}
+const certificateHashes = list => list.map(q => Object.hasOwn(q, 'certificateHash') ? q.certificateHash : null);
+
+test('the coverage callback receives certificateHash for a certificate key and none for a bare key', () => {
+  for (const [name, casesName, format, run] of [
+    ['raw-cades-lt.json', 'raw-cades-lt-cases.json', 'CADES_LT_BOUND_CLAIMS', ({corpus, certificate, ...rest}) => extra =>
+      assessCadesMtcSignature({signedDataDer: b64(corpus.signedData['lt-ocsp-and-crl-good'].base64),
+        documentDer: b64(corpus.document.base64), certificateDer: certificate('target'), mtcPolicy: corpus.mtcPolicy,
+        ...rest, ...extra})],
+    ['raw-jades.json', 'raw-jades-cases.json', 'JADES_LT_BOUND_CLAIMS', ({corpus, certificate, ...rest}) => extra =>
+      assessJadesMtcSignature({jwsJson: corpus.jws['jades-b-lt'].json, certificateDer: certificate('target'),
+        mtcPolicy: corpus.mtcPolicy, ...rest, ...extra})],
+    ['raw-pades.json', 'raw-pades-cases.json', 'PADES_LT_BOUND_CLAIMS', ({corpus, certificate, ...rest}) => extra =>
+      assessPadesMtcSignature({pdfBytes: b64(corpus.pdf['pades-b-lt'].base64), certificateDer: certificate('target'),
+        mtcPolicy: corpus.mtcPolicy, ...rest, ...extra})]]) {
+    const {corpus, timestamp, certificate, lt} = documentCorpus(name, casesName);
+    const {result, seen, byRole} = queries(run({corpus, certificate, timestamp, lt}), lt.evaluatedAt);
+    assert.equal(result.decision, format, name);
+    assert.deepEqual(certificateHashes(byRole('document-signer')), [sha(certificate('target'))], name);
+    assert.deepEqual(certificateHashes(byRole('crl')), [sha(certificate('ca'))], name);
+    assert.deepEqual(certificateHashes(byRole('ocsp')), [sha(certificate('ca'))], name);
+    const cosigners = seen.filter(q => q.role.startsWith('cosigner-'));
+    assert.ok(cosigners.length > 0, name);
+    for (const query of cosigners) assert.ok(!Object.hasOwn(query, 'certificateHash'), `${name} ${query.role}`);
+    if (name === 'raw-cades-lt.json') {
+      assert.deepEqual(certificateHashes(byRole('timestamp')), [sha(timestamp.tsaDer)]);
+      // The TSA certificate's own signature: the key is its issuer's.
+      assert.deepEqual(certificateHashes(byRole('certificate')), [sha(timestamp.issuerDer)]);
+    }
+    assert.ok(Object.isFrozen(seen[0]));
+  }
+  // Ordinary raw status: the target's certificate signature under the CA, the CA's own OCSP response and CRL, and an
+  // OCSP response signed by a delegated responder whose certificate the CA signed.
+  const corpus = load('raw-status-der.json');
+  const object = id => b64(corpus.objects[id].derBase64);
+  const input = (record, extra) => ({recordDer: object(record), targetDer: object('leaf'), issuerDer: object('ca'),
+    stateAt: 1795815600, knownAt: 1795815600, policy: {issuerSha256: corpus.objects.ca.sha256,
+      sourceId: 'admitted-archive', crlDistributionPoint: 'http://status.example.test/fixture.crl',
+      compromiseMode: 'use-invalidity-date'},
+    admittedReceipt: {recordSha256: corpus.objects[record].sha256, observedAt: 1795729180, sourceId: 'admitted-archive'},
+    ...extra});
+  const status = (record, extra) => queries(more => assessRawStatus({...input(record, extra), ...more}), 1795815600);
+  const ca = sha(object('ca')), responder = sha(object('responder'));
+  const delegated = status('good-delegated', {kind: 'OCSP', requestDer: object('request-no-nonce'),
+    responderDer: object('responder')});
+  assert.equal(delegated.result.decision, 'GOOD');
+  assert.deepEqual(certificateHashes(delegated.byRole('ocsp')), [responder]);
+  assert.deepEqual(certificateHashes(delegated.byRole('responder-certificate')), [ca]);
+  assert.deepEqual(certificateHashes(delegated.byRole('certificate')), [ca]);
+  const direct = status('good-ca', {kind: 'OCSP', requestDer: object('request-nonce')});
+  assert.equal(direct.result.decision, 'GOOD');
+  assert.deepEqual(certificateHashes(direct.byRole('ocsp')), [ca]);
+  const crl = status('crl-good', {kind: 'CRL'});
+  assert.equal(crl.result.decision, 'GOOD');
+  assert.deepEqual(certificateHashes(crl.byRole('crl')), [ca]);
+  // A bare-key entry: raw MTC issuance cosignatures carry no certificateHash.
+  const mldsa = load('raw-mtc-mldsa.json');
+  const issuance = queries(more => classicalEntry('ISSUANCE', DEADLINE, more, () => assessRawMtcIssuance({
+    certificateDer: b64(mldsa.objects['mldsa-ca-ed25519-mirror'].base64), policy: mldsa.policies.caOnly})), DEADLINE);
+  assert.equal(issuance.result.decision, 'ISSUANCE_PROVEN');
+  assert.ok(issuance.seen.length > 0);
+  for (const query of issuance.seen) assert.ok(!Object.hasOwn(query, 'certificateHash'), query.role);
+});
+
 // ECDSA P-521 maps to its own deadline. The P-521 key is the existing test TSA key of raw-tsa-algorithms.json;
 // that corpus has no positive P-521 verification, so the mapping is checked on the key alone.
 test('a P-521 key has the ecdsa-p521 deadline', () => {

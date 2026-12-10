@@ -227,7 +227,8 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   signedAttrs[0] = 0x31; // CMS signs the DER SET OF tag, not the IMPLICIT [0].
   if (profile.kind === 'ecdsa') strictEcdsaSignature(signature);
   try {
-    if (!verifyNoted('timestamp', profile.kind === 'mldsa' ? null : profile.digest, signedAttrs, tsa.x509.publicKey, signature))
+    if (!verifyNoted('timestamp', profile.kind === 'mldsa' ? null : profile.digest, signedAttrs, tsa.x509.publicKey, signature,
+      tsa))
       bad('TIMESTAMP_SIGNATURE_INVALID');
   } catch (error) {
     if (error instanceof DerError) throw error;

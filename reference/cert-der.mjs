@@ -97,26 +97,29 @@ export function assertClassicalSupported(key) {
 const classicalScopes = [];
 let classicalObserver = null;
 export function observeClassical(observer) { classicalObserver = observer; }
-export function noteClassical(key, role, signature) {
+// certificate: the parsed certificate whose key verified the signature; absent for a bare key. Its record then
+// carries certificateHash, the lower-case hex SHA-256 of that certificate's DER.
+export function noteClassical(key, role, signature, certificate) {
   assertClassicalSupported(key);
   const algorithm = classicalAlgorithm(key);
   if (algorithm === null) return;
-  const entry = {algorithm, role, signatureHash: createHash('sha256').update(signature).digest('hex')};
+  const entry = {algorithm, role, signatureHash: createHash('sha256').update(signature).digest('hex'),
+    ...(certificate ? {certificateHash: createHash('sha256').update(certificate.encoded).digest('hex')} : {})};
   for (const scope of classicalScopes) scope.records.push(entry);
   classicalObserver?.({event: 'note', gated: classicalScopes.some(scope => scope.gated), ...entry});
 }
 // crypto.verify that records a classical signature once it verifies.
-export function verifyNoted(role, algorithm, data, key, signature) {
+export function verifyNoted(role, algorithm, data, key, signature, certificate) {
   assertClassicalSupported(key);
   const ok = verify(algorithm, data, key, signature);
-  if (ok) noteClassical(key, role, signature);
+  if (ok) noteClassical(key, role, signature, certificate);
   return ok;
 }
 // X509Certificate.verify that records the issuer's classical signature over the certificate.
 export function x509Verified(role, cert, issuer) {
   assertClassicalSupported(issuer.x509.publicKey);
   const ok = cert.x509.verify(issuer.x509.publicKey);
-  if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes);
+  if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes, issuer);
   return ok;
 }
 export function collectClassical(fn, gated = false) {
@@ -127,7 +130,7 @@ export function collectClassical(fn, gated = false) {
 }
 
 // The single S2 decision for one classical signature at one state time (seconds).
-export function classicalAdmitted({algorithm, role, signatureHash, stateTime, policy}) {
+export function classicalAdmitted({algorithm, role, signatureHash, certificateHash, stateTime, policy}) {
   classicalObserver?.({event: 'decide', algorithm, role, signatureHash});
   const overrides = checkClassicalDeadlines(policy?.classicalDeadlines);
   const coverage = checkClassicalCoverage(policy?.classicalCoverage);
@@ -136,9 +139,11 @@ export function classicalAdmitted({algorithm, role, signatureHash, stateTime, po
   if (stateTime < deadline) return {admitted: true, basis: 'before-deadline', deadline};
   if (coverage === undefined) return {admitted: false, basis: 'no-coverage', deadline};
   let cover;
-  // The callback receives the SHA-256 hex of the signature value bytes and returns {coverUpperBound}, or
-  // undefined when it has no coverage. A callback that throws supplies no coverage.
-  try { cover = coverage(Object.freeze({algorithm, role, signatureHash, deadline})); }
+  // The callback receives the SHA-256 hex of the signature value bytes and, for a key taken from a certificate,
+  // certificateHash, the SHA-256 hex of that certificate's DER (no such field for a bare key). It returns
+  // {coverUpperBound}, or undefined when it has no coverage. A callback that throws supplies no coverage.
+  const query = {algorithm, role, signatureHash, ...(certificateHash === undefined ? {} : {certificateHash}), deadline};
+  try { cover = coverage(Object.freeze(query)); }
   catch { return {admitted: false, basis: 'coverage-error', deadline}; }
   if (cover === undefined) return {admitted: false, basis: 'no-coverage', deadline};
   // Any other answer must be a plain object whose own keys, string or symbol, are exactly coverUpperBound, held
@@ -160,7 +165,7 @@ export function classicalAdmitted({algorithm, role, signatureHash, stateTime, po
 // admitted; other conclusions stand. A caller that wants a post-quantum-only conclusion at or after a deadline
 // admits no classical cosigner or classical key for that evaluation.
 const uniqueRecords = records => [...new Map(records.map(r =>
-  [`${r.algorithm} ${r.role} ${r.signatureHash}`, r])).values()];
+  [`${r.algorithm} ${r.role} ${r.signatureHash} ${r.certificateHash ?? ''}`, r])).values()];
 // A raw function without a state time reports every classical signature it verified. That list alone never
 // makes a conclusion acceptable at or after a deadline: a caller with a state time applies classicalAdmitted.
 export function reportClassical(fn) {
