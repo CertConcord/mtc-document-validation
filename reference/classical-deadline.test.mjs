@@ -53,7 +53,7 @@ test('a classical algorithm outside the table is MTC_CLASSICAL_ALGORITHM_UNSUPPO
   assert.equal(classicalAlgorithm(keys.p224.publicKey), 'ecdsa-other');
   assert.equal(classicalAlgorithm(keys.secp256k1.publicKey), 'ecdsa-other');
   assert.equal(classicalAlgorithm(keys.ed448.publicKey), 'ed448');
-  for (const algorithm of ['ecdsa-other', 'ed448', 'dsa', 'rsa-pss'])
+  for (const algorithm of ['ecdsa-other', 'ed448', 'dsa'])
     for (const stateTime of [0, DEADLINE - 1, DEADLINE])
       assert.throws(() => classicalAdmitted({algorithm, role: 'timestamp', signatureHash: 'ab'.repeat(32), stateTime,
         policy: {classicalCoverage: () => ({coverUpperBound: 0})}}), UNSUPPORTED, `${algorithm} ${stateTime}`);
@@ -66,6 +66,20 @@ test('a classical algorithm outside the table is MTC_CLASSICAL_ALGORITHM_UNSUPPO
       assert.throws(() => classicalEntry('STATUS', stateTime, {}, () =>
         ({decision: 'GOOD', ok: verifyNoted('timestamp', type, data, publicKey, signature)})), UNSUPPORTED);
   }
+});
+
+// S2 rsa is RSA of any length: an RSA-PSS key is 'rsa', admitted before the deadline and at it only with coverage.
+test('an RSA-PSS key has the rsa deadline', () => {
+  const {publicKey} = generateKeyPairSync('rsa-pss', {modulusLength: 2048});
+  assert.equal(publicKey.asymmetricKeyType, 'rsa-pss');
+  assert.equal(classicalAlgorithm(publicKey), 'rsa');
+  const at = (stateTime, policy) => classicalAdmitted({algorithm: classicalAlgorithm(publicKey), role: 'certificate',
+    signatureHash: 'ab'.repeat(32), stateTime, policy});
+  assert.equal(at(DEADLINE - 1).basis, 'before-deadline');
+  assert.equal(at(DEADLINE).admitted, false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE})}).admitted, false);
+  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE - 1})}).basis, 'covered');
+  assert.equal(at(DEADLINE - 1, {classicalDeadlines: {rsa: DEADLINE - 1}}).admitted, false);
 });
 
 // The raw status entry with an admitted issuer whose key is P-224 and a target that key validly signs: the

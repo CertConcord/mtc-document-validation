@@ -71,11 +71,12 @@ export function checkClassicalCoverage(coverage) {
 }
 
 // The classical algorithm name of a verifying key, or null for a post-quantum (ML-DSA) key. Every other key
-// type is classical; one outside CLASSICAL_DEADLINES keeps a name that is not a table key ('ecdsa-other',
-// 'ed448', 'dsa', 'rsa-pss').
+// type is classical. RSA of any length, an RSA-PSS key included, is 'rsa'; a key outside CLASSICAL_DEADLINES
+// keeps a name that is not a table key ('ecdsa-other', 'ed448', 'dsa').
 export function classicalAlgorithm(key) {
   const type = key?.asymmetricKeyType;
   if (typeof type !== 'string' || type.startsWith('ml-dsa-')) return null;
+  if (type === 'rsa-pss') return 'rsa';
   if (type === 'ec') {
     const curve = key.asymmetricKeyDetails?.namedCurve;
     return curve === 'prime256v1' ? 'ecdsa-p256' : curve === 'secp384r1' ? 'ecdsa-p384' :
