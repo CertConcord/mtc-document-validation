@@ -140,3 +140,31 @@ test('a caller cannot silently activate no-CDP scope or replace signed bytes', (
   assert.throws(() => assessRawTsaRetirement({...base, crlDer: new Uint16Array(2)}),
     {code: 'TSA_RETIREMENT_INPUT'});
 });
+
+// The TSA retirement entry is gated at knownAt (TSA_RETIREMENT). Its signatures are RSA (tier B), so with the
+// default tiers at knownAt 1795824000 the claim stands. With the rsa deadline set to knownAt, a direct call without
+// post-quantum coverage is INDETERMINATE, never a silent positive conclusion. The signatures were made by then: the
+// two certificates from their notBefore 1795732436, the CRL at its thisUpdate 1795814580 and the token at its
+// genTime, before knownAt. An upper bound at knownAt is refused; knownAt - 1, after all of them, admits them.
+test('a direct TSA retirement call at the classical deadline needs post-quantum coverage', () => {
+  const crlDer = frozen(vectors.crls.cessation, 'derBase64');
+  const knownAt = vectors.knownAt;
+  const base = {...signed.initial, tsaDer, issuerDer, crlDer, timestampPolicy, sourcePolicy,
+    admittedReceipt: {recordSha256: sha(crlDer), sourceId: vectors.sourceId, observedAt: vectors.observedAt}, knownAt};
+  const classicalDeadlines = {rsa: knownAt};
+  const claim = assessRawTsaRetirement(base);
+  assert.equal(claim.decision, 'BOUNDED_PRE_REVOCATION_CLAIM');
+  assert.ok(BigInt(claim.claimedUpperBoundMicros) <= BigInt(knownAt - 1) * 1_000_000n);
+  for (const der of [tsaDer, issuerDer]) assert.equal(certificate(der).x509.publicKey.asymmetricKeyType, 'rsa');
+  assert.ok(parseCrl({recordDer: crlDer, target: certificate(tsaDer), issuer: certificate(issuerDer),
+    allowNoDistributionPoint: true}).thisUpdate <= knownAt - 1);
+  const denied = assessRawTsaRetirement({...base, classicalDeadlines});
+  assert.equal(denied.decision, 'INDETERMINATE');
+  assert.deepEqual(denied.reasons, ['TSA_RETIREMENT_CLASSICAL_DEADLINE_NO_POE']);
+  const cover = upper => assessRawTsaRetirement({...base, classicalDeadlines,
+    classicalCoverage: () => ({coverUpperBound: upper})});
+  assert.deepEqual(cover(knownAt).reasons, ['TSA_RETIREMENT_CLASSICAL_DEADLINE_NO_POE']);
+  assert.equal(cover(knownAt - 1).decision, 'BOUNDED_PRE_REVOCATION_CLAIM');
+  assert.throws(() => assessRawTsaRetirement({...base, classicalCoverage: 'later'}),
+    {code: 'MTC_CLASSICAL_DEADLINE_CONFIG'});
+});
