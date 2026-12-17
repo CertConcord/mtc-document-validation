@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {X509Certificate, createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
-import {CLASSICAL_DEADLINES, classicalAdmitted, classicalAlgorithm, classicalEntry, verifyNoted} from './cert-der.mjs';
+import {CLASSICAL_DEADLINES, CLASSICAL_TIERS, CLASSICAL_TIER_DEADLINES, classicalAdmitted, classicalAlgorithm,
+  classicalDefaultDeadline, classicalEntry, verifyNoted} from './cert-der.mjs';
 import {assessRawStatus} from './raw-status.mjs';
 import {resolveStatusHistory} from './status-resolution.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
@@ -16,12 +17,34 @@ import {classicalBoundaries, derContent, derItems, expectationDigest, observed,
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const b64 = value => Buffer.from(value, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const DEADLINE = 1805068800; // 2027-03-15T00:00:00Z
+const DEADLINE = 1805068800; // 2027-03-15T00:00:00Z, tier B
+const TIER_A = 1796169600; // 2026-12-02T00:00:00Z
 
-test('every classical algorithm in the table defaults to the 2027-03-15 deadline', () => {
-  assert.deepEqual(Object.keys(CLASSICAL_DEADLINES).sort(), ['ecdsa-p256', 'ecdsa-p384', 'ecdsa-p521', 'ed25519', 'rsa']);
-  for (const [algorithm, deadline] of Object.entries(CLASSICAL_DEADLINES)) assert.equal(deadline, DEADLINE, algorithm);
-  assert.ok(Object.isFrozen(CLASSICAL_DEADLINES));
+// G7 tiers: tier A (Ed25519, ECDSA P-256) defaults to 2026-12-02, tier B (ECDSA P-384 and P-521, RSA of any
+// length) to 2027-03-15. The table is frozen and has no other algorithm.
+test('every classical algorithm in the table defaults to its tier deadline', () => {
+  assert.deepEqual(CLASSICAL_TIER_DEADLINES, {A: TIER_A, B: DEADLINE});
+  assert.deepEqual({...CLASSICAL_TIERS},
+    {'ed25519': 'A', 'ecdsa-p256': 'A', 'ecdsa-p384': 'B', 'ecdsa-p521': 'B', 'rsa': 'B'});
+  assert.deepEqual(Object.keys(CLASSICAL_DEADLINES).sort(), Object.keys(CLASSICAL_TIERS).sort());
+  for (const [algorithm, tier] of Object.entries(CLASSICAL_TIERS)) {
+    assert.equal(CLASSICAL_DEADLINES[algorithm], CLASSICAL_TIER_DEADLINES[tier], algorithm);
+    assert.equal(classicalDefaultDeadline(algorithm), CLASSICAL_TIER_DEADLINES[tier], algorithm);
+  }
+  for (const algorithm of ['ecdsa-other', 'ed448', 'dsa']) assert.equal(classicalDefaultDeadline(algorithm), undefined);
+  for (const table of [CLASSICAL_DEADLINES, CLASSICAL_TIERS, CLASSICAL_TIER_DEADLINES]) assert.ok(Object.isFrozen(table));
+  // Each algorithm at its own tier boundary, with no configuration.
+  for (const [algorithm, tier] of Object.entries(CLASSICAL_TIERS)) {
+    const deadline = CLASSICAL_TIER_DEADLINES[tier];
+    const at = stateTime => classicalAdmitted({algorithm, role: 'certificate', signatureHash: 'ab'.repeat(32),
+      stateTime}).admitted;
+    assert.equal(at(deadline - 1), true, algorithm);
+    assert.equal(at(deadline), false, algorithm);
+  }
+  // Between the two tier deadlines only tier B still counts without coverage.
+  const between = algorithm => classicalAdmitted({algorithm, role: 'certificate', signatureHash: 'ab'.repeat(32),
+    stateTime: TIER_A}).admitted;
+  assert.deepEqual(Object.keys(CLASSICAL_TIERS).filter(between).sort(), ['ecdsa-p384', 'ecdsa-p521', 'rsa']);
 });
 
 test('classicalAdmitted applies the default deadline at its boundaries', () => {
@@ -29,20 +52,20 @@ test('classicalAdmitted applies the default deadline at its boundaries', () => {
   const at = (stateTime, policy) => classicalAdmitted({algorithm: 'ed25519', role: 'document-signer',
     signatureHash: hash, stateTime, policy}).admitted;
   const cover = upper => ({classicalCoverage: () => ({coverUpperBound: upper})});
-  assert.equal(at(DEADLINE - 1), true);
-  assert.equal(at(DEADLINE), false);
-  assert.equal(at(DEADLINE, cover(DEADLINE)), false);
-  assert.equal(at(DEADLINE, cover(DEADLINE - 1)), true);
-  assert.equal(at(DEADLINE, {classicalCoverage: () => { throw new Error('x'); }}), false);
-  assert.equal(at(DEADLINE, {classicalCoverage: () => undefined}), false);
-  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: DEADLINE - 0.5})}), true);
-  assert.equal(at(DEADLINE, {classicalCoverage: () => ({coverUpperBound: 0})}), true);
+  assert.equal(at(TIER_A - 1), true);
+  assert.equal(at(TIER_A), false);
+  assert.equal(at(TIER_A, cover(TIER_A)), false);
+  assert.equal(at(TIER_A, cover(TIER_A - 1)), true);
+  assert.equal(at(TIER_A, {classicalCoverage: () => { throw new Error('x'); }}), false);
+  assert.equal(at(TIER_A, {classicalCoverage: () => undefined}), false);
+  assert.equal(at(TIER_A, {classicalCoverage: () => ({coverUpperBound: TIER_A - 0.5})}), true);
+  assert.equal(at(TIER_A, {classicalCoverage: () => ({coverUpperBound: 0})}), true);
   let seen;
-  at(DEADLINE, {classicalCoverage: input => { seen = input; return {coverUpperBound: DEADLINE - 1}; }});
-  assert.deepEqual(seen, {algorithm: 'ed25519', role: 'document-signer', signatureHash: hash, deadline: DEADLINE});
+  at(TIER_A, {classicalCoverage: input => { seen = input; return {coverUpperBound: TIER_A - 1}; }});
+  assert.deepEqual(seen, {algorithm: 'ed25519', role: 'document-signer', signatureHash: hash, deadline: TIER_A});
   assert.ok(Object.isFrozen(seen));
-  assert.equal(at(DEADLINE - 1, {classicalDeadlines: {ed25519: DEADLINE - 1}}), false);
-  assert.equal(at(DEADLINE, {classicalDeadlines: {ed25519: DEADLINE + 1}}), true);
+  assert.equal(at(TIER_A - 1, {classicalDeadlines: {ed25519: TIER_A - 1}}), false);
+  assert.equal(at(TIER_A, {classicalDeadlines: {ed25519: TIER_A + 1}}), true);
 });
 
 // A classical algorithm outside the table is UNSUPPORTED MTC_CLASSICAL_ALGORITHM_UNSUPPORTED at every state time,
@@ -264,7 +287,7 @@ test('an admitted Ed25519 cosigner beyond the quorum is still decided', () => {
   const certificateDer = b64(corpus.objects['mldsa-ca-ed25519-mirror'].base64);
   const caOnly = corpus.policies.caOnly;
   const pqOnly = {...caOnly, cosigners: caOnly.cosigners.filter(c => c.role !== 'mirror')};
-  const run = (policy, stateTime = DEADLINE) => classicalEntry('ISSUANCE', stateTime, {},
+  const run = (policy, stateTime = TIER_A) => classicalEntry('ISSUANCE', stateTime, {},
     () => assessRawMtcIssuance({certificateDer, policy}));
   const mixed = run(caOnly);
   assert.equal(mixed.decision, 'INDETERMINATE');
@@ -273,7 +296,10 @@ test('an admitted Ed25519 cosigner beyond the quorum is still decided', () => {
   const postQuantum = run(pqOnly);
   assert.equal(postQuantum.decision, 'ISSUANCE_PROVEN');
   assert.deepEqual(postQuantum.cosignatures.map(c => c.algorithm), ['ml-dsa-44']);
-  assert.equal(run(caOnly, DEADLINE - 1).decision, 'ISSUANCE_PROVEN');
+  assert.equal(run(caOnly, TIER_A - 1).decision, 'ISSUANCE_PROVEN');
+  // Without a state time the entry lists the Ed25519 mirror's signature with its tier.
+  const listed = classicalEntry('ISSUANCE', undefined, {}, () => assessRawMtcIssuance({certificateDer, policy: caOnly}));
+  assert.deepEqual(listed.classicalSignatures.map(s => [s.algorithm, s.classicalTier]), [['ed25519', 'A']]);
 });
 
 // A classicalDeadlines configuration with an unknown key or a value that is not a non-negative safe integer, or
