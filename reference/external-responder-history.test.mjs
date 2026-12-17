@@ -190,10 +190,11 @@ function input(vector) {
     case 'crl-certificate-list': value.statusPolicy.kind = 'CRL'; break;
     default: throw Error(`Unknown variation ${vector.variation}`);
   }
-  // This corpus is evaluated after the tier A deadline (2026-12-02T00:00:00Z). Its Ed25519 publication, mirror and
-  // responder signatures count only with post-quantum evidence bound before that deadline, which the archive is
-  // taken to retain.
-  value.classicalCoverage = () => ({coverUpperBound: 1796169599});
+  // This corpus is evaluated after the tier A deadline (2026-12-02T00:00:00Z), and its publication, mirror and
+  // responder signatures are Ed25519, made after that deadline. These tests check status semantics, so the relying
+  // party accepts those Ed25519 signatures for each evaluation: classicalDeadlines sets ed25519 to
+  // 2027-01-01T00:00:00Z, after the corpus's evaluatedAt. Tier B algorithms keep their defaults.
+  value.classicalDeadlines = {ed25519: 1798761600};
   return value;
 }
 

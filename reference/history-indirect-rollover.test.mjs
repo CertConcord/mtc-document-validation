@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {resolveStatusHistory as resolveStatusHistoryAt} from './status-resolution.mjs';
-// This corpus is evaluated after the tier A deadline (2026-12-02T00:00:00Z). Its Ed25519 publication and mirror
-// signatures count only with post-quantum evidence bound before that deadline, which the archive is taken to retain.
-const resolveStatusHistory = input => resolveStatusHistoryAt({...input,
-  classicalCoverage: () => ({coverUpperBound: 1796169599})});
+// This corpus is evaluated after the tier A deadline (2026-12-02T00:00:00Z), and its publication and mirror
+// signatures are Ed25519, made after that deadline. These tests check status semantics, so the relying party
+// accepts those Ed25519 signatures for each evaluation: classicalDeadlines sets ed25519 to 2027-01-01T00:00:00Z,
+// after the corpus's evaluatedAt. Tier B algorithms keep their defaults. classical-deadline.test.mjs checks the
+// default gate on this kind of corpus.
+const resolveStatusHistory = input => resolveStatusHistoryAt({...input, classicalDeadlines: {ed25519: 1798761600}});
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const history = load('raw-history-indirect-rollover.json');

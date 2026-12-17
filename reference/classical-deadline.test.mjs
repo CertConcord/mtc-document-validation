@@ -490,8 +490,11 @@ test('key selection records the selected certificate, so each status signature i
 });
 
 // The status history entry is gated at evaluatedAt (HISTORY). The rollover OCSP stream is evaluated after the tier
-// A deadline, and its publication records are Ed25519: a direct call without post-quantum coverage is
-// INDETERMINATE, never a silent positive conclusion, and coverage counts only strictly before the deadline.
+// A deadline, and its publication records are Ed25519: with the default tiers a direct call is INDETERMINATE, never
+// a silent positive conclusion. Those signatures were made after the tier A deadline: the head at its issuedAt
+// 1796868000 and the monitor at its observedAt 1796868001. No coverage can predate them, so the coverage boundary
+// is tested at an ed25519 deadline D = 1796900000 set by classicalDeadlines between their creation and evaluatedAt
+// 1796947200: an upper bound at D is refused, and D - 1, after both signatures were made, admits them.
 test('a direct status history call after the tier A deadline needs post-quantum coverage', () => {
   const corpus = load('raw-rollover-ocsp.json'), vectors = load('raw-rollover-ocsp-cases.json');
   const d = id => b64(corpus.objects[id].derBase64);
@@ -511,11 +514,18 @@ test('a direct status history call after the tier A deadline needs post-quantum 
   const denied = run();
   assert.equal(denied.decision, 'INDETERMINATE');
   assert.equal(denied.reason, 'HISTORY_CLASSICAL_DEADLINE_NO_POE');
+  const issuedAt = JSON.parse(b64(item.head.rawBase64)).issuedAt;
+  const observedAt = JSON.parse(b64(item.monitor.rawBase64)).observedAt;
+  const D = 1796900000;
+  assert.deepEqual([issuedAt, observedAt], [1796868000, 1796868001]);
+  assert.ok(TIER_A < issuedAt && observedAt < D - 1 && D < h.evaluatedAt);
   const asked = [];
-  const cover = upper => ({classicalCoverage: query => { asked.push(query); return {coverUpperBound: upper}; }});
-  assert.equal(run(cover(TIER_A)).reason, 'HISTORY_CLASSICAL_DEADLINE_NO_POE');
-  assert.ok(asked.some(q => q.algorithm === 'ed25519' && q.deadline === TIER_A && q.role === 'publication-record'));
-  assert.equal(run(cover(TIER_A - 1)).decision, 'HISTORY_FACTS_RESOLVED');
+  const cover = upper => ({classicalDeadlines: {ed25519: D},
+    classicalCoverage: query => { asked.push(query); return {coverUpperBound: upper}; }});
+  assert.equal(run(cover(D)).reason, 'HISTORY_CLASSICAL_DEADLINE_NO_POE');
+  assert.ok(asked.some(q => q.algorithm === 'ed25519' && q.deadline === D && q.role === 'publication-record'));
+  assert.ok(asked.every(q => q.algorithm === 'ed25519'));
+  assert.equal(run(cover(D - 1)).decision, 'HISTORY_FACTS_RESOLVED');
   assert.throws(() => run({classicalDeadlines: {ed448: TIER_A}}), {code: 'MTC_CLASSICAL_DEADLINE_CONFIG'});
 });
 
