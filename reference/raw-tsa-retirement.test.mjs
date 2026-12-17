@@ -140,3 +140,25 @@ test('a caller cannot silently activate no-CDP scope or replace signed bytes', (
   assert.throws(() => assessRawTsaRetirement({...base, crlDer: new Uint16Array(2)}),
     {code: 'TSA_RETIREMENT_INPUT'});
 });
+
+// The TSA retirement entry is gated at knownAt (TSA_RETIREMENT). With every classical deadline at knownAt, a direct
+// call without post-quantum coverage is INDETERMINATE, never a silent positive conclusion, and coverage counts
+// only strictly before the deadline.
+test('a direct TSA retirement call at the classical deadline needs post-quantum coverage', () => {
+  const crlDer = frozen(vectors.crls.cessation, 'derBase64');
+  const knownAt = vectors.knownAt;
+  const base = {...signed.initial, tsaDer, issuerDer, crlDer, timestampPolicy, sourcePolicy,
+    admittedReceipt: {recordSha256: sha(crlDer), sourceId: vectors.sourceId, observedAt: vectors.observedAt}, knownAt};
+  const classicalDeadlines = Object.fromEntries(['ed25519', 'ecdsa-p256', 'ecdsa-p384', 'ecdsa-p521', 'rsa']
+    .map(algorithm => [algorithm, knownAt]));
+  assert.equal(assessRawTsaRetirement(base).decision, 'BOUNDED_PRE_REVOCATION_CLAIM');
+  const denied = assessRawTsaRetirement({...base, classicalDeadlines});
+  assert.equal(denied.decision, 'INDETERMINATE');
+  assert.deepEqual(denied.reasons, ['TSA_RETIREMENT_CLASSICAL_DEADLINE_NO_POE']);
+  const cover = upper => assessRawTsaRetirement({...base, classicalDeadlines,
+    classicalCoverage: () => ({coverUpperBound: upper})});
+  assert.deepEqual(cover(knownAt).reasons, ['TSA_RETIREMENT_CLASSICAL_DEADLINE_NO_POE']);
+  assert.equal(cover(knownAt - 1).decision, 'BOUNDED_PRE_REVOCATION_CLAIM');
+  assert.throws(() => assessRawTsaRetirement({...base, classicalCoverage: 'later'}),
+    {code: 'MTC_CLASSICAL_DEADLINE_CONFIG'});
+});

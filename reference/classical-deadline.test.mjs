@@ -439,14 +439,17 @@ test('the coverage callback receives certificateHash for a certificate key and n
 
 // Key selection also verifies, and records what it verifies: crlSignedBy when crlReadKey tries the old key of a
 // rolled-over CRL issuer, ocspSignedBy when a status stream tries the CA's new key or a carried delegate. Those
-// records name the same certificate as the later reading of the record, so each signature is asked once, with
-// the selected certificate's hash.
-test('key selection records the selected certificate, so each status signature is asked once', () => {
-  const askedOnce = (seen, role, certificateHash, name) => {
+// records name the same certificate as the later reading of the record, so each signature is asked once per
+// gate, with the selected certificate's hash. The history entry is a gate of its own around the raw status
+// readings it makes, so there each signature is asked twice: at the reading's stateAt and at evaluatedAt.
+test('key selection records the selected certificate, so each status signature is asked once per gate', () => {
+  const askedOnce = (seen, role, certificateHash, name, gates = 1) => {
     const asked = seen.filter(q => q.role === role);
     assert.ok(asked.length > 0, name);
     assert.deepEqual(asked.map(q => q.certificateHash), asked.map(() => certificateHash), name);
-    assert.equal(new Set(asked.map(q => q.signatureHash)).size, asked.length, name);
+    const counts = new Map();
+    for (const q of asked) counts.set(q.signatureHash, (counts.get(q.signatureHash) ?? 0) + 1);
+    assert.deepEqual([...counts.values()], [...counts.values()].map(() => gates), name);
   };
   {
     // The indirect CRL issuer's old key signed the CRL while its new key is configured: crlSignedBy selects it.
@@ -464,15 +467,14 @@ test('key selection records the selected certificate, so each status signature i
     assert.equal(result.status, 'REVOKED');
     askedOnce(seen, 'crl', corpus.objects['crl-issuer'].sha256, 'crl old key');
   }
-  // An OCSP stream naming the CA's new key: ocspSignedBy selects the new key, or a carried delegate. The stream entry
-  // reports its signatures, so a caller gates it with its own state time.
+  // An OCSP stream naming the CA's new key: ocspSignedBy selects the new key, or a carried delegate.
   const corpus = load('raw-rollover-ocsp.json'), vectors = load('raw-rollover-ocsp-cases.json');
   const d = id => b64(corpus.objects[id].derBase64);
   const sourceId = 'rollover-ocsp-source', h = corpus.history;
   for (const [id, selected] of [['rollover-ocsp-history-new-key', 'signer-new-key'],
     ['rollover-ocsp-history-delegate-on-rollover-stream', 'delegate']]) {
     const vector = vectors.historyCases.find(v => v.id === id), item = h.heads[vector.head];
-    const {result, seen} = queries(more => classicalEntry('HISTORY', h.evaluatedAt, more, () => resolveStatusHistory({
+    const {result, seen} = queries(more => resolveStatusHistory({
       targetDer: d('target'), issuerDer: d('ca'), evaluatedAt: h.evaluatedAt, ocspSignerDer: d(vector.signer),
       statusPolicy: {profileId: 'documents:v1', role: 'certificate-status', subjectId: 'serial:8401',
         scope: 'issuer:fixture-ca', sourceId, kind: 'OCSP', compromiseMode: 'revocation-time-only',
@@ -481,10 +483,40 @@ test('key selection records the selected certificate, so each status signature i
         publicationDeadlineSeconds: 60, headObservedAt: h.headObservedAt},
       resolutionHead: {entries: item.entryIds.map(d), anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'),
         head: {raw: b64(item.head.rawBase64), signature: b64(item.head.signatureBase64)},
-        monitor: {raw: b64(item.monitor.rawBase64), signature: b64(item.monitor.signatureBase64)}}})), h.evaluatedAt);
+        monitor: {raw: b64(item.monitor.rawBase64), signature: b64(item.monitor.signatureBase64)}}, ...more}), h.evaluatedAt);
     assert.equal(result.decision, 'HISTORY_FACTS_RESOLVED', id);
-    askedOnce(seen, 'ocsp', corpus.objects[selected].sha256, id);
+    askedOnce(seen, 'ocsp', corpus.objects[selected].sha256, id, 2);
   }
+});
+
+// The status history entry is gated at evaluatedAt (HISTORY). The rollover OCSP stream is evaluated after the tier
+// A deadline, and its publication records are Ed25519: a direct call without post-quantum coverage is
+// INDETERMINATE, never a silent positive conclusion, and coverage counts only strictly before the deadline.
+test('a direct status history call after the tier A deadline needs post-quantum coverage', () => {
+  const corpus = load('raw-rollover-ocsp.json'), vectors = load('raw-rollover-ocsp-cases.json');
+  const d = id => b64(corpus.objects[id].derBase64);
+  const sourceId = 'rollover-ocsp-source', h = corpus.history;
+  const vector = vectors.historyCases.find(v => v.id === 'rollover-ocsp-history-new-key'), item = h.heads[vector.head];
+  assert.ok(h.evaluatedAt >= TIER_A);
+  const run = (s2 = {}) => resolveStatusHistory({targetDer: d('target'), issuerDer: d('ca'),
+    evaluatedAt: h.evaluatedAt, ocspSignerDer: d(vector.signer),
+    statusPolicy: {profileId: 'documents:v1', role: 'certificate-status', subjectId: 'serial:8401',
+      scope: 'issuer:fixture-ca', sourceId, kind: 'OCSP', compromiseMode: 'revocation-time-only',
+      issuerSha256: corpus.objects.ca.sha256, ocspSignerSha256: corpus.objects[vector.signer].sha256},
+    publicationPolicy: h.publicationPolicy, premises: {sourceRoster: [sourceId], rosterComplete: true, noBypass: true,
+      publicationDeadlineSeconds: 60, headObservedAt: h.headObservedAt},
+    resolutionHead: {entries: item.entryIds.map(d), anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'),
+      head: {raw: b64(item.head.rawBase64), signature: b64(item.head.signatureBase64)},
+      monitor: {raw: b64(item.monitor.rawBase64), signature: b64(item.monitor.signatureBase64)}}, ...s2});
+  const denied = run();
+  assert.equal(denied.decision, 'INDETERMINATE');
+  assert.equal(denied.reason, 'HISTORY_CLASSICAL_DEADLINE_NO_POE');
+  const asked = [];
+  const cover = upper => ({classicalCoverage: query => { asked.push(query); return {coverUpperBound: upper}; }});
+  assert.equal(run(cover(TIER_A)).reason, 'HISTORY_CLASSICAL_DEADLINE_NO_POE');
+  assert.ok(asked.some(q => q.algorithm === 'ed25519' && q.deadline === TIER_A && q.role === 'publication-record'));
+  assert.equal(run(cover(TIER_A - 1)).decision, 'HISTORY_FACTS_RESOLVED');
+  assert.throws(() => run({classicalDeadlines: {ed448: TIER_A}}), {code: 'MTC_CLASSICAL_DEADLINE_CONFIG'});
 });
 
 // ECDSA P-521 maps to its own deadline. The P-521 key is the existing test TSA key of raw-tsa-algorithms.json;

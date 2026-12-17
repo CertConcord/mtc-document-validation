@@ -6,7 +6,11 @@ import {assessRawStatus, assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawTsaRetirement} from './raw-tsa-retirement.mjs';
 import {archiveTsaStatus} from './archive-tsa-status.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
-import {resolveStatusHistory} from './status-resolution.mjs';
+import {resolveStatusHistory as resolveStatusHistoryAt} from './status-resolution.mjs';
+// This corpus is evaluated after the tier A deadline (2026-12-02T00:00:00Z). Its Ed25519 publication and mirror
+// signatures count only with post-quantum evidence bound before that deadline, which the archive is taken to retain.
+const resolveStatusHistory = input => resolveStatusHistoryAt({...input,
+  classicalCoverage: () => ({coverUpperBound: 1796169599})});
 import {DerError} from './der.mjs';
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
