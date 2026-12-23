@@ -151,7 +151,9 @@ const LINKS = {
 };
 for (const vector of vectors.otherCases) test(vector.id, () => assert.equal(LINKS[vector.link](), vector.expected));
 
-// Section 4.3 reads the TSA certificate and the CRL of its issuer on its own path, which does not admit SLH-DSA.
+// Section 4.3 reads the TSA certificate and the CRL of its issuer on its own path. With the option it reads the CRL of
+// the SLH-DSA CA (timestamp-slh-dsa-crl.test.mjs), and the case without a receipt stops there; without it the token is
+// refused first.
 for (const vector of vectors.retirementCases) test(vector.id, () => {
   const r = corpus.responses[vector.response];
   const input = evidence(r.tsa, vector.admit);

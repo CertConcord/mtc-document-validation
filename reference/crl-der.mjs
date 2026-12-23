@@ -2,7 +2,7 @@ import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
   OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, certificateKey,
-  compositeCertificateKey, noteComposite} from './cert-der.mjs';
+  compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
@@ -303,9 +303,11 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
 // target's issuer. Its IDP must set indirectCRL, the target's distribution point must name it in cRLIssuer,
 // and only entries whose certificateIssuer, carried over from the entries before them and initially the CRL
 // issuer itself, is the target's issuer are about the target.
+// slhDsaCa: the SLH-DSA TSA CA certificate that the TSA retirement path admitted (raw-tsa-retirement.mjs); see
+// slhDsaCrlVerified.
 export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
-  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false}) {
+  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false, slhDsaCa = null}) {
   const issuer = crlIssuer ?? targetIssuer;
   if (crlIssuer && (negativeEvidence || allowNoDistributionPoint || ignoreTargetDistributionPoint))
     bad('CRL_INDIRECT_UNSUPPORTED');
@@ -318,8 +320,10 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const composite = compositeCertificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (composite && directMtcCa) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const issuerKey = composite ?? certificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const slhDsa = composite || directMtcCa ? null : slhDsaCrlSet(issuer, slhDsaCa);
   const profile = composite ? {pure: true, classic: null, keyMatches: true,
     algorithmMatches: exactCompositeIdentifier(outer[1], composite.algorithm)} :
+    slhDsa ? {pure: true, classic: null, keyMatches: true, algorithmMatches: raw(outer[1]).equals(slhDsa.identifier)} :
     crlSignatureProfile(issuerKey, outer[1], {directMtcCa, mlDsaIssuer});
   if (!profile?.algorithmMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const {pure, classic} = profile;
@@ -344,6 +348,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     if (composite) {
       if (!compositeVerify(composite, raw(outer[0]), signature.bytes)) bad('CRL_SIGNATURE_INVALID');
       noteComposite(composite.algorithm, 'crl', signature.bytes, issuer);
+    } else if (slhDsa) {
+      if (!slhDsaCrlVerified(outer, slhDsa, issuer)) bad('CRL_SIGNATURE_INVALID');
     } else if (!verifyNoted('crl', profile.digest, raw(outer[0]),
       issuerKey, signature.bytes, issuer))
       bad('CRL_SIGNATURE_INVALID');
@@ -493,6 +499,25 @@ export function assertCrlSignerAki(recordDer, signer, code = 'CRL_SIGNER_AKI') {
   if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) bad(code);
 }
 
+// A CRL signed with an SLH-DSA key (FIPS 205) is read only under slhDsaCa, the TSA CA certificate the TSA retirement
+// path verified with the SLH-DSA option, and only when cert is that same certificate: never a rollover signer, an
+// indirect CRL issuer or the CA of any other path. Its set, or null, which leaves the general profile (it refuses
+// SLH-DSA).
+const slhDsaCrlSet = (cert, slhDsaCa) => (slhDsaCa != null && cert === slhDsaCa ? slhDsaKeySet(cert) : null);
+// The one SLH-DSA CRL check for crlSignedBy and parseCrl. RFC 9909 sections 3 and 4: both signature fields are byte for
+// byte the set's identifier, without parameters (CRL_SIGNATURE_ALGORITHM_UNSUPPORTED); the signature BIT STRING has no
+// unused bits (DER_MALFORMED); the signature is pure SLH-DSA over the TBSCertList with the empty context. It writes no
+// classical record.
+function slhDsaCrlVerified(outer, set, cert) {
+  const fields = children(expect(outer[0], 0x30));
+  const inner = fields[fields[0]?.tag === 0x02 ? 1 : 0];
+  if (!raw(outer[1]).equals(set.identifier) || !inner || !raw(inner).equals(set.identifier))
+    bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const signature = bitString(outer[2]);
+  if (signature.unused !== 0) bad('DER_MALFORMED');
+  return verify(null, raw(outer[0]), cert.x509.publicKey, signature.bytes);
+}
+
 // Whether a CRL's signature verifies under a certificate's key with the profile crlSignatureProfile gives the path
 //: it selects which of the two CA keys a base or delta CRL is read under, and decides nothing else.
 export function crlSignedBy(recordDer, cert, path = {}) {
@@ -507,6 +532,8 @@ export function crlSignedBy(recordDer, cert, path = {}) {
       noteComposite(composite.algorithm, 'crl', signature.bytes, cert);
       return true;
     }
+    const slhDsa = path.directMtcCa ? null : slhDsaCrlSet(cert, path.slhDsaCa);
+    if (slhDsa) return slhDsaCrlVerified(outer, slhDsa, cert);
     const key = certificateKey(cert, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
     const profile = crlSignatureProfile(key, outer[1], path);
     const signature = bitString(outer[2]);

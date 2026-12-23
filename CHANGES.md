@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA TSA CA CRLs
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa`, the CRL source of TSA retirement (profile section P4.3) verifies the TSA certificate and reads base and delta CRLs that an SLH-DSA TSA CA signs itself, in pure mode under RFC 9909. Rollover signers, archive TSA status, OCSP and other paths do not read SLH-DSA CRLs.
+- One merged expected result changed: `slh-dsa-ca-retirement` in `vectors/raw-timestamp-slh-dsa-ca-cases.json` and `cases.json` is now `INDETERMINATE/TSA_CRL_RECEIPT_MISSING` (was `UNSUPPORTED/MTC_CLASSICAL_ALGORITHM_UNSUPPORTED`): with the option its TSA certificate verifies and the CRL is read, and that case supplies no receipt. Its corpus bytes, the other expected results and the case without the option are unchanged.
+- No other result changed without the option, or with it under an ML-DSA or classical TSA CA.
+
 ## Draft 01 snapshot: SLH-DSA TSA CA keys
 
 - The edition label stays `draft-01`.

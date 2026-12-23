@@ -758,6 +758,19 @@ assert(slhCaCases.tokenCases.every(x=>slhCaCorpus.tokens[x.token])&&
   slhCaCases.otherCases.every(x=>slhCaCorpus.others[x.link]));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-ca').map(x=>[x.id,x.expected]),
   slhCaAll.map(x=>[x.id,x.expected]));
+const slhCrlCorpus=json('vectors/raw-timestamp-slh-dsa-crl.json');
+const slhCrlCases=json('vectors/raw-timestamp-slh-dsa-crl-cases.json');
+assert.equal(slhCrlCorpus.format,'original-timestamp-slh-dsa-crl-corpus-v1');
+assert.equal(slhCrlCases.format,'original-timestamp-slh-dsa-crl-cases-v1');
+assert.equal(slhCrlCases.corpus,'vectors/raw-timestamp-slh-dsa-crl.json');
+assert([slhCrlCorpus.covered,...['cas','tsas','responses','signers','crls'].flatMap(k=>Object.values(slhCrlCorpus[k]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhCrlCorpus.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(Object.values(slhCrlCorpus.tsas).every(x=>slhCrlCorpus.cas[x.ca])&&Object.values(slhCrlCorpus.signers).every(x=>slhCrlCorpus.cas[x.ca]));
+assert(slhCrlCases.cases.every(x=>slhCrlCorpus.tsas[x.tsa]&&slhCrlCorpus.crls[x.crl]&&(x.delta===undefined||slhCrlCorpus.crls[x.delta])&&
+  (x.signer===undefined||slhCrlCorpus.signers[x.signer])&&(x.format==='archive'||typeof x.admit==='boolean')));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-crl').map(x=>[x.id,x.expected]),
+  slhCrlCases.cases.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');

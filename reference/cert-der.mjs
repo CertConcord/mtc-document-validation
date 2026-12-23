@@ -218,6 +218,13 @@ function slhDsaVerified(cert, issuer) {
   if (namedSet !== set || signature.unused !== 0) return false;
   return verify(null, raw(parts[0]), issuer.x509.publicKey, signature.bytes);
 }
+// The SLH_DSA_SETS entry of a certificate whose key is one of the eight sets under its exact RFC 9909 section 5
+// identifier, or null for any other key.
+export function slhDsaKeySet(cert) {
+  const [keyAlgorithm] = children(one(cert.spkiDer, 0x30));
+  const set = SLH_DSA_BY_OID.get(algorithmOid(keyAlgorithm));
+  return set && raw(keyAlgorithm).equals(set.identifier) ? set : null;
+}
 export function collectClassical(fn, gated = false) {
   const scope = {records: [], composites: [], gated};
   classicalScopes.push(scope);

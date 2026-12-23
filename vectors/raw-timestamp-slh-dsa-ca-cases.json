@@ -48,7 +48,7 @@
   {"id": "slh-dsa-ca-other-crl", "link": "crl", "expected": "NOT_VERIFIED"}
  ],
  "retirementCases": [
-  {"id": "slh-dsa-ca-retirement", "response": "slh-dsa-sha2-192s/ml-dsa-87", "admit": true, "expected": "UNSUPPORTED/MTC_CLASSICAL_ALGORITHM_UNSUPPORTED"},
+  {"id": "slh-dsa-ca-retirement", "response": "slh-dsa-sha2-192s/ml-dsa-87", "admit": true, "expected": "INDETERMINATE/TSA_CRL_RECEIPT_MISSING"},
   {"id": "slh-dsa-ca-retirement-not-admitted", "response": "slh-dsa-sha2-192s/ml-dsa-87", "admit": false, "expected": "UNSUPPORTED/MTC_CLASSICAL_ALGORITHM_UNSUPPORTED"}
  ]
 }

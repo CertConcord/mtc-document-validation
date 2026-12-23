@@ -112,22 +112,28 @@ function assessRawTsaRetirement_unchecked(input) {
     if (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_CDP' && !hasCdp) fail('TSA_RETIREMENT_INPUT');
     if (sourcePolicy.scope === 'DIRECT_ISSUER_COMPLETE_NO_CDP' && hasCdp)
       throw new DerError('TSA_CRL_SCOPE_UNSUPPORTED');
+    // With the SLH-DSA option of the timestamp policy (profile section P4.1) the TSA CA key may be one of the eight
+    // SLH-DSA sets: its TSA certificate verifies as for the token, and a CRL is read under that key only when the CA
+    // certificate itself signed it. A rollover signer never carries the admission. The OCSP source does not admit it.
+    const slhDsaCa = timestampPolicy.admitSlhDsa === true ? issuer : null;
     if (!target.issuer.equals(issuer.subject) ||
-        !x509Verified('tsa-certificate', target, issuer))
+        !x509Verified('tsa-certificate', target, issuer, {admitSlhDsa: slhDsaCa !== null}))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     const signer = crlSignerDer === undefined ? null
       : admitCrlSigner(certificate(crlSignerDer), issuer, sourcePolicy.crlSignerSha256);
     // Each CRL is read under the key that signed it, selected with the TSA path's profile.
-    const baseKey = crlReadKey(crlDer, issuer, signer, {mlDsaIssuer: true});
+    const path = {mlDsaIssuer: true, slhDsaCa};
+    const baseKey = crlReadKey(crlDer, issuer, signer, path);
     crl = parseCrl({recordDer: crlDer, target, issuer: baseKey,
-      allowNoDistributionPoint: true, mlDsaIssuer: true});
+      allowNoDistributionPoint: true, mlDsaIssuer: true, slhDsaCa: baseKey === issuer ? slhDsaCa : null});
     if (deltaCrlDer !== undefined) {
       freshest = freshestUris(target);
       baseThisUpdate = crl.thisUpdate;
-      const deltaKey = crlReadKey(deltaCrlDer, issuer, signer, {mlDsaIssuer: true});
+      const deltaKey = crlReadKey(deltaCrlDer, issuer, signer, path);
       assertRolloverOrder(baseKey, deltaKey, issuer, signer);
       const delta = parseCrl({recordDer: deltaCrlDer, target, issuer: deltaKey,
-        allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true});
+        allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true,
+        slhDsaCa: deltaKey === issuer ? slhDsaCa : null});
       assertSameCrlIssuer(baseKey, deltaKey);
       crl = combineBaseAndDelta(crl, delta, signer ? [issuer.sha256, signer.sha256] : []);
     }
