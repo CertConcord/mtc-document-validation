@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA timestamp tokens
+
+- The edition label stays `draft-01`.
+- A timestamp policy may set `admitSlhDsa`; a token whose TSA key is one of the eight 192 and 256 SLH-DSA parameter sets then verifies under RFC 9814, in pure mode with the empty context and with the digest RFC 9814 lists for that set (profile section P4.1). ERS, archive timestamps and TSA retirement take the option from their admitted TSA policies.
+- A policy whose `admitSlhDsa` is not a boolean is `TIMESTAMP_INPUT`.
+- No result changed without the option: an SLH-DSA token stays `TIMESTAMP_SIGNATURE_ALGORITHM_UNSUPPORTED`. With it, the 128 sets, the HashSLH-DSA identifiers and the other digests RFC 9814 permits stay `UNSUPPORTED`.
+
 ## Draft 01 snapshot: unsigned certificates
 
 - The edition label is `draft-01`.

@@ -42,6 +42,7 @@ function assessRawTsaRetirement_unchecked(input) {
     maxAccuracyMicros: tp.maxAccuracyMicros,
     ...(tp.signatureDigest === undefined ? {} : {signatureDigest: tp.signatureDigest}),
     ...(tp.legacyEssCertId === undefined ? {} : {legacyEssCertId: tp.legacyEssCertId}),
+    ...(tp.admitSlhDsa === undefined ? {} : {admitSlhDsa: tp.admitSlhDsa}),
     ...(tp.declaredAccuracyMicros === undefined ? {} : {declaredAccuracyMicros: tp.declaredAccuracyMicros})};
   const sourcePolicy = sp && {issuerSha256: sp.issuerSha256,
     sourceId: sp.sourceId, scope: sp.scope, crlDistributionPoint: sp.crlDistributionPoint,

@@ -715,6 +715,32 @@ assert([...unsignedCases.formCases,...unsignedCases.roleCases].every(x=>unsigned
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='unsigned-certificate').map(x=>[x.id,x.expected]),
   [...unsignedCases.formCases.map(x=>[x.id,x.expected]),
     ...unsignedCases.roleCases.map(x=>[x.id,x.expected.filter(Boolean).join('/')])]);
+const slhCorpus=json('vectors/raw-timestamp-slh-dsa.json');
+const slhCases=json('vectors/raw-timestamp-slh-dsa-cases.json');
+assert.equal(slhCorpus.format,'original-timestamp-slh-dsa-corpus-v1');
+assert.equal(slhCases.format,'original-timestamp-slh-dsa-cases-v1');
+assert([slhCorpus.covered,slhCorpus.issuer,...Object.values(slhCorpus.tsas),...Object.values(slhCorpus.tokens),
+  ...Object.values(slhCorpus.responses),...Object.values(slhCorpus.ers.records)].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhCorpus.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+const slhAll=['tokenCases','responseCases','ersCases','jadesCases','retirementCases','inputCases','keyUsageCases']
+  .flatMap(k=>slhCases[k]);
+assert(slhAll.filter(x=>!slhCases.inputCases.includes(x)).every(x=>typeof x.admit==='boolean'));
+assert(slhCases.inputCases.every(x=>typeof x.admitSlhDsa!=='boolean'&&['token','response'].includes(x.entry)&&
+  (x.entry==='token'?slhCorpus.tokens[x.token]:slhCorpus.responses[x.response])));
+assert(slhCases.tokenCases.every(x=>x.signatureDigest===undefined||['sha256','sha384','sha512'].includes(x.signatureDigest)));
+for(const name of new Set(slhCases.keyUsageCases.map(x=>x.corpus))){
+  const s=json(`vectors/${name}`);
+  assert.equal(s.format,'original-timestamp-slh-dsa-decipher-only-corpus-v1');
+  assert([s.covered,s.issuer,s.tsa,s.token].every(x=>
+    createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+  assert(!Object.hasOwn(s.policy,'admitSlhDsa'));
+}
+assert(slhCases.tokenCases.every(x=>slhCorpus.tokens[x.token])&&slhCases.ersCases.every(x=>slhCorpus.ers.records[x.record])&&
+  slhCases.jadesCases.every(x=>slhCorpus.jades.jws[x.jws])&&
+  [...slhCases.responseCases,...slhCases.retirementCases].every(x=>slhCorpus.responses[x.response]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-timestamp').map(x=>[x.id,x.expected]),
+  slhAll.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
