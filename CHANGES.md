@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA OCSP delegate keys
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa`, a delegated OCSP responder that the admitted SLH-DSA TSA CA certificate itself issued may sign with an SLH-DSA key of the eight sets of profile section P4.1, in TSA retirement (section P4.3) and archive TSA status (section P6.3). Its keyUsage follows RFC 9909 section 6 and it still needs `id-pkix-ocsp-nocheck`. Under an ML-DSA, composite or classical CA, and under a rollover signer, such a key is still refused.
+- One merged case changes: `slh-dsa-ocsp-delegate-slh-dsa-key` is now `BOUNDED_PRE_REVOCATION_CLAIM` (it was `REJECTED/TSA_OCSP_RESPONDER`); only its expected value changed, not the corpus.
+- Without the option no other merged result changed; with it, no merged result under an ML-DSA or classical CA changed.
+
 ## Draft 01 snapshot: SLH-DSA archive TSA status
 
 - The edition label stays `draft-01`.

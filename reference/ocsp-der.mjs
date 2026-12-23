@@ -1,7 +1,7 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
   noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified,
-  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
+  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite, slhDsaKeySet, slhDsaForbiddenUsage} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
@@ -283,7 +283,8 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
 // certificate the caller has already proven under the admitted issuance policy.
 // slhDsaCa (section 4.3, OCSP source with admitSlhDsa): the TSA CA certificate object whose SLH-DSA key is admitted. It
-// applies only when it is the issuer object itself, never to ocspSigner or a delegate, and never on the direct MTC CA path.
+// applies only when it is the issuer object itself, never to ocspSigner, and never on the direct MTC CA path; a delegate
+// that object itself certified may then hold an SLH-DSA key too.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
   ocspSigner = null, slhDsaCa = null}) {
@@ -309,7 +310,12 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
   const signerCert = responderDer ? certificate(responderDer) : caSigner;
   // RFC 9909: a response the admitted SLH-DSA CA signs itself names its key's exact identifier, without parameters.
-  const slhDsa = slhDsaAdmitted(signerCert) ? slhDsaKeySet(signerCert) : null;
+  // A delegate may hold an SLH-DSA key of one of the same eight sets only when the admitted CA's own key is SLH-DSA and
+  // that CA certificate itself issued the delegate's certificate, never a rollover signer; ETSI TS 119 312 sets no rule
+  // for responder keys, so this is a rule of this component. Any other delegate takes the general path, as before.
+  const slhDsaDelegate = responderDer !== undefined && slhDsaAdmitted(issuer) && slhDsaKeySet(issuer) !== null &&
+    signedBy(signerCert, issuer, true);
+  const slhDsa = slhDsaAdmitted(signerCert) || slhDsaDelegate ? slhDsaKeySet(signerCert) : null;
   const composite = slhDsa ? null : ocspCompositeKey(signerCert, basic[1], directMtcCa);
   const signerKey = composite || slhDsa ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const pure = {digest: null, ecdsa: false, rsaKey: false};
@@ -358,6 +364,10 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
   if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
     responderCrl !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaAdmitted(delegateIssuer)}]));
+  // RFC 9909 section 6: an SLH-DSA delegate key's keyUsage holds no encipherment, key agreement, encipherOnly or
+  // decipherOnly bit (admittedResponder already requires digitalSignature).
+  if (responderDer && slhDsa &&
+      slhDsaForbiddenUsage(bitString(one(signer.extensions.get('2.5.29.15').value, 0x03)).bytes)) bad('RESPONDER_USAGE');
   if (profile.rsaKey && signerKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);

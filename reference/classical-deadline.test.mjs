@@ -294,7 +294,7 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-holder-evidence-cases.json').cases.map(x => x.id),
     ...JSON.parse(readFileSync(new URL('../cases.json', import.meta.url), 'utf8')).cases
       .filter(x => ['unsigned-certificate', 'slh-dsa-timestamp', 'slh-dsa-tsa-ca', 'slh-dsa-tsa-crl',
-        'slh-dsa-tsa-ocsp', 'slh-dsa-tsa-archive'].includes(x.component)).map(x => x.id)];
+        'slh-dsa-tsa-ocsp', 'slh-dsa-tsa-archive', 'slh-dsa-tsa-delegate'].includes(x.component)).map(x => x.id)];
   // An explicit id-sha512 in a CAdES ESSCertIDv2 is now accepted.
   const ess = {from: 'CADES_ALGORITHM', to: 'CADES_BOUND_CLAIMS'};
   const root = new URL('../', import.meta.url);

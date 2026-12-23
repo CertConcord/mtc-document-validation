@@ -1,0 +1,15 @@
+{
+ "format": "original-timestamp-slh-dsa-delegate-extra-cases-v1",
+ "corpus": "vectors/raw-timestamp-slh-dsa-delegate-extra.json",
+ "description": "A supplement to the SLH-DSA delegate cases, read as they are: delegated OCSP responders with SLH-DSA keys on TSA retirement (OCSP source, scope DIRECT_ISSUER_OCSP) and archive TSA status, with the SLH-DSA option of the timestamp policy. Retirement expected is the decision with its first reason; archive expected is the TSA status. Receipts are observed at observedAt, and the state is read at knownAt.",
+ "observedAt": 1796601600,
+ "knownAt": 1797724800,
+ "sourceId": "slh-dsa-delegate-retirement",
+ "cases": [
+  {"id":"slh-dsa-delegate-extra-control","format":"retirement","tsa":"slh-dsa-sha2-192s","ocsp":"slh-dsa-sha2-192s/slh-dsa-sha2-192s/revoked-after","admit":true,"expected":"BOUNDED_PRE_REVOCATION_CLAIM"},
+  {"id":"slh-dsa-delegate-no-ocsp-signing","format":"retirement","tsa":"slh-dsa-sha2-192s","ocsp":"slh-dsa-sha2-192s/slh-dsa-sha2-192s-no-ocsp-signing/revoked-after","admit":true,"expected":"REJECTED/TSA_OCSP_RESPONDER"},
+  {"id":"slh-dsa-delegate-key-hash-slh-dsa-identifier","format":"retirement","tsa":"slh-dsa-sha2-192s","ocsp":"slh-dsa-sha2-192s/hash-slh-dsa-key/revoked-after","admit":true,"expected":"REJECTED/TSA_OCSP_RESPONDER"},
+  {"id":"slh-dsa-delegate-key-unregistered-identifier","format":"retirement","tsa":"slh-dsa-sha2-192s","ocsp":"slh-dsa-sha2-192s/unregistered-key/revoked-after","admit":true,"expected":"REJECTED/TSA_OCSP_RESPONDER"},
+  {"id":"slh-dsa-delegate-archive-no-ocsp-signing","format":"archive","tsa":"slh-dsa-sha2-192s","ocsp":"slh-dsa-sha2-192s/slh-dsa-sha2-192s-no-ocsp-signing/revoked-before","admit":true,"expected":"NOT_REVOKED_IN_EVIDENCE"}
+ ]
+}

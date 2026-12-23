@@ -799,6 +799,28 @@ assert(slhArchiveCases.cases.every(x=>['archive','cades','jades','pades','ers'].
   (x.record===undefined||slhArchiveCorpus.records[x.record])));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-archive').map(x=>[x.id,x.expected]),
   slhArchiveCases.cases.map(x=>[x.id,x.expected]));
+const slhDelegateCorpus=json('vectors/raw-timestamp-slh-dsa-delegate.json');
+const slhDelegateCases=json('vectors/raw-timestamp-slh-dsa-delegate-cases.json');
+assert.equal(slhDelegateCorpus.format,'original-timestamp-slh-dsa-delegate-corpus-v1');
+assert.equal(slhDelegateCases.format,'original-timestamp-slh-dsa-delegate-cases-v1');
+assert.equal(slhDelegateCases.corpus,'vectors/raw-timestamp-slh-dsa-delegate.json');
+assert([slhDelegateCorpus.covered,...['cas','tsas','responses','signers','delegates','ocsp'].flatMap(k=>Object.values(slhDelegateCorpus[k]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhDelegateCorpus.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(slhDelegateCases.cases.every(x=>['retirement','archive','chain'].includes(x.format)&&slhDelegateCorpus.tsas[x.tsa]&&
+  slhDelegateCorpus.ocsp[x.ocsp]&&(x.signer===undefined||slhDelegateCorpus.signers[x.signer])));
+const slhDelegateExtra=json('vectors/raw-timestamp-slh-dsa-delegate-extra.json');
+const slhDelegateExtraCases=json('vectors/raw-timestamp-slh-dsa-delegate-extra-cases.json');
+assert.equal(slhDelegateExtra.format,'original-timestamp-slh-dsa-delegate-extra-corpus-v1');
+assert.equal(slhDelegateExtraCases.format,'original-timestamp-slh-dsa-delegate-extra-cases-v1');
+assert.equal(slhDelegateExtraCases.corpus,'vectors/raw-timestamp-slh-dsa-delegate-extra.json');
+assert([slhDelegateExtra.covered,...['cas','tsas','responses','delegates','ocsp'].flatMap(k=>Object.values(slhDelegateExtra[k]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhDelegateExtra.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(slhDelegateExtraCases.cases.every(x=>['retirement','archive'].includes(x.format)&&slhDelegateExtra.tsas[x.tsa]&&
+  slhDelegateExtra.ocsp[x.ocsp]&&x.signer===undefined));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-delegate').map(x=>[x.id,x.expected]),
+  [...slhDelegateCases.cases,...slhDelegateExtraCases.cases].map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
