@@ -666,6 +666,23 @@ for(const item of [...Object.values(mtcCertAlgorithm.certificates),...Object.val
   assert.equal(bytes.length,item.bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
 }
+const mtcComposite=json('vectors/raw-mtc-composite-mldsa.json');
+const mtcCompositeCases=json('vectors/raw-mtc-composite-mldsa-cases.json');
+assert.equal(mtcComposite.format,'original-mtc-composite-mldsa-corpus-v1');
+assert.equal(mtcCompositeCases.format,'original-mtc-composite-mldsa-cases-v1');
+assert.equal(mtcComposite.source.textSha256,'f3c1a1e2499eec60c54a6334281b3341307214c41938230a65dbb711dafb43c0');
+assert([...mtcComposite.tests,mtcComposite.pureMlDsa87].every(t=>!('sk' in t)&&!('sk_pkcs8' in t)));
+assert(mtcCompositeCases.testKeyException.every(x=>mtcCompositeCases.cases.some(c=>c.id===x.id)&&x.reason));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-composite-mldsa').map(x=>[x.id,x.expected]),
+  mtcCompositeCases.cases.map(x=>[x.id,x.expected]));
+const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
+const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
+assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
+assert.equal(mtcOptionalCases.format,'original-mtc-optional-cosigner-cases-v1');
+assert.equal(createHash('sha256').update(readFileSync(join(root,'vectors',mtcOptional.source.quorumCorpus))).digest('hex'),
+  mtcOptional.source.quorumCorpusSha256);
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-optional-cosigner').map(x=>[x.id,x.expected]),
+  mtcOptionalCases.cases.map(x=>[x.id,x.expected]));
 const mtcSpki=json('vectors/raw-mtc-spki-parameters.json');
 const mtcSpkiCases=json('vectors/raw-mtc-spki-parameters-cases.json');
 assert.equal(mtcSpki.format,'original-mtc-spki-parameters-corpus-v1');

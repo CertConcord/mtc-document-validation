@@ -283,7 +283,9 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-jades-x5to-cases.json').cases.map(x => x.id),
     ...load('raw-mtc-key-usage-cases.json').cases.map(x => x.id),
     ...load('raw-mtc-cert-algorithm-cases.json').cases.map(x => x.id),
-    ...load('raw-mtc-spki-parameters-cases.json').cases.map(x => x.id)];
+    ...load('raw-mtc-spki-parameters-cases.json').cases.map(x => x.id),
+    ...load('raw-mtc-optional-cosigner-cases.json').cases.map(x => x.id),
+    ...load('raw-mtc-composite-mldsa-cases.json').cases.map(x => x.id)];
   // An explicit id-sha512 in a CAdES ESSCertIDv2 is now accepted.
   const ess = {from: 'CADES_ALGORITHM', to: 'CADES_BOUND_CLAIMS'};
   const root = new URL('../', import.meta.url);
@@ -292,6 +294,13 @@ test('only the declared expectations differ from main', () => {
   const files = names.map(n => [n, readFileSync(new URL(n, root), 'utf8')]);
   for (const id of Object.keys(changed)) for (const [n, text] of files.filter(([n]) =>
     ['cases.json', 'vectors/raw-mtc-active-subtree-cases.json'].includes(n)))
+    assert.equal(JSON.parse(text).cases.find(x => x.id === id).expected, to, `${n} ${id}`);
+  // Composite ML-DSA support decodes the key of MLDSA87-ECDSA-P384-SHA512. Its traditional component in this case
+  // is not a valid uncompressed point, so a CRL issuer with it is malformed, no longer unsupported. The SPKI case
+  // ids are added after main 817dff45, so the digest leaves them out; the change is asserted here.
+  const revised = {'spki-composite-mldsa87-p384-crl-issuer': {from: 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED', to: 'CERT_MALFORMED'}};
+  for (const [id, {to}] of Object.entries(revised)) for (const [n, text] of files.filter(([n]) =>
+    ['cases.json', 'vectors/raw-mtc-spki-parameters-cases.json'].includes(n)))
     assert.equal(JSON.parse(text).cases.find(x => x.id === id).expected, to, `${n} ${id}`);
   assert.equal(expectationDigest(files, {changed: {...changed, 'note-wrong-key-id': note, 'cades-mtc-ess-explicit-hash-algorithm': ess},
     added: [...added, ...noteAdded]}),

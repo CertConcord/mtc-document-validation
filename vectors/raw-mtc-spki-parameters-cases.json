@@ -426,8 +426,8 @@
    "id": "spki-composite-mldsa87-p384-crl-issuer",
    "key": "composite-mldsa87-p384",
    "use": "crl-issuer",
-   "result": "THROWS CRL_SIGNATURE_ALGORITHM_UNSUPPORTED",
-   "expected": "CRL_SIGNATURE_ALGORITHM_UNSUPPORTED"
+   "result": "THROWS CERT_MALFORMED",
+   "expected": "CERT_MALFORMED"
   },
   {
    "id": "spki-composite-mldsa87-p384-crl-signed-by",

@@ -1,7 +1,9 @@
 import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, certificateKey} from './cert-der.mjs';
+  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, certificateKey,
+  compositeCertificateKey, noteComposite} from './cert-der.mjs';
+import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
@@ -309,8 +311,15 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const outer = children(one(record, 0x30));
   if (outer.length !== 3) bad('DER_MALFORMED');
   const signedAlgorithm = algorithm(outer[1]);
-  const issuerKey = certificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  const profile = crlSignatureProfile(issuerKey, outer[1], {directMtcCa, mlDsaIssuer});
+  // An issuer with a composite ML-DSA key (RFC 10073) signs only under its own composite algorithm, without
+  // parameters, and only where an ML-DSA issuer is admitted (mlDsaIssuer). The direct MTC CA path admits only the MTC
+  // CA's own algorithm, and the ordinary path only RSA with SHA-256.
+  const composite = compositeCertificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (composite && (directMtcCa || !mlDsaIssuer)) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const issuerKey = composite ?? certificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const profile = composite ? {pure: true, classic: null, keyMatches: true,
+    algorithmMatches: exactCompositeIdentifier(outer[1], composite.algorithm)} :
+    crlSignatureProfile(issuerKey, outer[1], {directMtcCa, mlDsaIssuer});
   if (!profile?.algorithmMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const {pure, classic} = profile;
   const signature = bitString(outer[2]);
@@ -331,7 +340,10 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (!profile.keyMatches) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (!verifyNoted('crl', profile.digest, raw(outer[0]),
+    if (composite) {
+      if (!compositeVerify(composite, raw(outer[0]), signature.bytes)) bad('CRL_SIGNATURE_INVALID');
+      noteComposite(composite.algorithm, 'crl', signature.bytes, issuer);
+    } else if (!verifyNoted('crl', profile.digest, raw(outer[0]),
       issuerKey, signature.bytes, issuer))
       bad('CRL_SIGNATURE_INVALID');
   } catch (error) {
@@ -486,6 +498,14 @@ export function crlSignedBy(recordDer, cert, path = {}) {
   try {
     const outer = children(one(Buffer.from(recordDer), 0x30));
     if (outer.length !== 3) return false;
+    const composite = compositeCertificateKey(cert, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+    if (composite) {
+      const signature = bitString(outer[2]);
+      if (path.directMtcCa || !path.mlDsaIssuer || !exactCompositeIdentifier(outer[1], composite.algorithm) || signature.unused !== 0 ||
+          !compositeVerify(composite, raw(outer[0]), signature.bytes)) return false;
+      noteComposite(composite.algorithm, 'crl', signature.bytes, cert);
+      return true;
+    }
     const key = certificateKey(cert, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
     const profile = crlSignatureProfile(key, outer[1], path);
     const signature = bitString(outer[2]);

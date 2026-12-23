@@ -3,6 +3,8 @@ import {types} from 'node:util';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw} from './der.mjs';
 import {ISSUER_EXTENSIONS, SUBJECT_EXTENSIONS, pinnedLink, subjectPolicies} from './pinned-constraints.mjs';
+import {compositeAlgorithm, compositeKeyUsageAllowed, compositePublicKey, compositeVerify,
+  exactCompositeIdentifier} from './composite-mldsa.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -124,17 +126,48 @@ export function verifyNoted(role, algorithm, data, key, signature, certificate) 
   if (ok) noteClassical(key, role, signature, certificate);
   return ok;
 }
-// X509Certificate.verify that records the issuer's classical signature over the certificate.
+// A composite ML-DSA signature (RFC 10073) that verified. It is not a classical signature: both components verify at
+// every state time, and the ML-DSA component carries it after the traditional algorithm's deadline, so no coverage is
+// asked for. The record names the composite algorithm in the result, as compositeSignatures.
+export function noteComposite(algorithm, role, signature, certificate) {
+  const entry = {algorithm: algorithm.name, oid: algorithm.oid, mlDsa: algorithm.mlDsa,
+    classicalComponent: algorithm.classicalComponent, role,
+    signatureHash: createHash('sha256').update(signature).digest('hex'),
+    ...(certificate ? {certificateHash: createHash('sha256').update(certificate.encoded).digest('hex')} : {})};
+  for (const scope of classicalScopes) scope.composites.push(entry);
+}
+// The composite key of a certificate, or null when its key is not in the composite arc. A combination outside the
+// supported set is the caller's unsupported code; a key of a supported combination that does not decode exactly is
+// CERT_MALFORMED (the rule of certificateKey).
+export const compositeCertificateKey = (cert, unsupported) => compositePublicKey(cert.spkiDer, unsupported);
+// Thrown as a plain error, so that each caller of x509Verified maps it to its own unsupported code.
+const COMPOSITE_UNSUPPORTED = 'composite ML-DSA combination not supported';
+// X509Certificate.verify that records the issuer's classical signature over the certificate. An issuer with a composite
+// key verifies the certificate only under its own composite algorithm, named in both signature fields.
 export function x509Verified(role, cert, issuer) {
+  let composite;
+  try { composite = compositeCertificateKey(issuer, COMPOSITE_UNSUPPORTED); }
+  catch (error) {
+    if (error instanceof DerError && error.code === COMPOSITE_UNSUPPORTED) throw new Error(COMPOSITE_UNSUPPORTED);
+    throw error;
+  }
+  if (composite) {
+    const parts = children(one(cert.encoded, 0x30));
+    const signature = bitString(parts[2]);
+    if (!exactCompositeIdentifier(parts[1], composite.algorithm) || signature.unused !== 0) return false;
+    const ok = compositeVerify(composite, raw(parts[0]), signature.bytes);
+    if (ok) noteComposite(composite.algorithm, role, signature.bytes, issuer);
+    return ok;
+  }
   assertClassicalSupported(issuer.x509.publicKey);
   const ok = cert.x509.verify(issuer.x509.publicKey);
   if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes, issuer);
   return ok;
 }
 export function collectClassical(fn, gated = false) {
-  const scope = {records: [], gated};
+  const scope = {records: [], composites: [], gated};
   classicalScopes.push(scope);
-  try { return {result: fn(), records: scope.records}; }
+  try { return {result: fn(), records: scope.records, composites: scope.composites}; }
   finally { classicalScopes.splice(classicalScopes.lastIndexOf(scope), 1); }
 }
 
@@ -177,13 +210,18 @@ const uniqueRecords = records => [...new Map(records.map(r =>
   [`${r.algorithm} ${r.role} ${r.signatureHash} ${r.certificateHash ?? ''}`, r])).values()];
 // A raw function without a state time reports every classical signature it verified. That list alone never
 // makes a conclusion acceptable at or after a deadline: a caller with a state time applies classicalAdmitted.
-export function reportClassical(fn) {
-  const {result, records} = collectClassical(fn);
-  // Added in place, so properties a caller reads from the raw result stay as they were.
-  if (records.length && result && typeof result === 'object' && Object.isExtensible(result))
-    Object.defineProperty(result, 'classicalSignatures', {value: uniqueRecords(records), enumerable: true,
-      configurable: true, writable: true});
+// Added in place, so properties a caller reads from the raw result stay as they were.
+const attach = (result, name, list) => {
+  if (list.length && result && typeof result === 'object' && Object.isExtensible(result))
+    Object.defineProperty(result, name, {value: list, enumerable: true, configurable: true, writable: true});
   return result;
+};
+const uniqueComposites = list => [...new Map(list.map(r =>
+  [`${r.algorithm} ${r.role} ${r.signatureHash} ${r.certificateHash ?? ''}`, r])).values()];
+export function reportClassical(fn) {
+  const {result, records, composites} = collectClassical(fn);
+  attach(result, 'classicalSignatures', uniqueRecords(records));
+  return attach(result, 'compositeSignatures', uniqueComposites(composites));
 }
 export const classicalPositive = result => !!result &&
   !['REJECTED', 'INDETERMINATE', 'UNSUPPORTED', 'OUT_OF_SCOPE'].includes(result.decision);
@@ -201,7 +239,9 @@ export function classicalEntry(prefix, stateTime, policy, fn, {reasonObjects = f
     deny: (code, result) => classicalDeny(code, result, reasonObjects)}, fn);
 }
 export function gateClassical({prefix, stateTime, policy, positive, deny}, fn) {
-  const {result, records} = collectClassical(fn, true);
+  const {result: outcome, records, composites} = collectClassical(fn, true);
+  // A composite signature needs no deadline decision; a positive result names its algorithm.
+  const result = positive(outcome) ? attach(outcome, 'compositeSignatures', uniqueComposites(composites)) : outcome;
   if (!records.length || !positive(result)) return result;
   const code = `${prefix}_CLASSICAL_DEADLINE_NO_POE`;
   if (!Number.isSafeInteger(stateTime) || stateTime < 0) return deny(code, result);
@@ -359,6 +399,18 @@ export function certificate(bytes) {
   const keyOid = algorithmOid(spki[0]);
   if (keyOid === KEY_OID.ed25519 && keyFields.length !== 1) bad('CERT_MALFORMED');
   if (keyOid === KEY_OID.ec && (keyFields.length !== 2 || keyFields[1].tag !== 0x06)) bad('CERT_MALFORMED');
+  // RFC 10073 section 6: a supported composite ML-DSA identifier has no parameters, in the SubjectPublicKeyInfo and
+  // in the signature fields, which then name the same algorithm (RFC 5280 section 4.1.1.2). Section 5.2: a composite
+  // key's keyUsage, when present, allows a signature use and no encryption or key agreement use.
+  const supportedComposite = node => { const a = compositeAlgorithm(node); return a?.supported ? a : null; };
+  const signatureComposite = fields.map(supportedComposite);
+  if (signatureComposite.some(Boolean) && !(raw(parts[1]).equals(raw(innerAlgorithm)) &&
+      exactCompositeIdentifier(parts[1], signatureComposite[0] ?? signatureComposite[1])))
+    bad('CERT_MALFORMED');
+  const keyComposite = supportedComposite(spki[0]);
+  if (keyComposite && !exactCompositeIdentifier(spki[0], keyComposite)) bad('CERT_MALFORMED');
+  const usage = ext.get(OID.keyUsage);
+  if (keyComposite && usage && !compositeKeyUsageAllowed(bitString(one(usage.value, 0x03)).bytes)) bad('CERT_MALFORMED');
   return {encoded, sha256: digest(encoded), serial, issuer, subject,
     publicKeyBits: publicKeyBits.bytes, spkiDer: raw(spkiValue),
     validFrom, validUntil,
