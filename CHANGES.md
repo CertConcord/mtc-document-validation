@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA archive TSA status
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa` in a policy under which a token of a signature or archive TSA was accepted, archive TSA status (profile section P6.3) reads the CRLs and OCSP responses of that TSA's SLH-DSA CA and of the delegated responders it certifies, under the issuer certificate of that policy. A TSA admitted twice stays one TSA, and the option of any entry that accepted one of its tokens applies; an archive entry that accepted no token adds nothing.
+- A CRL read this way can refuse the result with `CRL_TO_BE_REVOKED_UNSUPPORTED`, `CRL_REVOKED_GROUPS_UNSUPPORTED`, `CRL_SCOPE_UNSUPPORTED` or `ARCHIVE_TSA_REASON_UNSUPPORTED`, as under an ML-DSA CA.
+- Without the option no merged result changed; with it, no merged result under an ML-DSA or classical CA changed.
+
 ## Draft 01 snapshot: SLH-DSA TSA CA OCSP
 
 - The edition label stays `draft-01`.

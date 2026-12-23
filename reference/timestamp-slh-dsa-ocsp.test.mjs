@@ -52,7 +52,8 @@ function retirement(vector) {
 }
 for (const vector of vectors.cases) test(vector.id, () => {
   if (vector.format === 'archive') {
-    // Section 6.3: archive TSA status reads no SLH-DSA-signed OCSP response and no delegate an SLH-DSA CA issued.
+    // Section 6.3: without the policy option archive TSA status reads no SLH-DSA-signed OCSP response and no delegate an
+    // SLH-DSA CA issued (timestamp-slh-dsa-archive.test.mjs covers the option).
     const r = archiveTsaStatus({admitted: [{tsaDer: b64(corpus.tsas[vector.tsa].base64),
       issuerDer: b64(corpus.cas[corpus.tsas[vector.tsa].ca].base64)}], crls: [], ocsps: [ocspOf(vector.ocsp)],
     stamps: [{tsa: 0, lowerMicros: GEN_TIME, upperMicros: GEN_TIME + 1000000n}]});

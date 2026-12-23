@@ -276,6 +276,8 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
         const time = BigInt(claim.genTimeMicros);
         let tsa = authorities.findIndex(a => a.tsaDer.equals(supplied.tsaDer));
         if (tsa < 0) tsa = authorities.push(supplied) - 1;
+        // A TSA supplied again stays one TSA; every entry that accepted one of its tokens counts.
+        else authorities[tsa] = {...authorities[tsa], accepted: [...(authorities[tsa].accepted ?? [authorities[tsa]]), supplied]};
         timing.push({tsa, lowerMicros: time - BigInt(claim.accuracyMicros), upperMicros: BigInt(claim.claimedUpperBoundMicros)});
         // Each timestamp covers the previous one's hash, so only an upper bound before the previous lower
         // bound contradicts the order (RFC 4998 sections 5.1, 5.3; RFC 3161 section 2.4.2).

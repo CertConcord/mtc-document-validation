@@ -1,4 +1,4 @@
-import {certificate} from './cert-der.mjs';
+import {certificate, slhDsaKeySet} from './cert-der.mjs';
 import {parseCrl} from './crl-der.mjs';
 import {carriedDelegates, parseOcsp} from './ocsp-der.mjs';
 import {DerError} from './der.mjs';
@@ -10,6 +10,28 @@ import {DerError} from './der.mjs';
 // is ignored.
 // An OCSP response the TSA's issuer signs directly counts the same way; one whose
 // revocation time follows its producedAt is ignored.
+// Section 4.3 with 6.3: an SLH-DSA TSA CA key is read only for an admitted TSA one of whose accepted
+// entries (a.accepted, default the entry itself) has a policy with admitSlhDsa, and only under that
+// entry's issuer certificate when its key is one of the SLH-DSA sets. Each CRL or response is read under
+// the first entry's issuer as before, then under each such issuer in entry order, and counts under the
+// first reading it verifies under. An ML-DSA or classical issuer adds no reading, so the option leaves
+// its results unchanged.
+function readings(a, issuer) {
+  const list = [{issuer, slhDsaCa: null}];
+  const seen = [];
+  for (const e of a.accepted ?? [a]) {
+    if (e?.policy?.admitSlhDsa !== true || !Buffer.isBuffer(e.issuerDer) || seen.some(d => d.equals(e.issuerDer))) continue;
+    seen.push(e.issuerDer);
+    try {
+      const own = e.issuerDer.equals(a.issuerDer) ? issuer : certificate(e.issuerDer);
+      if (slhDsaKeySet(own)) list.push({issuer: own, slhDsaCa: own});
+    } catch (error) {
+      if (!(error instanceof DerError)) throw error;
+    }
+  }
+  return list;
+}
+
 function revocations(admitted, crls, ocsps) {
   return admitted.map(a => {
     let target, issuer;
@@ -20,36 +42,42 @@ function revocations(admitted, crls, ocsps) {
       if (error instanceof DerError) return null;
       throw error;
     }
+    const views = readings(a, issuer);
     let found = crls.flatMap(der => {
-      try {
-        const crl = parseCrl({recordDer: der, target, issuer, allowNoDistributionPoint: true,
-          ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true});
-        // Every entry the CRL lists for the serial counts (targetEntries).
-        return crl.hasFutureRevocation ? [] : crl.targetEntries;
-      } catch (error) {
-        // A revocation group the reference cannot evaluate or a crlScope is refused, never dropped
-        // with its CRL.
-        if (error instanceof DerError &&
-            !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code))
-          return [];
-        throw error;
+      for (const view of views) {
+        try {
+          const crl = parseCrl({recordDer: der, target, issuer: view.issuer, allowNoDistributionPoint: true,
+            ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true, slhDsaCa: view.slhDsaCa});
+          // Every entry the CRL lists for the serial counts (targetEntries).
+          return crl.hasFutureRevocation ? [] : crl.targetEntries;
+        } catch (error) {
+          // A revocation group the reference cannot evaluate or a crlScope is refused, never dropped
+          // with its CRL.
+          if (error instanceof DerError &&
+              !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code))
+            continue;
+          throw error;
+        }
       }
+      return [];
     });
     // Signed by the issuer itself, or by a delegated responder whose certificate the
     // response carries and the issuer authorized (RFC 6960 section 4.2.2.2).
     // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
-    const attempt = (der, responderDer) => {
+    const attempt = (der, responderDer, view) => {
       try {
-        return parseOcsp({recordDer: der, target, issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true});
+        return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true,
+          slhDsaCa: view.slhDsaCa});
       } catch (error) {
         if (!(error instanceof DerError)) throw error;
         return null;
       }
     };
     for (const der of ocsps) {
-      let r = attempt(der, undefined);
-      if (!r) {
-        r = carriedDelegates(der, c => attempt(der, c), Boolean).selected;
+      let r = null;
+      for (const view of views) {
+        r = attempt(der, undefined, view) ?? carriedDelegates(der, c => attempt(der, c, view), Boolean).selected;
+        if (r) break;
       }
       // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it
       // may not follow producedAt, and a revocation listed after it is ignored.
@@ -148,9 +176,13 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
 // and newestSupported are reported for the archive timestamps alone, with the signature
 // timestamp's own status apart.
 export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = []}) {
-  const authorities = [...admitted];
+  // Every TSA carries its accepted entries: the archive entry if an archive timestamp used it, none
+  // otherwise, and for the signature timestamp's TSA also its entry. One TSA stays one entry.
+  const used = new Set(stamps.map(s => s.tsa));
+  const authorities = admitted.map((a, i) => ({...a, accepted: used.has(i) ? [a] : []}));
   let tsa = authorities.findIndex(a => a.tsaDer.equals(signature.tsaDer));
-  if (tsa < 0) tsa = authorities.push(signature) - 1;
+  if (tsa < 0) tsa = authorities.push({...signature, accepted: [signature]}) - 1;
+  else authorities[tsa] = {...authorities[tsa], accepted: [...authorities[tsa].accepted, signature]};
   const result = archiveTsaStatus({admitted: authorities, crls, ocsps,
     stamps: [{tsa, signature: true, lowerMicros: signature.lowerMicros, upperMicros: signature.upperMicros, position: 0},
       ...stamps.map((s, k) => ({...s, position: (s.position ?? k) + 1}))]});
