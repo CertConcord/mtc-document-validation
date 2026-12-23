@@ -1,0 +1,367 @@
+import {createHash, verify} from 'node:crypto';
+import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified,
+  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey} from './cert-der.mjs';
+import {DerError, bitString, children, content, encodedTime, expect, extensions,
+  one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
+
+import {assertCrlSignerAki, crlCoversExpired, parseCrl} from './crl-der.mjs';
+import {sameDirectoryName} from './pinned-constraints.mjs';
+
+const bad = code => { throw new DerError(code); };
+const OID = {
+  basic: '1.3.6.1.5.5.7.48.1.1',
+  sha1: '1.3.14.3.2.26',
+  sha256: '2.16.840.1.101.3.4.2.1',
+  rsaSha256: '1.2.840.113549.1.1.11',
+  nonce: '1.3.6.1.5.5.7.48.1.2',
+  reason: '2.5.29.21',
+  invalidityDate: '2.5.29.24',
+  archiveCutoff: '1.3.6.1.5.5.7.48.1.6'
+};
+
+function explicit(value, tag, inside = 0x30) {
+  expect(value, tag);
+  const items = children(value);
+  if (items.length !== 1) bad('DER_MALFORMED');
+  return expect(items[0], inside);
+}
+
+function algorithm(value) {
+  const fields = children(expect(value, 0x30));
+  if (fields.length < 1 || fields.length > 2) bad('DER_MALFORMED');
+  if (fields.length === 2 && !raw(fields[1]).equals(Buffer.from('0500', 'hex')))
+    bad('DER_UNSUPPORTED');
+  return oid(fields[0]);
+}
+
+function certId(value) {
+  const fields = children(expect(value, 0x30));
+  if (fields.length !== 4) bad('DER_MALFORMED');
+  return {raw: raw(value), hashOid: algorithm(fields[0]),
+    nameHash: content(expect(fields[1], 0x04)),
+    keyHash: content(expect(fields[2], 0x04)),
+    serial: positiveInteger(fields[3])};
+}
+
+function targetIdMatches(id, target, issuer) {
+  const hash = id.hashOid === OID.sha256 ? 'sha256' : id.hashOid === OID.sha1 ? 'sha1' : null;
+  if (!hash) bad('OCSP_CERTID_HASH_UNSUPPORTED');
+  const nameHash = createHash(hash).update(issuer.subject).digest();
+  const keyHash = createHash(hash).update(issuer.publicKeyBits).digest();
+  return id.nameHash.equals(nameHash) && id.keyHash.equals(keyHash) && id.serial === target.serial;
+}
+
+function knownExtensions(ext, known) {
+  for (const [id, item] of ext) if (item.critical && !known.includes(id))
+    bad('OCSP_CRITICAL_EXTENSION_UNSUPPORTED');
+}
+
+function nonce(ext) {
+  const item = ext.get(OID.nonce);
+  return item ? content(one(item.value, 0x04)) : null;
+}
+
+function requestCertIdAndNonce(bytes) {
+  const fields = children(one(Buffer.from(bytes), 0x30));
+  if (fields.length < 1 || fields.length > 2) bad('DER_MALFORMED');
+  if (fields.length === 2) bad('OCSP_SIGNED_REQUEST_UNSUPPORTED');
+  const tbs = children(expect(fields[0], 0x30));
+  let at = 0;
+  if (tbs[at]?.tag === 0xa0) {
+    const v = explicit(tbs[at++], 0xa0, 0x02);
+    if (smallInteger(v) !== 0) bad('OCSP_VERSION_UNSUPPORTED');
+  }
+  if (tbs[at]?.tag === 0xa1) bad('OCSP_REQUESTOR_UNSUPPORTED');
+  const list = children(expect(tbs[at++], 0x30));
+  if (list.length !== 1) bad('OCSP_MULTITARGET_REQUEST_UNSUPPORTED');
+  const request = children(expect(list[0], 0x30));
+  if (request.length !== 1) bad('OCSP_REQUEST_EXTENSION_UNSUPPORTED');
+  const id = certId(request[0]);
+  let requestNonce = null;
+  if (at < tbs.length) {
+    const ext = extensions(explicit(tbs[at++], 0xa2));
+    knownExtensions(ext, [OID.nonce]);
+    requestNonce = nonce(ext);
+  }
+  if (at !== tbs.length) bad('DER_MALFORMED');
+  return {id, nonce: requestNonce};
+}
+
+function singleResponse(value) {
+  const fields = children(expect(value, 0x30));
+  if (fields.length < 3 || fields.length > 5) bad('DER_MALFORMED');
+  const id = certId(fields[0]);
+  const statusField = fields[1];
+  let status, revocationTime = null, reason = null;
+  if (statusField.tag === 0x80 && !content(statusField).length) status = 'GOOD';
+  else if (statusField.tag === 0x82 && !content(statusField).length) status = 'UNKNOWN';
+  else if (statusField.tag === 0xa1) {
+    status = 'REVOKED';
+    const details = children(statusField); // IMPLICIT RevokedInfo
+    if (details.length < 1 || details.length > 2) bad('DER_MALFORMED');
+    revocationTime = encodedTime(expect(details[0], 0x18));
+    if (details.length === 2) reason = smallInteger(explicit(details[1], 0xa0, 0x0a), 0x0a);
+  } else bad('OCSP_STATUS_UNSUPPORTED');
+  const thisUpdate = encodedTime(expect(fields[2], 0x18));
+  let at = 3, nextUpdate = null, invalidityDate = null, archiveCutoff = null;
+  if (fields[at]?.tag === 0xa0) nextUpdate = encodedTime(explicit(fields[at++], 0xa0, 0x18));
+  if (fields[at]?.tag === 0xa1) {
+    const ext = extensions(explicit(fields[at++], 0xa1));
+    knownExtensions(ext, [OID.reason, OID.invalidityDate]);
+    if (ext.has(OID.reason)) reason = smallInteger(one(ext.get(OID.reason).value, 0x0a), 0x0a);
+    if (ext.has(OID.invalidityDate)) invalidityDate = encodedTime(one(ext.get(OID.invalidityDate).value, 0x18));
+    // archiveCutoff (RFC 6960 section 4.4.4): the responder keeps the status of certificates that expired at or
+    // after this GeneralizedTime.
+    if (ext.has(OID.archiveCutoff)) archiveCutoff = encodedTime(one(ext.get(OID.archiveCutoff).value, 0x18));
+  }
+  if (at !== fields.length || (nextUpdate !== null && nextUpdate <= thisUpdate)) bad('DER_MALFORMED');
+  return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate, archiveCutoff};
+}
+
+// Whether an OCSP response speaks for a certificate with this notAfter (shared by every path):
+// produced at or before it, or with an archiveCutoff in its SingleResponse at or before it (RFC 6960 section 4.4.4).
+export function ocspCoversExpired(observed, notAfter) {
+  return observed.producedAt <= notAfter || (observed.archiveCutoff !== null && observed.archiveCutoff <= notAfter);
+}
+
+function responderMatches(value, signer) {
+  if (value.tag === 0xa1) return raw(explicit(value, 0xa1)).equals(signer.subject);
+  if (value.tag === 0xa2) {
+    const keyHash = content(explicit(value, 0xa2, 0x04));
+    return keyHash.equals(createHash('sha1').update(signer.publicKeyBits).digest());
+  }
+  bad('OCSP_RESPONDER_ID_UNSUPPORTED');
+}
+
+// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 signer (the issuer, or a delegated
+// responder given as responderDer) uses its own algorithm, no parameters, pure ML-DSA.
+// The certificates a BasicOCSPResponse carries in certs, or none if it does not parse.
+export function ocspCertificates(recordDer) {
+  try {
+    const outer = children(one(Buffer.from(recordDer), 0x30));
+    const responseBytes = children(explicit(outer[1], 0xa0));
+    const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+    return basic.length === 4 ? children(explicit(basic[3], 0xa0)).map(c => Buffer.from(raw(expect(c, 0x30)))) : [];
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return [];
+    throw error;
+  }
+}
+
+// The OCSP signature profiles a path admits, shared by parseOcsp and ocspSignedBy, for the signer key
+// and the BasicOCSPResponse signatureAlgorithm: a direct MTC CA or its responder signs with its key's algorithm,
+// pure and without parameters; a TSA path (mlDsaIssuer) also admits ML-DSA and the section 4.1 RSA and ECDSA
+// profiles; otherwise sha256WithRSAEncryption with an RSA key (rsaKey, checked by parseOcsp after the responder
+// checks). Returns {digest, ecdsa, rsaKey} for verify, or null when the path does not admit it.
+export function ocspSignatureProfile(key, algorithmNode, {directMtcCa = false, mlDsaIssuer = false} = {}) {
+  const keyType = key.asymmetricKeyType;
+  const pureFor = profile => profile && algorithm(algorithmNode) === profile.oid && children(algorithmNode).length === 1
+    ? {digest: null, ecdsa: false, rsaKey: false} : null;
+  if (directMtcCa) return pureFor(MTC_ALGORITHMS[keyType]);
+  if (mlDsaIssuer && keyType.startsWith('ml-dsa-')) return pureFor(MTC_ALGORITHMS[keyType] ?? null);
+  const classic = mlDsaIssuer ? classicSignatureProfile(key, algorithmNode) : null;
+  if (classic) return {digest: classic.digest, ecdsa: classic.ecdsa === true, rsaKey: false};
+  return algorithm(algorithmNode) === OID.rsaSha256 ? {digest: 'RSA-SHA256', ecdsa: false, rsaKey: true} : null;
+}
+
+// Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under a profile that
+// ocspSignatureProfile admits on that path; false for anything else. It decides only which
+// carried certificate signed the record; every other rule is checked when that certificate is used.
+export function ocspSignedBy(recordDer, certificateDer, path = {}) {
+  try {
+    const outer = children(one(Buffer.from(recordDer), 0x30));
+    const responseBytes = children(explicit(outer[1], 0xa0));
+    const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+    const signer = certificate(certificateDer);
+    const signature = bitString(basic[2]);
+    const key = certificateKey(signer, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+    const profile = ocspSignatureProfile(key, basic[1], path);
+    if (signature.unused !== 0 || !profile || (profile.rsaKey && key.asymmetricKeyType !== 'rsa')) return false;
+    return verifyNoted('ocsp', profile.digest, raw(basic[0]), key, signature.bytes, signer);
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return false;
+    throw error;
+  }
+}
+
+// A CA's new-key OCSP signer after a key rollover (shared by the ordinary and TSA paths): admitted
+// by its certificate hash, naming the target's issuer under the RFC 4518 comparison, and holding another key.
+export function admitOcspSigner(signer, issuer, admittedSha256) {
+  if (signer.sha256 !== admittedSha256) bad('OCSP_SIGNER_NOT_ADMITTED');
+  if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('OCSP_SIGNER_NAME');
+  if (signer.spkiDer.equals(issuer.spkiDer)) bad('OCSP_SIGNER_SAME_KEY');
+  // It reads basicConstraints (cA when it issues a delegate), keyUsage (digitalSignature, keyCertSign for a delegate it
+  // issues, cRLSign for that delegate's CRL) and subjectKeyIdentifier (the AKI rule of that CRL); any other critical
+  // extension is unsupported (section 2.2).
+  rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], 'OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
+  basicConstraintsCa(signer);
+  if (signer.extensions.has('2.5.29.56')) bad('OCSP_SIGNER_NO_REVOCATION_CONFLICT');
+  return signer;
+}
+
+// When the new key signs a response itself it needs digitalSignature; its other roles (issuing a delegate, signing the
+// delegate's CRL) are checked where they are used.
+export function assertOcspSigningUsage(signer) {
+  if (!keyUsageBit(signer, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
+}
+
+const signedBy = (cert, issuer) => {
+  try { return x509Verified('certificate', cert, issuer); }
+  catch (error) { if (error?.code === CLASSICAL_ALGORITHM_UNSUPPORTED) throw error; return false; }
+};
+const keyUsageBit = (cert, mask) => {
+  const usage = cert.extensions.get('2.5.29.15');
+  return !!usage && (bitString(one(usage.value, 0x03)).bytes[0] & mask) !== 0;
+};
+
+// RFC 6960 section 4.2.2.2.1, the CRL option: a delegated responder's own status shown by one complete CRL
+// that its issuer signs directly, one level, with no OCSP check of the responder. The CRL is issued at or
+// after producedAt, so that a revocation published only after the response but dated before it is shown,
+// and no later than the responder's notAfter, since RFC 5280 section 3.3 lets a CA drop an expired
+// certificate (RESPONDER_CRL_TIME), unless it keeps expired certificates under expiredCertsOnCRL. An entry whose time, under the
+// compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; a
+// later one does not affect the response.
+function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa}) {
+  // A noRevAvail responder has no status a CRL can show, and names no distribution point.
+  const noRevocation = noRevocationAvailable(responder, 'RESPONDER');
+  let observed;
+  try {
+    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa});
+  } catch (error) {
+    if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
+      bad(noRevocation ? 'RESPONDER_NO_REVOCATION_AVAILABLE' : 'RESPONDER_CRL_SCOPE');
+    throw error;
+  }
+  if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
+  if (observed.toBeRevoked.length) bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
+  if (observed.revokedGroups.length) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
+  if (!observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
+  if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
+  // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
+  // before that notAfter (expiredCertsOnCRL).
+  if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
+  if (observed.status !== 'REVOKED') { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
+  const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
+    ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
+  if (effective > producedAt) { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
+  bad(observed.reason === 6 ? 'RESPONDER_HELD' : 'RESPONDER_REVOKED');
+}
+
+// RFC 6960 section 4.2.1 lets any signer, the issuer included, carry certificates in certs. A caller first
+// tries the record as signed by the issuer and only then each carried certificate as its delegate:
+// attempt(der) tries one certificate, and verified(outcome) says that the certificate signed the record,
+// whatever else the outcome reports. selected is the one such outcome when exactly one exists.
+export function carriedDelegates(recordDer, attempt, verified) {
+  const outcomes = ocspCertificates(recordDer).map(attempt);
+  const signers = outcomes.filter(verified);
+  return {outcomes, signers, selected: signers.length === 1 ? signers[0] : null};
+}
+
+// negativeEvidence (section 6.3 negative evidence only): more than one SingleResponse for the
+// target is accepted and every one is returned in targetResponses.
+// mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
+// certificate the caller has already proven under the admitted issuance policy.
+export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
+  directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
+  ocspSigner = null}) {
+  // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
+  // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
+  const caSigner = ocspSigner ?? issuer;
+  if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
+  const record = Buffer.from(recordDer);
+  const outer = children(one(record, 0x30));
+  if (outer.length < 1 || outer.length > 2) bad('DER_MALFORMED');
+  const responseStatus = smallInteger(outer[0], 0x0a);
+  if (responseStatus !== 0) {
+    if (outer.length !== 1) bad('DER_MALFORMED');
+    if ([2, 3, 5].includes(responseStatus)) bad('OCSP_RESPONSE_UNAVAILABLE');
+    bad('OCSP_RESPONSE_NOT_SUCCESSFUL');
+  }
+  if (outer.length !== 2) bad('DER_MALFORMED');
+  const responseBytes = children(explicit(outer[1], 0xa0));
+  if (responseBytes.length !== 2 || oid(responseBytes[0]) !== OID.basic)
+    bad('OCSP_RESPONSE_TYPE_UNSUPPORTED');
+  const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
+  if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
+  const signerKey = certificateKey(responderDer ? certificate(responderDer) : caSigner, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const profile = ocspSignatureProfile(signerKey, basic[1],
+    {directMtcCa, mlDsaIssuer});
+  if (!profile) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const signed = raw(basic[0]);
+  const signature = bitString(basic[2]);
+  if (signature.unused !== 0) bad('DER_MALFORMED');
+  if (basic.length === 4) {
+    const candidates = children(explicit(basic[3], 0xa0));
+    for (const candidate of candidates) expect(candidate, 0x30);
+  }
+  const data = children(expect(basic[0], 0x30));
+  let at = 0;
+  if (data[at]?.tag === 0xa0) {
+    if (smallInteger(explicit(data[at++], 0xa0, 0x02)) !== 0)
+      bad('OCSP_VERSION_UNSUPPORTED');
+  }
+  const responderId = data[at++];
+  const producedAt = encodedTime(expect(data[at++], 0x18));
+  const responseList = expect(data[at++], 0x30);
+  const responseExtensions = data[at]?.tag === 0xa1 ? data[at++] : null;
+  if (at !== data.length) bad('DER_MALFORMED');
+  const signer = responderDer ? certificate(responderDer) : caSigner;
+  if (!responderMatches(responderId, signer)) bad('OCSP_RESPONDER_ID_MISMATCH');
+  if (producedAt < signer.validFrom || producedAt > signer.validUntil)
+    bad('OCSP_SIGNER_CERT_TIME');
+  // A CA key signs the response at producedAt, inside its privateKeyUsagePeriod (X.509 section 9.2.2.5).
+  if (!responderDer && outsideKeyUsage(signer, producedAt)) bad('OCSP_SIGNER_PRIVATE_KEY_USAGE');
+  // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
+  // A delegate's issuer is the target's issuer or, after a key rollover, the CA's new key when the old
+  // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
+  // new key then needs keyCertSign, and the delegate's CRL is read under it with cRLSign and the new-key signer AKI rule.
+  let delegateIssuer = issuer;
+  if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer) && signedBy(signer, ocspSigner)) {
+    delegateIssuer = ocspSigner;
+    if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
+    // A key that signs a certificate is a CA key (RFC 5280 section 6.1.4 (k)).
+    if (!basicConstraintsCa(ocspSigner)) bad('OCSP_SIGNER_CA_CONSTRAINT');
+    if (responderCrl) assertCrlSignerAki(responderCrl.der, ocspSigner);
+  }
+  if (responderDer && responderCrl)
+    responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
+  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt, responderCrl !== null);
+  if (profile.rsaKey && signerKey.asymmetricKeyType !== 'rsa')
+    bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
+  try {
+    if (!verifyNoted('ocsp', profile.digest, signed,
+      signerKey, signature.bytes, signer))
+      bad('OCSP_SIGNATURE_INVALID');
+  } catch (error) {
+    if (error instanceof DerError) throw error;
+    bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  }
+  const responses = children(responseList).map(singleResponse);
+  if (!responses.length) bad('OCSP_EMPTY_RESPONSE');
+  let responseNonce = null;
+  if (responseExtensions) {
+    const ext = extensions(explicit(responseExtensions, 0xa1));
+    knownExtensions(ext, [OID.nonce]);
+    responseNonce = nonce(ext);
+  }
+  const matches = responses.filter(x => targetIdMatches(x.id, target, issuer));
+  if (!matches.length) bad('OCSP_TARGET_NOT_FOUND');
+  if (matches.length > 1 && (!negativeEvidence || requestDer)) bad('OCSP_DUPLICATE_TARGET');
+  let requestNonce = null;
+  if (requestDer) {
+    const request = requestCertIdAndNonce(requestDer);
+    if (!request.id.raw.equals(matches[0].id.raw)) bad('OCSP_REQUEST_TARGET_MISMATCH');
+    requestNonce = request.nonce;
+    if (requestNonce && (!responseNonce || !requestNonce.equals(responseNonce)))
+      bad('OCSP_NONCE_MISMATCH');
+    if (!requestNonce && responseNonce) bad('OCSP_UNSOLICITED_NONCE_UNSUPPORTED');
+  // Under negativeEvidence a nonce is replay protection only and need not be matched.
+  } else if (responseNonce && !negativeEvidence) bad('OCSP_NONCE_REQUEST_MISSING');
+  return {recordSha256: digest(record), signerSha256: signer.sha256,
+    targetSerial: target.serial, producedAt, responseNonce: responseNonce?.toString('hex') ?? null,
+    requestNonce: requestNonce?.toString('hex') ?? null,
+    ...Object.fromEntries(Object.entries(matches[0]).filter(([key]) => key !== 'id')),
+    ...(negativeEvidence ? {targetResponses: matches.map(({id, ...single}) => single)} : {})};
+}
