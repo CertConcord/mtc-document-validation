@@ -101,6 +101,8 @@ A policy member is unavailable when the policy lists it but states no key whose 
 
 The main reasons to use MTC for document signing are two detection properties: an independent cosigner lets a party other than the CA detect issuance in a signer's name that the CA did not authorize, and detect later editing of the CA's records. Independent, timed cosignatures also fix the certificate's existence at a time independently of the CA key, but this adds time evidence only for a signature that has no independent RFC 3161 signature timestamp: without such a timestamp, a later CA key compromise or weakened CA algorithm cannot produce indistinguishable backdated certificates. These properties depend on the cosigner being independent in fact. They do not detect misuse of a legitimately issued signing key.
 
+When the state time is carried by an RFC 4998 evidence record, a hash-tree renewal chain must use a hash algorithm no weaker than the chain before it. This is a rule of the profile, not an RFC 4998 requirement: a weaker renewal would let the record's protection rest on the algorithm whose weakening the renewal answers.
+
 Adversarial cases include missing proof material, archive-supplied trust, substituted representations, inconsistent log scope, stale status and retrospective compromise; the profile lists the corpora that exercise them.
 
 ## 12. References

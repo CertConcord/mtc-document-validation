@@ -52,7 +52,7 @@
   },
   {
    "id": "composite-memory-crl-signed-by-ordinary-path",
-   "reason": "RFC 10073 Appendix E and the third-party samples hold no CRL signed with a composite algorithm. The signature must verify so that only the path fails."
+   "reason": "RFC 10073 Appendix E and the third-party samples hold no CRL signed with a composite algorithm. The signature must verify so that the ordinary path's admission decides the result."
   },
   {
    "id": "composite-memory-crl-signed-by-reported",
@@ -618,7 +618,7 @@
   },
   {
    "id": "composite-unsigned-crl-ordinary-path",
-   "expected": "THROWS CRL_SIGNATURE_ALGORITHM_UNSUPPORTED"
+   "expected": "THROWS CRL_SIGNATURE_INVALID"
   },
   {
    "id": "composite-memory-halves-exchanged-same-message",
@@ -670,7 +670,7 @@
   },
   {
    "id": "composite-memory-crl-signed-by-ordinary-path",
-   "expected": "NOT_SIGNED_BY"
+   "expected": "SIGNED_BY"
   },
   {
    "id": "composite-memory-crl-signed-by-reported",

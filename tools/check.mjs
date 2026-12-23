@@ -675,6 +675,11 @@ assert([...mtcComposite.tests,mtcComposite.pureMlDsa87].every(t=>!('sk' in t)&&!
 assert(mtcCompositeCases.testKeyException.every(x=>mtcCompositeCases.cases.some(c=>c.id===x.id)&&x.reason));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-composite-mldsa').map(x=>[x.id,x.expected]),
   mtcCompositeCases.cases.map(x=>[x.id,x.expected]));
+const mlDsaStatusCases=json('vectors/raw-mldsa-status-ordinary-cases.json');
+assert.equal(mlDsaStatusCases.format,'original-mldsa-status-ordinary-cases-v1');
+assert(mlDsaStatusCases.testKeyException.every(x=>mlDsaStatusCases.cases.some(c=>c.id===x.id)&&x.reason));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mldsa-status-ordinary').map(x=>[x.id,x.expected]),
+  mlDsaStatusCases.cases.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');

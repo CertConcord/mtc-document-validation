@@ -37,9 +37,15 @@ test('ML-DSA TSA CRL corpus records exact bytes', () => {
   }
 });
 
-test('the ML-DSA issuer option defaults off: other CRL callers stay RSA-only', () => {
-  assert.throws(() => parseCrl({recordDer: b64(r.crls.cessation.base64), target: certificate(ml.tsaDer),
-    issuer: certificate(ml.issuerDer), allowNoDistributionPoint: true}), {code: 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED'});
+test('without the TSA option an ML-DSA CRL is read and a section 4.1 ECDSA CRL is refused', () => {
+  const observed = parseCrl({recordDer: b64(r.crls.cessation.base64), target: certificate(ml.tsaDer),
+    issuer: certificate(ml.issuerDer), allowNoDistributionPoint: true});
+  assert.deepEqual([observed.status, observed.thisUpdate, observed.nextUpdate, observed.revocationTime, observed.reason],
+    ['REVOKED', 1796102000, 1796706800, 1796101000, 5]);
+  const algorithms = load('raw-tsa-algorithms.json'), ecdsa = algorithms.tsas.ecp256;
+  assert.throws(() => parseCrl({recordDer: b64(algorithms.records['p256-crl-cessation'].base64),
+    target: certificate(b64(ecdsa.certificate.base64)), issuer: certificate(b64(ecdsa.issuer.base64)), allowNoDistributionPoint: true}),
+  {code: 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED'});
 });
 
 for (const vector of vectors.cases) test(vector.id, () => {

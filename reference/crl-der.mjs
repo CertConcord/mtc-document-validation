@@ -277,16 +277,16 @@ export function distributionReasons(target, uri) {
   return [...flags].sort((a, b) => a - b);
 }
 
-// The CRL signature profile a path admits for a signer key (one list for parseCrl and crlSignedBy): a direct
-// MTC CA signs with the algorithm of its admitted key; on the TSA paths (mlDsaIssuer) an ML-DSA-44 or ML-DSA-87 key
-// signs as pure ML-DSA and other keys use the section 4.1 RSA and ECDSA profiles; otherwise RSA-SHA256. null when a
-// direct MTC CA's key has no admitted algorithm; algorithmMatches says whether signatureAlgorithm is the profile's,
-// keyMatches whether the key fits it.
+// The CRL signature profile a path admits for a signer key (one list for parseCrl, crlSignedBy, crlReadKey and the
+// responder CRL of an OCSP response): a direct MTC CA signs with the algorithm of its admitted key; on every other
+// path an ML-DSA-44, ML-DSA-65 or ML-DSA-87 key signs as pure ML-DSA (RFC 9881); the TSA paths (mlDsaIssuer) also
+// admit the section 4.1 RSA and ECDSA profiles; otherwise RSA-SHA256. null when a direct MTC CA's key has no admitted
+// algorithm; algorithmMatches says whether signatureAlgorithm is the profile's, keyMatches whether the key fits it.
 export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa = false, mlDsaIssuer = false} = {}) {
   const keyType = publicKey.asymmetricKeyType;
   const direct = directMtcCa ? MTC_ALGORITHMS[keyType] : null;
   if (directMtcCa && !direct) return null;
-  const ml = !directMtcCa && mlDsaIssuer && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
+  const ml = !directMtcCa && keyType.startsWith('ml-dsa-') ? MTC_ALGORITHMS[keyType] ?? null : null;
   const pure = directMtcCa || ml !== null;
   const classic = !pure && mlDsaIssuer ? classicSignatureProfile(publicKey, signatureAlgorithm) : null;
   const algorithmMatches = !((classic === null && algorithm(signatureAlgorithm) !== (directMtcCa ? direct.oid : ml ? ml.oid : OID.rsaSha256)) ||
@@ -295,8 +295,10 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
     digest: pure ? null : classic ? classic.digest : 'RSA-SHA256'};
 }
 
-// mlDsaIssuer (TSA paths only): an ML-DSA-44 or ML-DSA-87 issuer signs with its
-// own algorithm, without parameters, as pure ML-DSA with the empty context (RFC 9881).
+// mlDsaIssuer (TSA paths only) governs three rules: the section 4.1 RSA and ECDSA signature profiles, the rejection of
+// reason-partitioned CRLs and the reading of toBeRevoked. It does not decide ML-DSA: an ML-DSA or composite ML-DSA
+// issuer signs on every path but the direct MTC CA path, under its own algorithm without parameters (RFC 9881,
+// RFC 10073).
 // crlIssuer: an indirect CRL signed by this separately authorized CRL issuer, not by the
 // target's issuer. Its IDP must set indirectCRL, the target's distribution point must name it in cRLIssuer,
 // and only entries whose certificateIssuer, carried over from the entries before them and initially the CRL
@@ -312,10 +314,9 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (outer.length !== 3) bad('DER_MALFORMED');
   const signedAlgorithm = algorithm(outer[1]);
   // An issuer with a composite ML-DSA key (RFC 10073) signs only under its own composite algorithm, without
-  // parameters, and only where an ML-DSA issuer is admitted (mlDsaIssuer). The direct MTC CA path admits only the MTC
-  // CA's own algorithm, and the ordinary path only RSA with SHA-256.
+  // parameters, on every path but the direct MTC CA path, which admits only the MTC CA's own algorithm.
   const composite = compositeCertificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  if (composite && (directMtcCa || !mlDsaIssuer)) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  if (composite && directMtcCa) bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const issuerKey = composite ?? certificateKey(issuer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const profile = composite ? {pure: true, classic: null, keyMatches: true,
     algorithmMatches: exactCompositeIdentifier(outer[1], composite.algorithm)} :
@@ -501,7 +502,7 @@ export function crlSignedBy(recordDer, cert, path = {}) {
     const composite = compositeCertificateKey(cert, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
     if (composite) {
       const signature = bitString(outer[2]);
-      if (path.directMtcCa || !path.mlDsaIssuer || !exactCompositeIdentifier(outer[1], composite.algorithm) || signature.unused !== 0 ||
+      if (path.directMtcCa || !exactCompositeIdentifier(outer[1], composite.algorithm) || signature.unused !== 0 ||
           !compositeVerify(composite, raw(outer[0]), signature.bytes)) return false;
       noteComposite(composite.algorithm, 'crl', signature.bytes, cert);
       return true;

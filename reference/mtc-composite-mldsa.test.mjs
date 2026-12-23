@@ -236,7 +236,8 @@ run('composite-memory-crl-signed-by', () => outcome(() =>
   crlSignedBy(crl(identifier(pairP384.algorithm), compositeSigner(pairP384)), certificate(caDer), {mlDsaIssuer: true})));
 run('composite-memory-crl-signed-by-altered', () => outcome(() =>
   crlSignedBy(flip(crl(identifier(pairP384.algorithm), compositeSigner(pairP384)), -100), certificate(caDer), {mlDsaIssuer: true})));
-// Validly signed CRLs that crlSignedBy refuses for their identifier or their path alone.
+// Validly signed CRLs that crlSignedBy refuses for their identifier or the direct MTC CA path, and reads on the
+// ordinary path.
 run('composite-memory-crl-signed-by-identifier-parameters', () => outcome(() =>
   crlSignedBy(crl(withParameters(pairP384.algorithm), compositeSigner(pairP384)), certificate(caDer), {mlDsaIssuer: true})));
 run('composite-memory-crl-signed-by-direct-mtc-ca', () => outcome(() =>
