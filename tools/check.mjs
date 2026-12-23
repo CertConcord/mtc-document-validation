@@ -693,6 +693,18 @@ assert(readFileSync(join(root,'NOTICE'),'utf8').includes(editorConsistency.sourc
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-editor-consistency').map(x=>[x.id,x.expected]),
   [...editorConsistency.vectors.map(v=>[`editor-consistency-vector-${v.index}`,'CONSISTENT']),
     ...editorConsistency.editorEmptyTree.cases.map(x=>[x.id,x.expected])]);
+const holder=json('vectors/raw-holder-evidence.json');
+const holderCases=json('vectors/raw-holder-evidence-cases.json');
+assert.equal(holder.format,'original-holder-evidence-corpus-v1');
+assert.equal(holderCases.format,'original-holder-evidence-cases-v1');
+assert(Object.values(holder.records).every(r=>r.timestamps.length&&r.timestamps.every(chain=>chain.length&&
+  chain.every(label=>holder.tsas[label]))));
+assert(holderCases.cases.every(x=>(x.expectedError===undefined)!==(x.expected===undefined)&&
+  (x.records??[]).every(id=>holder.records[id])&&holder.holders[x.holder]&&holder.facts[x.facts??x.holder]&&
+  holderCases.times[x.at]!==undefined));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='holder-evidence').map(x=>[x.id,x.expected]),
+  holderCases.cases.map(x=>[x.id,x.expectedError??[x.expected.entry,x.expected.document,
+    ...(x.expected.succession?[x.expected.succession]:[])].join('/')]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');

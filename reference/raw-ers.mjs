@@ -125,7 +125,7 @@ function cryptoInfos(node) {
   return out;
 }
 
-function record(bytes) {
+function record(bytes, initialAlgorithms = [SHA256]) {
   const fields = children(one(bytes, 0x30));
   if (fields.length < 3 || fields.length > 5 || smallInteger(fields[0]) !== 1)
     bad('ERS_VERSION_UNSUPPORTED');
@@ -144,9 +144,10 @@ function record(bytes) {
     return {encoded: raw(chain), stamps: parsed, digestAlgorithm};
   });
   if (!chains.length) bad('ERS_SEQUENCE_EMPTY');
-  // The initial chain is SHA-256 (section 6.4 binds a SHA-256 ContentInfo hash). As a
-  // profile rule, a renewal chain is not weaker than the one before.
-  if (chains[0].digestAlgorithm !== SHA256) bad('ERS_INITIAL_ALGORITHM');
+  // The initial chain is SHA-256 (section 6.4 binds a SHA-256 ContentInfo hash) unless the caller admits
+  // another initial algorithm, as a holder's rebinding record under a stronger hash needs. As a profile
+  // rule, a renewal chain is not weaker than the one before.
+  if (!initialAlgorithms.includes(chains[0].digestAlgorithm)) bad('ERS_INITIAL_ALGORITHM');
   for (let i = 1; i < chains.length; i++)
     if (ALGORITHMS[chains[i].digestAlgorithm].rank < ALGORITHMS[chains[i - 1].digestAlgorithm].rank)
       bad('ERS_ALGORITHM_DOWNGRADE');
@@ -191,7 +192,19 @@ function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
 // initial ArchiveTimeStamp then needs a reduced hash tree whose first level holds
 // each of their hashes, and only timestamp renewal is accepted.
 // crls (section 6.4): further CRLs carried beside the record, used like those of cryptoInfos.
-function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = []}) {
+// initialChainAlgorithms names the hash algorithms ('sha256', 'sha512') the first chain may use; absent, it is
+// SHA-256 only. The members of alsoBoundDer are hashed with the first chain's algorithm.
+const INITIAL_NAMES = {sha256: SHA256, sha512: SHA512};
+function initialChain(names) {
+  if (names === undefined) return [SHA256];
+  if (!Array.isArray(names) || !names.length || new Set(names).size !== names.length ||
+      !names.every(name => Object.hasOwn(INITIAL_NAMES, name)))
+    throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
+  return names.map(name => INITIAL_NAMES[name]);
+}
+function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = [],
+  initialChainAlgorithms}) {
+  const initialAlgorithms = initialChain(initialChainAlgorithms);
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
       !alsoBoundDer.every(Buffer.isBuffer) || !Array.isArray(crls) || !crls.every(Buffer.isBuffer) ||
@@ -199,12 +212,13 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
     throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
   const evidenceSha256 = hex(evidenceDer);
   try {
-    const chains = record(evidenceDer);
+    const chains = record(evidenceDer, initialAlgorithms);
     if (alsoBoundDer.length) {
       if (chains.length !== 1) bad('ERS_GROUP_HASH_RENEWAL_UNSUPPORTED');
       const first = chains[0].stamps[0].tree;
       if (!first) bad('ERS_TREE_REQUIRED');
-      if (!alsoBoundDer.every(der => first[0].some(value => value.equals(hash(der)))))
+      const groupDigest = digestWith(ALGORITHMS[chains[0].digestAlgorithm].name);
+      if (!alsoBoundDer.every(der => first[0].some(value => value.equals(groupDigest(der)))))
         bad('ERS_GROUP_BINDING');
     }
     if (timestampEvidence.length !== chains.length)
@@ -317,6 +331,18 @@ export function compareEvidenceRecords(earlierDer, laterDer) {
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {growth: false, reason: error.code};
+  }
+}
+
+// The hash algorithm name and timestamp count of each chain, in order, or null when the record does not parse.
+// Structure only: assessRawErs validates the record.
+export function evidenceChains(evidenceDer, initialChainAlgorithms) {
+  try {
+    return record(evidenceDer, initialChain(initialChainAlgorithms)).map(chain =>
+      ({algorithm: ALGORITHMS[chain.digestAlgorithm].name, stamps: chain.stamps.length}));
+  } catch (error) {
+    if (!(error instanceof DerError)) throw error;
+    return null;
   }
 }
 

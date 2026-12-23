@@ -1,0 +1,43 @@
+# Changes
+
+Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
+
+## Draft 00 snapshot: holder-kept entries, documents and renewal
+
+- `assessHolderEvidence` (profile section P5.5) is new: for a holder who kept an entry, its inclusion proof and checkpoint, and possibly the document and blinding value the entry commits to, it returns separate `entry`, `document` and `succession` results and, for each supplied record, its decision and, per layer it binds, whether it supports that layer or its lifetime reason.
+- Its policy must give `retainThrough`, `hashValidUntil` for SHA-256, SHA-384 and SHA-512, and the commitment `scheme`, `offset` and `length`; each record comes as `evidenceDer` with its own `timestampEvidence` per chain and timestamp, each entry giving the admitted TSA evidence and `protectedUntil`; a missing `retainThrough` or a blinding value whose length differs from the scheme is the input error `HOLDER_INPUT`, and an evaluation after `retainThrough` is `OUT_OF_SCOPE` with `HOLDER_RETENTION_ENDED`.
+- The one commitment scheme implemented is `hmac-sha384-sha256`: HMAC-SHA-384 keyed with a 32-byte blinding value over the SHA-256 digest of the document.
+- The proof and checkpoint are not parsed: the caller supplies `entryFacts` from the transparency-log component (`proofVerified`, `entrySha256`, `hashes`, `classicalSignatures`).
+- The entry layer returns `ORIGINAL_SUFFICIENT` or `RENEWAL_BOUND`, `INDETERMINATE` with `HOLDER_ENTRY_UNAVAILABLE`, `HOLDER_ENTRY_RENEWAL_MISSING` or `HOLDER_ENTRY_RENEWAL_LATE`, or `REJECTED` with `HOLDER_ENTRY_PROOF_INVALID` or `HOLDER_BYTES_MISMATCH`.
+- The document layer returns `ORIGINAL_BINDING` or `REBOUND`, `INDETERMINATE` with `HOLDER_ENTRY_UNAVAILABLE`, `HOLDER_DOCUMENT_UNAVAILABLE`, `HOLDER_REBINDING_MISSING` or `HOLDER_REBINDING_LATE`, or `REJECTED` with `HOLDER_COMMITMENT_MISMATCH`, and it ends at the earliest `hashValidUntil` of the hashes between document and entry.
+- A record supports a layer only when its timestamps pass the profile section P4 lifetime check at the evaluation time, with each timestamp's `protectedUntil`, and a record that contains a classical signature past its deadline supports nothing even when renewed later.
+- A rebinding is an RFC 4998 record under SHA-512 whose first data group holds the blinding value followed by the document bytes as one object, together with the entry.
+- Succession returns `BOUND_CLAIMS`, `INDETERMINATE` with `HOLDER_SUCCESSOR_UNPROVED` or `HOLDER_SUCCESSION_CLASSICAL_DEADLINE_NO_POE`, or the profile section P5.3 transfer result; only handoffs accepted by the evaluation time count, and an evaluation after the responsible archive's term is `HOLDER_SUCCESSOR_UNPROVED`.
+- `assessRawErs` takes an optional `initialChainAlgorithms` (`sha256`, `sha512`) that admits a SHA-512 initial chain, and compares the further members of a data group under the initial chain's algorithm; without it every result is unchanged.
+
+## Draft 00 snapshot: MTC 09 baseline
+
+- The selected baseline is MTC revision 09 with Trust Anchor IDs revision 08; a policy still names its exact `mtcRevision`.
+- A revision 09 relative policy may set `landmarkPublicationFormat` to `c2sp-mtc-tlog-v0.2.0-landmarks` for the same landmark grammar; revisions 07 and 08 refuse it with `MTC_POLICY`.
+- Subtree consistency requires the root of an empty tree to be the empty hash, else `MTC_CONSISTENCY`.
+- No existing expectation changes.
+
+## Draft 00 snapshot: ML-DSA and composite status signers
+
+- The ordinary CRL and OCSP paths accept pure ML-DSA-44, ML-DSA-65 and ML-DSA-87 and composite ML-DSA signatures from the CA, a new-key CRL signer, a delegated responder and the CRL that shows a responder's own status.
+- Classical status signers on those paths stay RSA with SHA-256, and only the TSA option admits the profile section P4.1 profiles; the direct MTC CA path is unchanged.
+- An ML-DSA OCSP responder certificate whose responder ID does not match is now `OCSP_RESPONDER_ID_MISMATCH` instead of `OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED`, and a composite ML-DSA-87 with P-384 responder key that does not decode is `CERT_MALFORMED`.
+- A composite ML-DSA CRL on the ordinary path that does not verify is `CRL_SIGNATURE_INVALID` instead of `CRL_SIGNATURE_ALGORITHM_UNSUPPORTED`, and one that verifies is signed by its issuer.
+
+## Draft 00 snapshot: composite ML-DSA signatures and optional cosigners
+
+- Composite ML-DSA signatures of RFC 10073 verify on certificates and on CRLs of the paths that admit an ML-DSA CRL issuer, for the combinations whose traditional component the reference already verifies.
+- Both components are verified at every state time; after the traditional algorithm's deadline the signature counts on its ML-DSA component, and results list it in `compositeSignatures` with its parameter set.
+- A CRL issuer with a composite ML-DSA-87 with P-384 key whose traditional component is not a valid point is `CERT_MALFORMED` instead of `CRL_SIGNATURE_ALGORITHM_UNSUPPORTED`.
+- An admitted optional cosignature that does not verify rejects a response; in a standalone certificate it stays uncounted.
+
+## Draft 00 snapshot
+
+- The edition label is `draft-00`, replacing `draft-106`; verification rules, vectors and expected results are unchanged by the label.
+- An Ed25519 public key with parameters, and an EC key whose parameters are not a namedCurve OID, are `CERT_MALFORMED` in every role; RSA parameters are still not read.
+- A key is decoded only where it is used: a key of an implemented algorithm that cannot be decoded is `CERT_MALFORMED`, and any other key gets that use's unsupported-algorithm code, where the timestamp, OCSP and CRL paths raised a runtime error before.

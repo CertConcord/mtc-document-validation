@@ -290,7 +290,8 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mldsa-status-ordinary-cases.json').cases.map(x => x.id),
     ...load('raw-mtc09-landmark-format-cases.json').cases.map(x => x.id),
     ...load('raw-mtc-editor-consistency-cases.json').vectors.map(x => `editor-consistency-vector-${x.index}`),
-    ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id)];
+    ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id),
+    ...load('raw-holder-evidence-cases.json').cases.map(x => x.id)];
   // An explicit id-sha512 in a CAdES ESSCertIDv2 is now accepted.
   const ess = {from: 'CADES_ALGORITHM', to: 'CADES_BOUND_CLAIMS'};
   const root = new URL('../', import.meta.url);

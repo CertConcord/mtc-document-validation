@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash, X509Certificate} from 'node:crypto';
+import {createHash, verify, X509Certificate} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {children, content, one, raw} from './der.mjs';
 import {assessRawTimestampToken} from './raw-timestamp.mjs';
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 
@@ -29,6 +30,21 @@ test('ML-DSA TSA corpus pins certificates, tokens and keys', () => {
     assert.equal(tsa.publicKey.asymmetricKeyType, type);
     assert.ok(tsa.verify(ca.publicKey), type);
   }
+});
+
+// The context token's signature is genuine: its signed attributes, with the [0] tag changed to the SET tag 0x31,
+// verify under the ML-DSA-87 TSA key with the context "tsa" and do not verify with the empty context.
+test('the ML-DSA-87 context token signature verifies only with its context', () => {
+  const signedData = children(children(one(decode(corpus.tokens['tsa-mldsa87-context']), 0x30))[1])[0];
+  const signerInfo = children(children(signedData).at(-1))[0];
+  const fields = children(signerInfo);
+  const attributes = Buffer.from(raw(fields.find(field => field.tag === 0xa0)));
+  attributes[0] = 0x31;
+  const signature = content(fields.at(-1));
+  const key = new X509Certificate(tsaDer('ml-dsa-87')).publicKey;
+  assert.equal(key.asymmetricKeyType, 'ml-dsa-87');
+  assert.equal(verify(null, attributes, key, signature), false);
+  assert.equal(verify(null, attributes, {key, context: Buffer.from('tsa')}, signature), true);
 });
 
 for (const vector of vectors.cases) test(vector.id, () => {
