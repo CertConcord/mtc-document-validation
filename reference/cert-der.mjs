@@ -31,6 +31,24 @@ export const MTC_ALGORITHMS = Object.freeze({
   'ml-dsa-87': Object.freeze({oid: '2.16.840.1.101.3.4.3.19', identifierHex: '300b0609608648016503040313', joseAlg: 'ML-DSA-87', signatureLength: 4627})
 });
 
+// SLH-DSA (FIPS 205) pure parameter sets a caller may admit: the 192 and 256 sets of ETSI TS 119 312 V2.1.1 Table 3.2,
+// each with its RFC 9909 section 3 identifier, without parameters, and the one digest RFC 9814 section 4 pairs with it
+// in CMS. SLH-DSA is not classical, but no path admits it unless its caller passes the SLH-DSA option.
+const slhDsaSet = (n, digest) => Object.freeze({oid: `2.16.840.1.101.3.4.3.${n}`, digest,
+  identifier: Buffer.from(`300b06096086480165030403${n.toString(16)}`, 'hex')});
+export const SLH_DSA_SETS = Object.freeze({
+  'slh-dsa-sha2-192s': slhDsaSet(22, 'sha512'), 'slh-dsa-sha2-192f': slhDsaSet(23, 'sha512'),
+  'slh-dsa-sha2-256s': slhDsaSet(24, 'sha512'), 'slh-dsa-sha2-256f': slhDsaSet(25, 'sha512'),
+  'slh-dsa-shake-192s': slhDsaSet(28, 'shake256'), 'slh-dsa-shake-192f': slhDsaSet(29, 'shake256'),
+  'slh-dsa-shake-256s': slhDsaSet(30, 'shake256'), 'slh-dsa-shake-256f': slhDsaSet(31, 'shake256')});
+const SLH_DSA_BY_OID = new Map(Object.values(SLH_DSA_SETS).map(set => [set.oid, set]));
+// RFC 9909 section 3: id-hash-slh-dsa-*, sigAlgs 35 to 46.
+const HASH_SLH_DSA_OIDS = new Set(Array.from({length: 12}, (_, i) => `2.16.840.1.101.3.4.3.${35 + i}`));
+const slhDsaKey = key => typeof key?.asymmetricKeyType === 'string' && key.asymmetricKeyType.startsWith('slh-dsa-');
+// RFC 9909 section 6: keyUsage bits an SLH-DSA key's certificate must not assert (keyEncipherment, dataEncipherment,
+// keyAgreement, encipherOnly; decipherOnly in the second byte).
+export const slhDsaForbiddenUsage = bits => (bits[0] & 0x39) !== 0 || ((bits[1] ?? 0) & 0x80) !== 0;
+
 // Classical signature deadlines (PQ-first S2, seconds since the epoch). A classical signature verified for a
 // conclusion counts at a state time before its algorithm's deadline. At or after the deadline it counts only
 // when the caller's classicalCoverage callback shows post-quantum evidence of the signature bound strictly
@@ -84,7 +102,7 @@ export function checkClassicalCoverage(coverage) {
 // keeps a name that is not a table key ('ecdsa-other', 'ed448', 'dsa').
 export function classicalAlgorithm(key) {
   const type = key?.asymmetricKeyType;
-  if (typeof type !== 'string' || type.startsWith('ml-dsa-')) return null;
+  if (typeof type !== 'string' || type.startsWith('ml-dsa-') || type.startsWith('slh-dsa-')) return null;
   if (type === 'rsa-pss') return 'rsa';
   if (type === 'ec') {
     const curve = key.asymmetricKeyDetails?.namedCurve;
@@ -97,6 +115,9 @@ export function classicalAlgorithm(key) {
 // one: UNSUPPORTED, thrown as MTC_CLASSICAL_ALGORITHM_UNSUPPORTED. It is refused before the signature is verified.
 export const CLASSICAL_ALGORITHM_UNSUPPORTED = 'MTC_CLASSICAL_ALGORITHM_UNSUPPORTED';
 export function assertClassicalSupported(key) {
+  // An SLH-DSA key is refused here, with the code it had before any path admitted SLH-DSA; only x509Verified with
+  // the SLH-DSA option verifies one, and it does not come here.
+  if (slhDsaKey(key)) bad(CLASSICAL_ALGORITHM_UNSUPPORTED);
   const algorithm = classicalAlgorithm(key);
   if (algorithm !== null && !Object.hasOwn(CLASSICAL_DEADLINES, algorithm)) bad(CLASSICAL_ALGORITHM_UNSUPPORTED);
 }
@@ -144,9 +165,15 @@ export const compositeCertificateKey = (cert, unsupported) => compositePublicKey
 const COMPOSITE_UNSUPPORTED = 'composite ML-DSA combination not supported';
 // X509Certificate.verify that records the issuer's classical signature over the certificate. An issuer with a composite
 // key verifies the certificate only under its own composite algorithm, named in both signature fields.
-export function x509Verified(role, cert, issuer) {
+// admitSlhDsa: only tsaAuthority passes it, for a TSA policy that sets admitSlhDsa. Without it an SLH-DSA issuer key is
+// refused by assertClassicalSupported, as on every other path.
+export function x509Verified(role, cert, issuer, {admitSlhDsa = false} = {}) {
   // RFC 9925 section 4: an unsigned certificate (whose form certificate() has checked) is never verified by a key.
   if (outerSignatureAlgorithm(cert.encoded).equals(UNSIGNED_IDENTIFIER)) return false;
+  if (admitSlhDsa === true) {
+    const verified = slhDsaVerified(cert, issuer);
+    if (verified !== null) return verified;
+  }
   let composite;
   try { composite = compositeCertificateKey(issuer, COMPOSITE_UNSUPPORTED); }
   catch (error) {
@@ -165,6 +192,31 @@ export function x509Verified(role, cert, issuer) {
   const ok = cert.x509.verify(issuer.x509.publicKey);
   if (ok) noteClassical(issuer.x509.publicKey, role, bitString(children(one(cert.encoded, 0x30))[2]).bytes, issuer);
   return ok;
+}
+// A certificate whose issuer key is one of SLH_DSA_SETS: null for any other issuer key, which takes the general path.
+// RFC 9909 section 5: the key's AlgorithmIdentifier is the exact identifier (else CERT_MALFORMED). RFC 5280 section
+// 4.1.1.2 and RFC 9909 sections 3 and 4: both signature fields are equal (else CERT_MALFORMED); an SLH-DSA identifier
+// there has no parameters (else CERT_MALFORMED); a HashSLH-DSA one is TARGET_SIGNATURE_UNSUPPORTED; one naming another
+// algorithm or set than the issuer key does not verify. RFC 9909 section 6 bounds the issuer's keyUsage
+// (ISSUER_USAGE_UNPROVEN). The signature is pure SLH-DSA over the TBSCertificate with the empty context.
+function slhDsaVerified(cert, issuer) {
+  const [keyAlgorithm] = children(one(issuer.spkiDer, 0x30));
+  const set = SLH_DSA_BY_OID.get(algorithmOid(keyAlgorithm));
+  if (!set) return null;
+  if (!raw(keyAlgorithm).equals(set.identifier)) bad('CERT_MALFORMED');
+  const parts = children(one(cert.encoded, 0x30));
+  const tbs = children(parts[0]);
+  const inner = tbs[tbs[0].tag === 0xa0 ? 2 : 1];
+  if (!raw(parts[1]).equals(raw(inner))) bad('CERT_MALFORMED');
+  const named = algorithmOid(parts[1]);
+  if (HASH_SLH_DSA_OIDS.has(named)) bad('TARGET_SIGNATURE_UNSUPPORTED');
+  const namedSet = SLH_DSA_BY_OID.get(named);
+  if (namedSet && !raw(parts[1]).equals(namedSet.identifier)) bad('CERT_MALFORMED');
+  const usage = issuer.extensions.get(OID.keyUsage);
+  if (usage && slhDsaForbiddenUsage(bitString(one(usage.value, 0x03)).bytes)) bad('ISSUER_USAGE_UNPROVEN');
+  const signature = bitString(parts[2]);
+  if (namedSet !== set || signature.unused !== 0) return false;
+  return verify(null, raw(parts[0]), issuer.x509.publicKey, signature.bytes);
 }
 export function collectClassical(fn, gated = false) {
   const scope = {records: [], composites: [], gated};
@@ -500,10 +552,10 @@ export function signerConstraints(cert) {
 
 // link: the code prefix of the issued certificate for the pinned-link rules.
 export function admittedIssuer(target, issuer, expectedSha256, stateAt,
-  criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', link = 'ISSUER') {
+  criticalCode = 'ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', link = 'ISSUER', {admitSlhDsa = false} = {}) {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');
   if (!target.issuer.equals(issuer.subject)) bad('TARGET_ISSUER_MISMATCH');
-  try { if (!x509Verified('certificate', target, issuer)) bad('TARGET_ISSUER_MISMATCH'); }
+  try { if (!x509Verified('certificate', target, issuer, {admitSlhDsa})) bad('TARGET_ISSUER_MISMATCH'); }
   catch (error) {
     if (error instanceof DerError) throw error;
     bad('TARGET_SIGNATURE_UNSUPPORTED');

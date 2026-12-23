@@ -74,7 +74,7 @@ for (const vector of vectors.tokenCases) test(vector.id, () => {
   assert.equal(outcome(assessRawTimestampToken({tokenDer: b64(t.base64), coveredDer, ...input})), vector.expected);
 });
 
-// RFC 9814 section 3 limits an SLH-DSA key's usage; decipherOnly sits in the second byte of keyUsage.
+// RFC 9909 section 6 limits an SLH-DSA key's usage; decipherOnly sits in the second byte of keyUsage.
 for (const vector of vectors.keyUsageCases) test(vector.id, () => {
   const s = load(vector.corpus);
   assert.equal(s.format, 'original-timestamp-slh-dsa-decipher-only-corpus-v1');

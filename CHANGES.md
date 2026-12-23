@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA TSA CA keys
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa`, the admitted TSA CA key may also be one of the eight 192 and 256 SLH-DSA sets; the TSA certificate is verified under RFC 9909 in pure mode (profile section P4.1). No other link admits SLH-DSA.
+- No result changed without the option: an SLH-DSA TSA CA stays `MTC_CLASSICAL_ALGORITHM_UNSUPPORTED`. SLH-DSA writes no classical record.
+- Section P4.1 now states that a `signatureDigest` outside `sha256`, `sha384` and `sha512` is `TIMESTAMP_INPUT`, and cites RFC 9909 for SLH-DSA keys in certificates.
+
 ## Draft 01 snapshot: SLH-DSA timestamp tokens
 
 - The edition label stays `draft-01`.

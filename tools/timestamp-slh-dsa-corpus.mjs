@@ -99,15 +99,15 @@ const addTsa = (id, type, {usage, spki} = {}) => {
   return tsas[id];
 };
 // --decipher-only writes the supplementary corpus instead: one TSA under its own fresh CA whose keyUsage adds
-// decipherOnly (second byte), which RFC 9814 section 3 does not allow for an SLH-DSA key.
+// decipherOnly (second byte), which RFC 9909 section 6 does not allow for an SLH-DSA key.
 const supplement = process.argv.includes('--decipher-only');
 if (supplement) addTsa('slh-dsa-sha2-192s-decipher-only', 'slh-dsa-sha2-192s', {usage: bits(Buffer.from([0x80, 0x80]), 7)});
 else {
   for (const type of Object.keys(SETS)) addTsa(type, type);
   addTsa('ml-dsa-87', 'ml-dsa-87');
-  // keyUsage digitalSignature and keyEncipherment: RFC 9814 section 3 allows neither encipherment use.
+  // keyUsage digitalSignature and keyEncipherment: RFC 9909 section 6 allows neither encipherment use.
   addTsa('slh-dsa-sha2-192s-key-encipherment', 'slh-dsa-sha2-192s', {usage: bits(Buffer.from([0xa0]), 5)});
-  // An SLH-DSA SubjectPublicKeyInfo whose AlgorithmIdentifier carries NULL parameters (RFC 9814 section 3: absent).
+  // An SLH-DSA SubjectPublicKeyInfo whose AlgorithmIdentifier carries NULL parameters (RFC 9909 section 5: absent).
   addTsa('slh-dsa-sha2-192s-key-null-parameters', 'slh-dsa-sha2-192s', {spki: der => {
     const keyBits = der.subarray(2 + 13);
     return seq(algorithm(SETS['slh-dsa-sha2-192s'].oid, NULL), keyBits);

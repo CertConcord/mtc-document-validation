@@ -741,6 +741,23 @@ assert(slhCases.tokenCases.every(x=>slhCorpus.tokens[x.token])&&slhCases.ersCase
   [...slhCases.responseCases,...slhCases.retirementCases].every(x=>slhCorpus.responses[x.response]));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-timestamp').map(x=>[x.id,x.expected]),
   slhAll.map(x=>[x.id,x.expected]));
+const slhCaCorpus=json('vectors/raw-timestamp-slh-dsa-ca.json');
+const slhCaCases=json('vectors/raw-timestamp-slh-dsa-ca-cases.json');
+assert.equal(slhCaCorpus.format,'original-timestamp-slh-dsa-ca-corpus-v1');
+assert.equal(slhCaCases.format,'original-timestamp-slh-dsa-ca-cases-v1');
+assert([slhCaCorpus.covered,...Object.values(slhCaCorpus.cas),...Object.values(slhCaCorpus.tsas),
+  ...Object.values(slhCaCorpus.tokens),...Object.values(slhCaCorpus.responses),slhCaCorpus.ers.record,
+  ...['target','ocsp-responder','crl-issuer','crl'].map(k=>slhCaCorpus.others[k])].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhCaCorpus.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(Object.values(slhCaCorpus.tsas).every(x=>slhCaCorpus.cas[x.ca])&&slhCaCorpus.ers.tsas.every(x=>slhCaCorpus.tsas[x]));
+const slhCaAll=['tokenCases','responseCases','ersCases','otherCases','retirementCases'].flatMap(k=>slhCaCases[k]);
+assert(slhCaAll.filter(x=>!slhCaCases.otherCases.includes(x)).every(x=>typeof x.admit==='boolean'));
+assert(slhCaCases.tokenCases.every(x=>slhCaCorpus.tokens[x.token])&&
+  [...slhCaCases.responseCases,...slhCaCases.retirementCases].every(x=>slhCaCorpus.responses[x.response])&&
+  slhCaCases.otherCases.every(x=>slhCaCorpus.others[x.link]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-ca').map(x=>[x.id,x.expected]),
+  slhCaAll.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');

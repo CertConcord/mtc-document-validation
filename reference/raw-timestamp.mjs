@@ -1,6 +1,7 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, rejectUnprocessedCritical,
-  OID as certOID, outsideKeyUsage, verifyNoted, reportClassical, notCaKeyUsage, certificateKey} from './cert-der.mjs';
+  OID as certOID, outsideKeyUsage, verifyNoted, reportClassical, notCaKeyUsage, certificateKey, SLH_DSA_SETS,
+  slhDsaForbiddenUsage} from './cert-der.mjs';
 import {SUBJECT_EXTENSIONS} from './pinned-constraints.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
   positiveInteger, raw, smallInteger} from './der.mjs';
@@ -28,16 +29,11 @@ const ECDSA = {prime256v1: {digest: 'sha256', oid: '1.2.840.10045.4.3.2'},
   secp384r1: {digest: 'sha384', oid: '1.2.840.10045.4.3.3'}};
 const validDigest = value => value === undefined || Object.hasOwn(DIGESTS, value);
 const SHAKE256_OID = '2.16.840.1.101.3.4.2.12';
-// SLH-DSA (FIPS 205) in CMS (RFC 9814), admitted only when the policy sets admitSlhDsa: the 192 and 256 parameter sets
-// of ETSI TS 119 312 V2.1.1 Table 3.2, pure mode, each with the one digest RFC 9814 section 4 lists for it (SHA-512, or
-// SHAKE256 with 512-bit output). The key's AlgorithmIdentifier is the exact RFC 9814 section 3 identifier.
-const slhDsa = (n, digest) => ({oid: `2.16.840.1.101.3.4.3.${n}`, digest, digestOid: digest === 'sha512' ? SHA512_OID : SHAKE256_OID,
-  identifier: Buffer.from(`300b06096086480165030403${n.toString(16)}`, 'hex')});
-export const SLH_DSA_TIMESTAMP = Object.freeze({
-  'slh-dsa-sha2-192s': slhDsa(22, 'sha512'), 'slh-dsa-sha2-192f': slhDsa(23, 'sha512'),
-  'slh-dsa-sha2-256s': slhDsa(24, 'sha512'), 'slh-dsa-sha2-256f': slhDsa(25, 'sha512'),
-  'slh-dsa-shake-192s': slhDsa(28, 'shake256'), 'slh-dsa-shake-192f': slhDsa(29, 'shake256'),
-  'slh-dsa-shake-256s': slhDsa(30, 'shake256'), 'slh-dsa-shake-256f': slhDsa(31, 'shake256')});
+// SLH-DSA (FIPS 205) in CMS (RFC 9814), admitted only when the policy sets admitSlhDsa: the sets of SLH_DSA_SETS, pure
+// mode, each with the one digest RFC 9814 section 4 lists for it (SHA-512, or SHAKE256 with 512-bit output). The key's
+// AlgorithmIdentifier is the exact RFC 9909 section 3 identifier.
+export const SLH_DSA_TIMESTAMP = Object.freeze(Object.fromEntries(Object.entries(SLH_DSA_SETS).map(([type, set]) =>
+  [type, Object.freeze({...set, digestOid: set.digest === 'sha512' ? SHA512_OID : SHAKE256_OID})])));
 const SLH_DSA_KEYS = new Map(Object.values(SLH_DSA_TIMESTAMP).map(set => [set.oid, set.identifier]));
 const messageHash = (name, bytes) =>
   (name === 'shake256' ? createHash('shake256', {outputLength: 64}) : createHash(name)).update(bytes).digest();
@@ -309,7 +305,9 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
 
 export function tsaAuthority(tsa, issuer, policy, genTime) {
   if (tsa.sha256 !== policy.tsaSha256) bad('TIMESTAMP_TSA_NOT_ADMITTED');
-  admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', 'TIMESTAMP_TSA');
+  // ETSI TS 119 312 V2.1.1 Table A.9: with admitSlhDsa the TSA CA key may also be SLH-DSA. Only this link admits it.
+  admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', 'TIMESTAMP_TSA',
+    {admitSlhDsa: policy.admitSlhDsa === true});
   // Sections 4.3 and 6.3 read the TSA certificate's cRLDistributionPoints.
   rejectUnprocessedCritical(tsa, [certOID.basicConstraints, certOID.keyUsage, certOID.extendedKeyUsage,
     certOID.crlDistributionPoints, ...SUBJECT_EXTENSIONS], 'TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED');
@@ -358,11 +356,10 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   const signerInfos = children(expect(fields[at], 0x31));
   if (signerInfos.length !== 1) bad('TIMESTAMP_SIGNER_UNSUPPORTED');
   tsaAuthority(tsa, issuer, policy, info.genTime);
-  // RFC 9814 section 3: an SLH-DSA key's keyUsage holds no encipherment, key agreement or decipher use.
-  if (profile.kind === 'slhdsa') {
-    const usage = bitString(one(tsa.extensions.get(certOID.keyUsage).value, 0x03)).bytes;
-    if ((usage[0] & 0x39) !== 0 || ((usage[1] ?? 0) & 0x80) !== 0) bad('TIMESTAMP_TSA_KEY_USAGE');
-  }
+  // RFC 9909 section 6: an SLH-DSA key's keyUsage holds no encipherment, key agreement, encipherOnly or decipherOnly.
+  if (profile.kind === 'slhdsa' &&
+      slhDsaForbiddenUsage(bitString(one(tsa.extensions.get(certOID.keyUsage).value, 0x03)).bytes))
+    bad('TIMESTAMP_TSA_KEY_USAGE');
   if (info.tsaName && !info.tsaName.equals(tsa.subject))
     bad('TIMESTAMP_TSA_NAME_MISMATCH');
   const atsHashIndexDer = signerInfo(signerInfos[0], tsa, signedContent, admitAtsHashIndex, policy);
