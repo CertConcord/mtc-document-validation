@@ -4116,6 +4116,22 @@
     {"id":"ordinary-ocsp-responder-status-by-ml-dsa-65-crl-altered","expected":"REJECTED CRL_SIGNATURE_INVALID","component":"raw-mldsa-status-ordinary"},
     {"id":"ordinary-ocsp-responder-status-by-ecdsa-p256-crl","expected":"UNSUPPORTED CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mldsa-status-ordinary"},
     {"id":"tsa-path-ocsp-responder-status-by-ml-dsa-65-crl","expected":"PARSED","component":"raw-mldsa-status-ordinary"},
-    {"id":"tsa-path-ocsp-responder-status-by-ecdsa-p256-crl","expected":"THROWS CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mldsa-status-ordinary"}
+    {"id":"tsa-path-ocsp-responder-status-by-ecdsa-p256-crl","expected":"THROWS CRL_SIGNATURE_ALGORITHM_UNSUPPORTED","component":"raw-mldsa-status-ordinary"},
+    {"id":"mtc09-relative-mtc-tlog-format","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc09-landmark-format"},
+    {"id":"mtc09-relative-mtc-tlog-format-wrong-lf","expected":"MTC_LANDMARK_FORMAT","component":"raw-mtc09-landmark-format"},
+    {"id":"mtc09-relative-mtc-tlog-other-version","expected":"MTC_POLICY","component":"raw-mtc09-landmark-format"},
+    {"id":"mtc08-relative-mtc-tlog-format-refused","expected":"MTC_POLICY","component":"raw-mtc09-landmark-format"},
+    {"id":"mtc07-relative-mtc-tlog-format-refused","expected":"MTC_POLICY","component":"raw-mtc09-landmark-format"},
+    {"id":"mtc08-relative-mtc-08-format-still-ignored","expected":"RELATIVE_ISSUANCE_BOUND","component":"raw-mtc09-landmark-format"},
+    {"id":"editor-consistency-vector-0","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-1","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-2","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-3","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-4","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-5","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-consistency-vector-6","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-empty-tree-root-empty","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-empty-tree-root-other","expected":"MTC_CONSISTENCY","component":"raw-mtc-editor-consistency"},
+    {"id":"editor-empty-subtree-nonempty-tree-any-root","expected":"CONSISTENT","component":"raw-mtc-editor-consistency"}
   ]
 }

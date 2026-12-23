@@ -264,7 +264,7 @@ test('raw MTC issuance lists each counted Ed25519 cosignature', () => {
 // The key identifier rule of draft section 10 changes one more, note-wrong-key-id, and adds eight note cases.
 // The note path of the document entries adds its own cases and one null-policy note case.
 // The operator threshold, unavailable cosigner keys and later compromise add their own cases, and so do ML-DSA and
-// composite status signers on the ordinary path.
+// composite status signers on the ordinary path, the mtc-tlog landmark format name and the editor consistency vectors.
 test('only the declared expectations differ from main', () => {
   const from = 'ACTIVE_SUBTREE_SET_BOUND', to = 'MTC_ACTIVE_CLASSICAL_DEADLINE_NO_POE';
   const changed = Object.fromEntries(['active-five-equal-expiration-still-active',
@@ -287,7 +287,10 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mtc-spki-parameters-cases.json').cases.map(x => x.id),
     ...load('raw-mtc-optional-cosigner-cases.json').cases.map(x => x.id),
     ...load('raw-mtc-composite-mldsa-cases.json').cases.map(x => x.id),
-    ...load('raw-mldsa-status-ordinary-cases.json').cases.map(x => x.id)];
+    ...load('raw-mldsa-status-ordinary-cases.json').cases.map(x => x.id),
+    ...load('raw-mtc09-landmark-format-cases.json').cases.map(x => x.id),
+    ...load('raw-mtc-editor-consistency-cases.json').vectors.map(x => `editor-consistency-vector-${x.index}`),
+    ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id)];
   // An explicit id-sha512 in a CAdES ESSCertIDv2 is now accepted.
   const ess = {from: 'CADES_ALGORITHM', to: 'CADES_BOUND_CLAIMS'};
   const root = new URL('../', import.meta.url);

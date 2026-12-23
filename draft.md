@@ -13,7 +13,7 @@ MTC adds value to document signing only where an independent party can detect is
 - At least one cosigner MUST be operated independently of the CA, as a mirror or witness of its issuance log ([MTC] §5.3, §10.2). The cosigner that Geomys operates for TrustAsia's issuance logs, described in TrustAsia's IAB PQWS position paper [PQWS-TRUSTASIA], shows that such operators exist; that deployment is a TLS test deployment, and no document-signing deployment is claimed here.
 - Closed systems within a single jurisdiction, where the CA's audit record is the only party a relying party consults, are out of scope. They gain nothing from MTC that an ordinary certificate and audit log do not already provide.
 
-The selected MTC baseline is [draft-ietf-plants-merkle-tree-certs-08](https://www.ietf.org/archive/id/draft-ietf-plants-merkle-tree-certs-08.txt) ([MTC]) with [draft-ietf-tls-trust-anchor-ids-07](https://www.ietf.org/archive/id/draft-ietf-tls-trust-anchor-ids-07.txt). A deployment MUST select an exact MTC revision in its admitted policy (`mtcRevision` `07`, `08` or `09`), the verifier MUST capture that value once before applying representation-specific checks, and every MTC result MUST report it. Any other value is unsupported. Evidence admitted under one revision keeps that admission; an implementation that no longer supports a revision MUST NOT claim to have validated it under a successor. MTC verification steps are those of [MTC]; this draft does not restate them.
+The selected MTC baseline is [draft-ietf-plants-merkle-tree-certs-09](https://www.ietf.org/archive/id/draft-ietf-plants-merkle-tree-certs-09.txt) ([MTC]) with [draft-ietf-tls-trust-anchor-ids-08](https://www.ietf.org/archive/id/draft-ietf-tls-trust-anchor-ids-08.txt). A deployment MUST select an exact MTC revision in its admitted policy (`mtcRevision` `07`, `08` or `09`), the verifier MUST capture that value once before applying representation-specific checks, and every MTC result MUST report it. Any other value is unsupported. Evidence admitted under one revision keeps that admission; an implementation that no longer supports a revision MUST NOT claim to have validated it under a successor. MTC verification steps are those of [MTC]; this draft does not restate them.
 
 ## 2. Separate conclusions
 
@@ -107,7 +107,7 @@ Adversarial cases include missing proof material, archive-supplied trust, substi
 
 ## 12. References
 
-- [MTC] draft-ietf-plants-merkle-tree-certs-08.
+- [MTC] draft-ietf-plants-merkle-tree-certs-09.
 - [RFC5035] Enhanced Security Services (ESS) Update: Adding CertID Algorithm Agility.
 - [PQWS-TRUSTASIA] TrustAsia Technologies, "From End-to-End Test Deployment to Ecosystem Coordination: Lessons from Deploying Merkle Tree Certificates", IAB PQWS position paper, <https://www.ietf.org/slides/slides-pqws-s26-00.pdf>.
 - RFC 3161, RFC 4998, RFC 5280, RFC 6960; ETSI EN 319 102-1, EN 319 122-1, EN 319 142-1 and TS 119 182-1, as pinned in [sources.json](sources.json) and applied in the [implementation profile](profile.md).

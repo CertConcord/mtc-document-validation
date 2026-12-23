@@ -46,7 +46,11 @@ export function verifyMtcSubtreeConsistencyProof({start, end, treeSize,
   while (alignment < size) alignment *= 2;
   if (start % alignment !== 0) fail();
   if (start === end) {
-    if (proof.length || !subtreeHash.equals(hash(Buffer.alloc(0)))) fail();
+    const empty = hash(Buffer.alloc(0));
+    // The empty-tree root rule is from the editor's copy after MTC 09
+    // (merkle-tree-certs commit 8eb9d6b): if n is 0, root_hash is HASH().
+    if (proof.length || !subtreeHash.equals(empty) ||
+        (treeSize === 0 && !rootHash.equals(empty))) fail();
     return true;
   }
 

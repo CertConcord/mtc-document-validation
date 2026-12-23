@@ -680,6 +680,19 @@ assert.equal(mlDsaStatusCases.format,'original-mldsa-status-ordinary-cases-v1');
 assert(mlDsaStatusCases.testKeyException.every(x=>mlDsaStatusCases.cases.some(c=>c.id===x.id)&&x.reason));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mldsa-status-ordinary').map(x=>[x.id,x.expected]),
   mlDsaStatusCases.cases.map(x=>[x.id,x.expected]));
+const mtc09FormatCases=json('vectors/raw-mtc09-landmark-format-cases.json');
+assert.equal(mtc09FormatCases.format,'original-mtc09-landmark-format-cases-v1');
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc09-landmark-format').map(x=>[x.id,x.expected]),
+  mtc09FormatCases.cases.map(x=>[x.id,x.expected]));
+const editorConsistency=json('vectors/raw-mtc-editor-consistency-cases.json');
+assert.equal(editorConsistency.format,'editor-mtc-consistency-cases-v1');
+assert.equal(editorConsistency.source.sha256,json('sources.json').sources.find(x=>x.id==='mtcEditorConsistencyVectors').sha256);
+assert(editorConsistency.source.license.includes('Revised BSD'));
+assert(readFileSync(join(root,'LICENSES/BSD-3-Clause.txt'),'utf8').includes('IETF Trust'));
+assert(readFileSync(join(root,'NOTICE'),'utf8').includes(editorConsistency.source.sha256));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-mtc-editor-consistency').map(x=>[x.id,x.expected]),
+  [...editorConsistency.vectors.map(v=>[`editor-consistency-vector-${v.index}`,'CONSISTENT']),
+    ...editorConsistency.editorEmptyTree.cases.map(x=>[x.id,x.expected])]);
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
