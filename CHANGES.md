@@ -2,6 +2,14 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: unsigned certificates
+
+- The edition label is `draft-01`.
+- Every parsed certificate that names the RFC 9925 `id-alg-unsigned` algorithm in either signature field must name it without parameters in both and carry an empty signature value, else `CERT_MALFORMED` (profile section P1.2.18).
+- An unsigned MTC CA representation, with the subject or the `id-rdna-unsigned` placeholder as issuer, is admitted by `issuerSha256` as a signed one is, and a signed representation stays accepted.
+- In every role whose certificate is admitted by its hash the unsigned form keeps the signed form's result, and in every role where a signature on the certificate is verified it fails with that role's existing code.
+- Inputs whose result changed: an unsigned form with parameters, with only one of the two fields naming `id-alg-unsigned`, with a signature value that is not empty, or with unused bits, parsed before and is now `CERT_MALFORMED`; as an MTC CA representation such a form gave the signed form's result and is now `REJECTED` with `CERT_MALFORMED`.
+
 ## Draft 00 snapshot: holder-kept entries, documents and renewal
 
 - `assessHolderEvidence` (profile section P5.5) is new: for a holder who kept an entry, its inclusion proof and checkpoint, and possibly the document and blinding value the entry commits to, it returns separate `entry`, `document` and `succession` results and, for each supplied record, its decision and, per layer it binds, whether it supports that layer or its lifetime reason.

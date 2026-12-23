@@ -288,6 +288,33 @@ For a direct CRL, the implementation rejects any signed entry whose `revocationD
 
 Vectors: [original signed CRLs](vectors/raw-status-der.json) and [cases](vectors/raw-status-cases.json), with an admissible equal-second control and distinct signed future-date rejections for the target and an unrelated serial.
 
+#### P1.2.18. Unsigned certificates
+
+An RFC 9925 unsigned certificate names `id-alg-unsigned` in place of a signature algorithm. Every parsed certificate that names it in either signature field must name it, without parameters, in both, and carry a signature value that is a BIT STRING of length zero (RFC 9925, Section 3.1); any other form is `CERT_MALFORMED`. The issuer name is not read: the subject and the `id-rdna-unsigned` placeholder of Section 3.2 are both accepted. No new result code is defined; as Section 4 recommends, `id-alg-unsigned` is treated as a signature algorithm that verifies nothing.
+
+An unsigned certificate carries no integrity protection of its own. Where a certificate is admitted by an exact hash and its own signature is never read, the hash supplies that protection and the unsigned form keeps the result of the signed one; this is how an MTC CA representation, admitted by `issuerSha256`, may be unsigned while a signed one stays accepted. Where an entry verifies a signature on the certificate, the unsigned form fails that check with the role's existing code. An MTC certificate is proven by its MTCProof, so an unsigned one is not an MTC certificate. Each role has one case:
+
+| Role | Admitted by | Unsigned result |
+| --- | --- | --- |
+| Ordinary status target | signature of the admitted issuer | `TARGET_ISSUER_MISMATCH` |
+| Ordinary status issuer | `issuerSha256` | unchanged |
+| Indirect CRL issuer | `crlIssuerSha256` and the issuer's signature | `CRL_ISSUER_NOT_AUTHORIZED` |
+| Indirect CRL issuer on the MTC path | `crlIssuerSha256` and its MTCProof | `CRL_INDIRECT_UNSUPPORTED` |
+| CA's new-key CRL signer | `crlSignerSha256` | unchanged |
+| Indirect CRL issuer's new key | `crlIssuerSignerSha256` | unchanged |
+| CA's new OCSP key | `ocspSignerSha256` | unchanged |
+| Delegated responder | signature of the issuer or its new OCSP key | `RESPONDER_NOT_DELEGATED` |
+| Delegated responder on the MTC path | its MTCProof | `OCSP_RESPONDER_CERT_UNSUPPORTED` |
+| MTC CA representation | `issuerSha256` | unchanged |
+| MTC target | its MTCProof | `MTC_CERTIFICATE` |
+| TSA certificate (profile section P4.1) | `tsaSha256` and the TSA issuer's signature | `TARGET_ISSUER_MISMATCH` |
+| TSA issuer | `issuerSha256` of the timestamp policy | unchanged |
+| TSA certificate and issuer in a TSA retirement (profile section P4.3) | as in the timestamp, which is checked first | as in the timestamp |
+
+The other places that parse a certificate only select or compare: the `tsaStatus` of an archive timestamp in profile section P6.3 reads the certificates its timestamps admitted, and certificates carried in a signature are compared byte for byte with the admitted ones.
+
+Vectors: [unsigned certificate corpus](vectors/raw-mtc-unsigned-ca.json), derived without signing from frozen certificates, its [generator](tools/mtc-unsigned-ca-corpus.mjs) and [cases](vectors/raw-mtc-unsigned-ca-cases.json), with the malformed forms on the MTC CA representation.
+
 ## P2. Original signed authority-source claims
 
 An application may select this source-claim profile for issuer appointment and for authorization of one document action. Its records are CertConcord records, not MTC, OCSP, CRL or AdES wire objects, and `ALLOW` does not represent the signer's intent.

@@ -145,6 +145,8 @@ const COMPOSITE_UNSUPPORTED = 'composite ML-DSA combination not supported';
 // X509Certificate.verify that records the issuer's classical signature over the certificate. An issuer with a composite
 // key verifies the certificate only under its own composite algorithm, named in both signature fields.
 export function x509Verified(role, cert, issuer) {
+  // RFC 9925 section 4: an unsigned certificate (whose form certificate() has checked) is never verified by a key.
+  if (outerSignatureAlgorithm(cert.encoded).equals(UNSIGNED_IDENTIFIER)) return false;
   let composite;
   try { composite = compositeCertificateKey(issuer, COMPOSITE_UNSUPPORTED); }
   catch (error) {
@@ -322,6 +324,11 @@ export function assertTimestampDelay(claimedSeconds, delaySeconds, upperMicros) 
 // The ML-DSA rows of MTC_ALGORITHMS: OID to the exact AlgorithmIdentifier bytes.
 const ML_DSA_IDENTIFIERS = new Map(Object.entries(MTC_ALGORITHMS).filter(([type]) => type.startsWith('ml-dsa-'))
   .map(([, a]) => [a.oid, Buffer.from(a.identifierHex, 'hex')]));
+// RFC 9925 id-alg-unsigned (1.3.6.1.5.5.7.6.36), its AlgorithmIdentifier without parameters, and the zero-length
+// BIT STRING that stands in for the signature.
+const UNSIGNED_OID = '1.3.6.1.5.5.7.6.36';
+const UNSIGNED_IDENTIFIER = Buffer.from('300a06082b06010505070624', 'hex');
+const EMPTY_BIT_STRING = Buffer.from('030100', 'hex');
 const KEY_OID = {ed25519: '1.3.101.112', rsa: '1.2.840.113549.1.1.1', ec: '1.2.840.10045.2.1'};
 const IMPLEMENTED_CURVES = new Set(['1.2.840.10045.3.1.7', '1.3.132.0.34', '1.3.132.0.35']);
 // The key of a certificate, read where it is used. A key of an implemented algorithm (Ed25519, ML-DSA-44, 65 or 87,
@@ -390,6 +397,13 @@ export function certificate(bytes) {
   const fields = [parts[1], innerAlgorithm];
   if (fields.some(f => ML_DSA_IDENTIFIERS.has(algorithmOid(f))) &&
       !(raw(parts[1]).equals(raw(innerAlgorithm)) && raw(parts[1]).equals(ML_DSA_IDENTIFIERS.get(algorithmOid(parts[1])) ?? Buffer.alloc(0))))
+    bad('CERT_MALFORMED');
+  // RFC 9925 section 3.1: when either signature field names id-alg-unsigned, both are its exact identifier, without
+  // parameters, and the signature value is a BIT STRING of length zero. Such a certificate carries no signature, so
+  // no key verifies it (section 4); it can only be admitted by its hash.
+  if (fields.some(f => algorithmOid(f) === UNSIGNED_OID) &&
+      !(raw(parts[1]).equals(UNSIGNED_IDENTIFIER) && raw(innerAlgorithm).equals(UNSIGNED_IDENTIFIER) &&
+        raw(parts[2]).equals(EMPTY_BIT_STRING)))
     bad('CERT_MALFORMED');
   const keyAlgorithm = ML_DSA_IDENTIFIERS.get(algorithmOid(spki[0]));
   if (keyAlgorithm && !raw(spki[0]).equals(keyAlgorithm)) bad('CERT_MALFORMED');

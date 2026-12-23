@@ -1,4 +1,4 @@
-# MTC Document Validation — draft 00
+# MTC Document Validation — draft 01
 
 Status: independent application draft. Normative keywords describe this proposed profile, not additional requirements of the IETF MTC specification. This text is the normative core. The reference implementation's choices, inputs, result codes and test corpora are described in the [implementation profile](profile.md), which cites the RFCs, ETSI standards and MTC drafts it implements and is not itself normative.
 

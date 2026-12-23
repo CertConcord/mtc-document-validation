@@ -2,7 +2,7 @@
 
 Long-term validation requirements for documents signed using Merkle Tree Certificates in multi-party ecosystems with an independently operated cosigner.
 
-**Draft 00.** The edition advances only when the CertConcord framework selects a new revision of this component, not with each pull request. Vector files keep their bytes, so a label or covered text inside one may carry a number from an older numbering.
+**Draft 01.** The edition advances only when the CertConcord framework selects a new revision of this component, not with each pull request. Vector files keep their bytes, so a label or covered text inside one may carry a number from an older numbering.
 
 [Draft](draft.md) is the normative core: the MTC-specific requirements, their scope and deployment preconditions. The [implementation profile](profile.md) is implementation configuration, not a specification: it records the reference implementation's choices, inputs, result codes and corpora, and cites the RFCs, ETSI standards and MTC drafts for everything they define. [Sources](sources.json) pins the upstream documents. [Cases](cases.json) identifies the positive and negative evaluation cases. The corpora described below are test material for the profile.
 

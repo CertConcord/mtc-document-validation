@@ -705,6 +705,16 @@ assert(holderCases.cases.every(x=>(x.expectedError===undefined)!==(x.expected===
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='holder-evidence').map(x=>[x.id,x.expected]),
   holderCases.cases.map(x=>[x.id,x.expectedError??[x.expected.entry,x.expected.document,
     ...(x.expected.succession?[x.expected.succession]:[])].join('/')]));
+const unsignedCorpus=json('vectors/raw-mtc-unsigned-ca.json');
+const unsignedCases=json('vectors/raw-mtc-unsigned-ca-cases.json');
+assert.equal(unsignedCorpus.format,'original-mtc-unsigned-ca-corpus-v1');
+assert.equal(unsignedCases.format,'original-mtc-unsigned-ca-cases-v1');
+assert(Object.values(unsignedCorpus.objects).every(x=>/^vectors\/[a-z0-9-]+\.json#[a-z0-9-]+$/.test(x.from)&&
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+assert([...unsignedCases.formCases,...unsignedCases.roleCases].every(x=>unsignedCorpus.objects[x.certificate]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='unsigned-certificate').map(x=>[x.id,x.expected]),
+  [...unsignedCases.formCases.map(x=>[x.id,x.expected]),
+    ...unsignedCases.roleCases.map(x=>[x.id,x.expected.filter(Boolean).join('/')])]);
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
