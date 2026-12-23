@@ -607,9 +607,10 @@ export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
 
 // statusChecked: the responder's own status was shown by the CA's CRL (RFC 6960 section 4.2.2.2.1), so
 // id-pkix-ocsp-nocheck is not required.
-export function admittedResponder(responder, issuer, producedAt, statusChecked = false) {
+// admitSlhDsa: only the TSA retirement OCSP source passes it, when the delegate's issuer is the admitted SLH-DSA TSA CA.
+export function admittedResponder(responder, issuer, producedAt, statusChecked = false, {admitSlhDsa = false} = {}) {
   if (!responder.issuer.equals(issuer.subject)) bad('RESPONDER_NOT_DELEGATED');
-  try { if (!x509Verified('responder-certificate', responder, issuer)) bad('RESPONDER_NOT_DELEGATED'); }
+  try { if (!x509Verified('responder-certificate', responder, issuer, {admitSlhDsa})) bad('RESPONDER_NOT_DELEGATED'); }
   catch (error) {
     if (error instanceof DerError) throw error;
     bad('RESPONDER_CERT_SIGNATURE_UNSUPPORTED');

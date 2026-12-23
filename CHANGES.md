@@ -2,6 +2,12 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA TSA CA OCSP
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa`, the OCSP source of TSA retirement (profile section P4.3) verifies the TSA certificate and reads responses that an SLH-DSA TSA CA signs itself, in pure mode under RFC 9909, or that a carried delegated responder it certifies signs. Rollover signers, SLH-DSA delegate keys, archive TSA status and other paths do not read them.
+- No merged result changed, without the option or with it.
+
 ## Draft 01 snapshot: SLH-DSA TSA CA CRLs
 
 - The edition label stays `draft-01`.

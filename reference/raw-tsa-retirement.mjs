@@ -217,10 +217,11 @@ const OCSP_CODES = {OCSP_TARGET_NOT_FOUND: 'TSA_OCSP_TARGET_NOT_FOUND',
 // After a rollover the issuer's admitted new key is tried after the old key and before any carried
 // delegate, selected with the TSA path's profile; when it signed the response its own result stands. A delegate may
 // have been issued by either key, and neither CA key is a delegate.
-function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = undefined) {
+// slhDsaCa: the issuer object when the policy admits an SLH-DSA TSA CA key; parseOcsp applies it to that object only.
+function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = undefined, slhDsaCa = null) {
   const attempt = (responderDer, direct = false) => {
     try {
-      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true,
+      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true, slhDsaCa,
         ...(ocspSigner && (direct || responderDer !== undefined) ? {ocspSigner} : {})})};
     } catch (error) {
       if (error instanceof DerError) return {error: error.code};
@@ -272,11 +273,13 @@ function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer
     const target = certificate(tsaDer);
     noRevocation = noRevocationAvailable(target, 'TSA');
     const issuer = certificate(issuerDer);
-    if (!target.issuer.equals(issuer.subject) || !x509Verified('tsa-certificate', target, issuer))
+    const slhDsaCa = timestampPolicy.admitSlhDsa === true ? issuer : null;
+    if (!target.issuer.equals(issuer.subject) ||
+        !x509Verified('tsa-certificate', target, issuer, {admitSlhDsa: slhDsaCa !== null}))
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     const ocspSigner = ocspSignerDer === undefined ? null
       : admitOcspSigner(certificate(ocspSignerDer), issuer, sourcePolicy.ocspSignerSha256);
-    response = selectOcsp(ocspDer, target, issuer, ocspSigner, ocspSignerDer);
+    response = selectOcsp(ocspDer, target, issuer, ocspSigner, ocspSignerDer, slhDsaCa);
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED';

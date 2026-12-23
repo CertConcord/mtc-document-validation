@@ -1,7 +1,7 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
   noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified,
-  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite} from './cert-der.mjs';
+  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
@@ -224,8 +224,8 @@ export function assertOcspSigningUsage(signer) {
   if (!keyUsageBit(signer, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
 }
 
-const signedBy = (cert, issuer) => {
-  try { return x509Verified('certificate', cert, issuer); }
+const signedBy = (cert, issuer, admitSlhDsa = false) => {
+  try { return x509Verified('certificate', cert, issuer, {admitSlhDsa}); }
   catch (error) { if (error?.code === CLASSICAL_ALGORITHM_UNSUPPORTED) throw error; return false; }
 };
 const keyUsageBit = (cert, mask) => {
@@ -282,12 +282,15 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // target is accepted and every one is returned in targetResponses.
 // mtcResponder (section 3.2): on the direct MTC path, responderDer is a delegated responder whose MTC
 // certificate the caller has already proven under the admitted issuance policy.
+// slhDsaCa (section 4.3, OCSP source with admitSlhDsa): the TSA CA certificate object whose SLH-DSA key is admitted. It
+// applies only when it is the issuer object itself, never to ocspSigner or a delegate, and never on the direct MTC CA path.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
-  ocspSigner = null}) {
+  ocspSigner = null, slhDsaCa = null}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
+  const slhDsaAdmitted = cert => !directMtcCa && slhDsaCa != null && slhDsaCa === issuer && cert === slhDsaCa;
   if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -305,10 +308,13 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const basic = children(one(content(expect(responseBytes[1], 0x04)), 0x30));
   if (basic.length < 3 || basic.length > 4) bad('DER_MALFORMED');
   const signerCert = responderDer ? certificate(responderDer) : caSigner;
-  const composite = ocspCompositeKey(signerCert, basic[1], directMtcCa);
-  const signerKey = composite ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  const profile = composite ? {digest: null, ecdsa: false, rsaKey: false} : ocspSignatureProfile(signerKey, basic[1],
-    {directMtcCa, mlDsaIssuer});
+  // RFC 9909: a response the admitted SLH-DSA CA signs itself names its key's exact identifier, without parameters.
+  const slhDsa = slhDsaAdmitted(signerCert) ? slhDsaKeySet(signerCert) : null;
+  const composite = slhDsa ? null : ocspCompositeKey(signerCert, basic[1], directMtcCa);
+  const signerKey = composite || slhDsa ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const pure = {digest: null, ecdsa: false, rsaKey: false};
+  const profile = slhDsa ? (raw(basic[1]).equals(slhDsa.identifier) ? pure : null)
+    : composite ? pure : ocspSignatureProfile(signerKey, basic[1], {directMtcCa, mlDsaIssuer});
   if (!profile) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
   const signature = bitString(basic[2]);
@@ -339,7 +345,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
   // new key then needs keyCertSign, and the delegate's CRL is read under it with cRLSign and the new-key signer AKI rule.
   let delegateIssuer = issuer;
-  if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer) && signedBy(signer, ocspSigner)) {
+  // Only the admitted SLH-DSA CA object verifies a delegate's certificate under an SLH-DSA key; ocspSigner never does.
+  if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer, slhDsaAdmitted(issuer)) &&
+      signedBy(signer, ocspSigner)) {
     delegateIssuer = ocspSigner;
     if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
     // A key that signs a certificate is a CA key (RFC 5280 section 6.1.4 (k)).
@@ -348,12 +356,18 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   }
   if (responderDer && responderCrl)
     responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
-  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt, responderCrl !== null);
+  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
+    responderCrl !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaAdmitted(delegateIssuer)}]));
   if (profile.rsaKey && signerKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
-    if (composite) {
+    if (slhDsa) {
+      // Pure SLH-DSA over ResponseData with the empty context; no classical record.
+      if (!verify(null, signed, signerCert.x509.publicKey, signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
+      // RFC 5280 section 4.2.1.3: the CA key signs the response itself only with digitalSignature.
+      if (!keyUsageBit(signerCert, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
+    } else if (composite) {
       if (!compositeVerify(composite, signed, signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
       noteComposite(composite.algorithm, 'ocsp', signature.bytes, signer);
     } else if (!verifyNoted('ocsp', profile.digest, signed,
