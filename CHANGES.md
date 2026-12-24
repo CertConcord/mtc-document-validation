@@ -2,12 +2,14 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
-## Draft 01 snapshot: SLH-DSA rollover signers
+## Draft 01 snapshot: key-rollover signers of TSA CAs
 
 - The edition label stays `draft-01`.
-- With `admitSlhDsa`, when the admitted TSA CA key is one of the eight SLH-DSA sets of profile section P4.1, the pinned key-rollover signer of TSA retirement (section P4.3) may hold a key of one of those sets, for the CRL source and the OCSP source, and a delegated responder that signer certificate itself issued may hold one too. The signer's keyUsage holds none of the bits of RFC 9909 section 6, as for the CA. Every other rollover rule is unchanged, the old and new keys may be of different sets, and under an ML-DSA, composite or classical CA such a signer is still refused. Archive TSA status reads no rollover signer.
+- With `admitSlhDsa`, when the admitted TSA CA key is one of the eight SLH-DSA sets of profile section P4.1, the pinned key-rollover signer of TSA retirement (section P4.3) may hold a key of one of those sets, for the CRL source and the OCSP source, and a delegated responder that signer certificate itself issued may hold one too. The signer's keyUsage holds none of the bits of RFC 9909 section 6, as for the CA. Every other rollover rule is unchanged, the old and new keys may be of different sets, and under an ML-DSA, composite or classical CA such a signer is still refused.
 - Three merged cases change: `slh-dsa-crl-rollover-slh-dsa-signer` (it was `UNSUPPORTED/CRL_SIGNATURE_ALGORITHM_UNSUPPORTED`), `slh-dsa-ocsp-rollover-slh-dsa-signer-direct` (it was `REJECTED/TSA_OCSP_RESPONDER`) and `slh-dsa-ocsp-rollover-slh-dsa-signer-delegate` (it was `UNSUPPORTED/MTC_CLASSICAL_ALGORITHM_UNSUPPORTED`) are now `BOUNDED_PRE_REVOCATION_CLAIM`; only their expected values changed, not the corpora.
 - Without the option no other merged result changed; with it, no merged result under an ML-DSA or classical CA changed.
+- Archive TSA status (section P6.3) reads the CRLs and OCSP responses of a key-rollover signer that an admitted signature or archive TSA entry carries (`crlSignerDer`, `ocspSignerDer`) and pins in its policy (`crlSignerSha256`, `ocspSignerSha256`), and the delegated responders that signer issued, after every present reading. A signer of an entry that accepted a token is admitted as on TSA retirement, and a fault of the signer refuses the result with retirement's code. Signers come only from the accepted entries of the TSA.
+- Reading a signer in archive TSA status changed no merged result.
 
 ## Draft 01 snapshot: SLH-DSA OCSP delegate keys
 

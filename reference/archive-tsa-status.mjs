@@ -1,7 +1,7 @@
-import {certificate, slhDsaKeySet} from './cert-der.mjs';
-import {parseCrl} from './crl-der.mjs';
-import {carriedDelegates, parseOcsp} from './ocsp-der.mjs';
-import {DerError} from './der.mjs';
+import {certificate, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
+import {admitCrlSigner, assertCrlSignerAki, crlSignedBy, parseCrl} from './crl-der.mjs';
+import {admitOcspSigner, assertOcspSigningUsage, carriedDelegates, ocspSignedBy, parseOcsp} from './ocsp-der.mjs';
+import {DerError, bitString, one} from './der.mjs';
 
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
 // verifies under an admitted archive TSA's issuer is evidence about that TSA,
@@ -16,21 +16,59 @@ import {DerError} from './der.mjs';
 // the first entry's issuer as before, then under each such issuer in entry order, and counts under the
 // first reading it verifies under. An ML-DSA or classical issuer adds no reading, so the option leaves
 // its results unchanged.
-function readings(a, issuer) {
-  const list = [{issuer, slhDsaCa: null}];
+// Section 6.3 with sections P1.2.6 and P4.3: an accepted entry may carry the certificate of its issuer's key-rollover signer,
+// crlSignerDer for CRLs and ocspSignerDer for OCSP responses, admitted by the hash its policy names (crlSignerSha256,
+// ocspSignerSha256) under the same rules as on TSA retirement (admitCrlSigner, admitOcspSigner) against that entry's issuer
+// certificate. The signer is the relying party's own input: where retirement refuses because of its signer, this step
+// refuses with the same code (a member without its pin is not admitted), and where retirement selects no record, no
+// record counts. An SLH-DSA signer needs an SLH-DSA key of that issuer (otherwise a CRL signer is
+// CRL_SIGNATURE_ALGORITHM_UNSUPPORTED and an OCSP signer adds no reading), admitSlhDsa (MTC_CLASSICAL_ALGORITHM_UNSUPPORTED)
+// and a keyUsage without the bits of RFC 9909 section 6 (ISSUER_USAGE_UNPROVEN). Each admitted signer adds a reading after
+// all the readings above, in entry order, so a record that verifies today counts as it does today. Signers come only from
+// the accepted entries, so an archive entry no archive timestamp used gives none and is not checked, and a TSA never reads
+// another entry's signer. Its records are negative evidence as the others are.
+export function readings(a, issuer) {
+  const list = [{issuer, slhDsaCa: null, crl: true, ocsp: true}];
   const seen = [];
   for (const e of a.accepted ?? [a]) {
     if (e?.policy?.admitSlhDsa !== true || !Buffer.isBuffer(e.issuerDer) || seen.some(d => d.equals(e.issuerDer))) continue;
     seen.push(e.issuerDer);
     try {
       const own = e.issuerDer.equals(a.issuerDer) ? issuer : certificate(e.issuerDer);
-      if (slhDsaKeySet(own)) list.push({issuer: own, slhDsaCa: own});
+      if (slhDsaKeySet(own)) list.push({issuer: own, slhDsaCa: own, crl: true, ocsp: true});
     } catch (error) {
       if (!(error instanceof DerError)) throw error;
     }
   }
+  for (const e of a.accepted ?? [a]) {
+    for (const [field, pin, admit, kind] of [['crlSignerDer', 'crlSignerSha256', admitCrlSigner, 'crl'],
+      ['ocspSignerDer', 'ocspSignerSha256', admitOcspSigner, 'ocsp']]) {
+      if (e?.[field] === undefined) continue;
+      if (!Buffer.isBuffer(e[field]) || !Buffer.isBuffer(e.issuerDer))
+        throw new DerError(kind === 'crl' ? 'CRL_SIGNER_NOT_ADMITTED' : 'OCSP_SIGNER_NOT_ADMITTED');
+      const own = e.issuerDer.equals(a.issuerDer) ? issuer : certificate(e.issuerDer);
+      const signer = admit(certificate(e[field]), own, e.policy?.[pin]);
+      let slhDsaCa = null, slhDsaSigner = null;
+      if (slhDsaKeySet(signer) !== null) {
+        if (slhDsaKeySet(own) === null) {
+          if (kind === 'crl') throw new DerError('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+          continue;
+        }
+        if (e.policy?.admitSlhDsa !== true) throw new DerError('MTC_CLASSICAL_ALGORITHM_UNSUPPORTED');
+        const usage = signer.extensions.get('2.5.29.15');
+        if (usage && slhDsaForbiddenUsage(bitString(one(usage.value, 0x03)).bytes)) throw new DerError('ISSUER_USAGE_UNPROVEN');
+        slhDsaCa = own;
+        slhDsaSigner = signer;
+      }
+      list.push({issuer: own, signer, signerDer: e[field], slhDsaCa, slhDsaSigner, crl: kind === 'crl', ocsp: kind === 'ocsp'});
+    }
+  }
   return list;
 }
+
+// The signer's own faults for a record its key verifies (sections P1.2.6 and P4.3): refused, never dropped.
+const CRL_SIGNER_FAULTS = ['CRL_SIGNER_AKI', 'CRL_SIGNING_KEY_USAGE'];
+const OCSP_SIGNER_FAULTS = ['OCSP_SIGNER_KEY_USAGE', 'OCSP_SIGNER_CA_CONSTRAINT'];
 
 function revocations(admitted, crls, ocsps) {
   return admitted.map(a => {
@@ -45,16 +83,24 @@ function revocations(admitted, crls, ocsps) {
     const views = readings(a, issuer);
     let found = crls.flatMap(der => {
       for (const view of views) {
+        if (!view.crl) continue;
         try {
-          const crl = parseCrl({recordDer: der, target, issuer: view.issuer, allowNoDistributionPoint: true,
-            ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true, slhDsaCa: view.slhDsaCa});
+          // A signer's reading counts only a CRL its key verifies, which then meets the CRL_SIGNER_AKI rule and cRLSign.
+          if (view.signer) {
+            if (!crlSignedBy(der, view.signer, {mlDsaIssuer: true, slhDsaCa: view.slhDsaSigner})) continue;
+            assertCrlSignerAki(der, view.signer);
+          }
+          const crl = parseCrl({recordDer: der, target, issuer: view.signer ?? view.issuer, allowNoDistributionPoint: true,
+            ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true,
+            slhDsaCa: view.signer ? view.slhDsaSigner : view.slhDsaCa});
           // Every entry the CRL lists for the serial counts (targetEntries).
           return crl.hasFutureRevocation ? [] : crl.targetEntries;
         } catch (error) {
           // A revocation group the reference cannot evaluate or a crlScope is refused, never dropped
           // with its CRL.
           if (error instanceof DerError &&
-              !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code))
+              !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code) &&
+              !(view.signer && CRL_SIGNER_FAULTS.includes(error.code)))
             continue;
           throw error;
         }
@@ -64,18 +110,28 @@ function revocations(admitted, crls, ocsps) {
     // Signed by the issuer itself, or by a delegated responder whose certificate the
     // response carries and the issuer authorized (RFC 6960 section 4.2.2.2).
     // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
+    // A signer's reading: a response it signs itself needs digitalSignature; a carried delegate may be one it issued,
+    // and neither CA key is a delegate.
     const attempt = (der, responderDer, view) => {
+      // A response the signer's key verifies needs its digitalSignature (OCSP_SIGNING_KEY_USAGE).
+      if (view.signer && responderDer === undefined) {
+        if (!ocspSignedBy(der, view.signerDer, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaSigner?.sha256})) return null;
+        assertOcspSigningUsage(view.signer);
+      }
       try {
+        if (view.signer && responderDer !== undefined &&
+            [view.issuer.spkiDer, view.signer.spkiDer].some(k => certificate(responderDer).spkiDer.equals(k))) return null;
         return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true,
-          slhDsaCa: view.slhDsaCa});
+          slhDsaCa: view.slhDsaCa, ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
       } catch (error) {
-        if (!(error instanceof DerError)) throw error;
+        if (!(error instanceof DerError) || (view.signer && OCSP_SIGNER_FAULTS.includes(error.code))) throw error;
         return null;
       }
     };
     for (const der of ocsps) {
       let r = null;
       for (const view of views) {
+        if (!view.ocsp) continue;
         r = attempt(der, undefined, view) ?? carriedDelegates(der, c => attempt(der, c, view), Boolean).selected;
         if (r) break;
       }

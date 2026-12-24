@@ -303,9 +303,8 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
 // target's issuer. Its IDP must set indirectCRL, the target's distribution point must name it in cRLIssuer,
 // and only entries whose certificateIssuer, carried over from the entries before them and initially the CRL
 // issuer itself, is the target's issuer are about the target.
-// slhDsaCa: the SLH-DSA TSA CA certificate, or its SLH-DSA rollover signer, that the TSA retirement path admitted
-// (raw-tsa-retirement.mjs); see
-// slhDsaCrlVerified.
+// slhDsaCa: the SLH-DSA TSA CA certificate, or its SLH-DSA rollover signer, that TSA retirement
+// (raw-tsa-retirement.mjs) or archive TSA status (archive-tsa-status.mjs) admitted; see slhDsaCrlVerified.
 export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
   negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false, slhDsaCa = null}) {
@@ -500,8 +499,9 @@ export function assertCrlSignerAki(recordDer, signer, code = 'CRL_SIGNER_AKI') {
   if (aki && (!ski || !Buffer.from(content(one(ski.value, 0x04))).equals(aki))) bad(code);
 }
 
-// A CRL signed with an SLH-DSA key (FIPS 205) is read only under slhDsaCa, the certificate object the TSA retirement
-// path admits with the SLH-DSA option (the TSA CA, or under an SLH-DSA CA key its admitted SLH-DSA rollover signer), and
+// A CRL signed with an SLH-DSA key (FIPS 205) is read only under slhDsaCa, the certificate object that TSA
+// retirement or archive TSA status admits with the SLH-DSA option (the TSA CA, or under an SLH-DSA CA key its admitted
+// SLH-DSA rollover signer), and
 // only when cert is that same certificate: never an indirect CRL issuer or the CA of any other path. Its set, or null, which leaves the general profile (it refuses
 // SLH-DSA).
 const slhDsaCrlSet = (cert, slhDsaCa) => (slhDsaCa != null && cert === slhDsaCa ? slhDsaKeySet(cert) : null);

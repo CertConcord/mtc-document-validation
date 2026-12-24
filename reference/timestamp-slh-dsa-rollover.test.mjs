@@ -63,7 +63,7 @@ function cases(corpus, vectors) {
   }
   for (const vector of vectors.cases) test(vector.id, () => {
     if (vector.format === 'archive') {
-      // Section 6.3 reads no rollover signer: a response that signer signs is not evidence about the TSA.
+      // The entry carries no signer member, so section 6.3 has no reading under the signer's key and its response does not count.
       const r = archiveTsaStatus({admitted: [entry(vector.tsa, vector.admit)], crls: [],
         ocsps: [b64(corpus.ocsp[vector.ocsp].base64)], stamps: [{tsa: 0, lowerMicros: GEN_TIME, upperMicros: GEN_TIME + 1000000n}]});
       assert.equal(r.statuses[0].tsaStatus, vector.expected);

@@ -846,6 +846,19 @@ assert(slhRolloverExtraCases.cases.every(x=>x.format==='retirement'&&slhRollover
   (x.ocsp===undefined||slhRolloverExtra.ocsp[x.ocsp])&&slhRolloverExtra.signers[x.signer]));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-rollover').map(x=>[x.id,x.expected]),
   [...slhRolloverCases.cases,...slhRolloverExtraCases.cases].map(x=>[x.id,x.expected]));
+const archiveRollover=json('vectors/raw-timestamp-archive-rollover.json');
+const archiveRolloverCases=json('vectors/raw-timestamp-archive-rollover-cases.json');
+assert.equal(archiveRollover.format,'original-timestamp-archive-rollover-corpus-v1');
+assert.equal(archiveRolloverCases.format,'original-timestamp-archive-rollover-cases-v1');
+assert.equal(archiveRolloverCases.corpus,'vectors/raw-timestamp-archive-rollover.json');
+assert(['cas','tsas','signers','delegates','crls','ocsp'].flatMap(k=>Object.values(archiveRollover[k]))
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(archiveRolloverCases.cases.every(x=>['archive','chain','format','ers','merged'].includes(x.mode)&&
+  x.crls.every(id=>archiveRollover.crls[id])&&x.ocsps.every(id=>archiveRollover.ocsp[id])&&
+  [...x.entries,...(x.signature?[x.signature]:[])].every(e=>archiveRollover.tsas[e.tsa]&&
+    [e.crlSigner,e.ocspSigner,e.pin].every(s=>s==null||archiveRollover.signers[s]))));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='archive-tsa-rollover').map(x=>[x.id,x.expected]),
+  archiveRolloverCases.cases.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');

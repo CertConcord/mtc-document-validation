@@ -90,9 +90,9 @@ test('parseOcsp admits an SLH-DSA CA only as the certificate object it is given'
   assert.equal(read(notCarried, {slhDsaCa: caOf(S), responderDer: delegate}), 'MTC_CLASSICAL_ALGORITHM_UNSUPPORTED');
 });
 
-// ocspSignedBy takes no admission: on the TSA retirement path it is called only for the rollover signer, and the MTC
-// status paths call it for their own issuers and delegates. Called with the SLH-DSA CA itself it finds no signer, on
-// every path, as on main.
+// ocspSignedBy reads an SLH-DSA key only for the rollover signer that slhDsaSigner names: TSA retirement and archive TSA
+// status call it for that signer, and the MTC status paths for their own issuers and delegates. Called with the SLH-DSA CA
+// itself and without slhDsaSigner it finds no signer, on every path.
 test('ocspSignedBy reads no SLH-DSA CA response', () => {
   const caDer = b64(corpus.cas[S].base64);
   for (const id of [`${S}/revoked-after`, `${S}/good`, `${F}/revoked-after`])
@@ -103,9 +103,9 @@ test('ocspSignedBy reads no SLH-DSA CA response', () => {
     {mlDsaIssuer: true}), true);
 });
 
-// The admission never passes to the key-rollover signer: an SLH-DSA signer's response is not read, and a delegate it
-// certifies is not admitted, even when the caller names that signer as the admitted object.
-test('parseOcsp gives the SLH-DSA admission to no rollover signer', () => {
+// slhDsaCa alone never admits the key-rollover signer's SLH-DSA key: without slhDsaSigner that signer's response is not
+// read, even when the caller names the signer as slhDsaCa.
+test('parseOcsp does not pass the SLH-DSA CA admission to a rollover signer', () => {
   const ca = caOf(S), target = tsaOf(S);
   const slhSigner = certificate(b64(corpus.signers[`${S}/${S}`].base64));
   const read = (recordDer, more) => code(() => parseOcsp({recordDer, target, issuer: ca, mlDsaIssuer: true, ...more}).status);

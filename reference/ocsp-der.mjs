@@ -180,8 +180,9 @@ function ocspCompositeKey(signer, algorithmNode, directMtcCa) {
 // Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under a profile that
 // ocspSignatureProfile admits on that path; false for anything else. It decides only which
 // carried certificate signed the record; every other rule is checked when that certificate is used.
-// path.slhDsaSigner: the certificate hash of an admitted SLH-DSA rollover signer (raw-tsa-retirement.mjs); only that
-// certificate is read under its SLH-DSA key, with the exact identifier of its set, as parseOcsp reads it.
+// path.slhDsaSigner: the certificate hash of an admitted SLH-DSA rollover signer (raw-tsa-retirement.mjs,
+// archive-tsa-status.mjs); only that certificate is read under its SLH-DSA key, with the exact identifier of its set, as
+// parseOcsp reads it.
 export function ocspSignedBy(recordDer, certificateDer, path = {}) {
   try {
     const outer = children(one(Buffer.from(recordDer), 0x30));
@@ -291,9 +292,9 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // slhDsaCa (section 4.3, OCSP source with admitSlhDsa): the TSA CA certificate object whose SLH-DSA key is admitted. It
 // applies only when it is the issuer object itself, never to ocspSigner, and never on the direct MTC CA path; a delegate
 // that object itself certified may then hold an SLH-DSA key too.
-// slhDsaSigner: the admitted key-rollover signer whose SLH-DSA key raw-tsa-retirement.mjs admits under that CA. It applies
-// only when it is ocspSigner itself and slhDsaCa applies; a delegate that signer itself certified may then hold an
-// SLH-DSA key too.
+// slhDsaSigner: the admitted key-rollover signer whose SLH-DSA key raw-tsa-retirement.mjs or archive-tsa-status.mjs
+// admits under that CA. It applies only when it is ocspSigner itself and slhDsaCa applies; a delegate that signer itself
+// certified may then hold an SLH-DSA key too.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
   ocspSigner = null, slhDsaCa = null, slhDsaSigner = null}) {
