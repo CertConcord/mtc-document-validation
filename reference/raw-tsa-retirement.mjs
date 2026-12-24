@@ -1,7 +1,8 @@
-import {certificate, classicalEntry, digest, noRevocationAvailable, OID, x509Verified} from './cert-der.mjs';
+import {certificate, classicalEntry, digest, noRevocationAvailable, OID, slhDsaForbiddenUsage, slhDsaKeySet, x509Verified}
+  from './cert-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer} from './crl-der.mjs';
 import {carriedDelegates, parseOcsp, ocspSignedBy, admitOcspSigner, assertOcspSigningUsage} from './ocsp-der.mjs';
-import {DerError} from './der.mjs';
+import {DerError, bitString, one} from './der.mjs';
 import {assessRawTimestamp} from './raw-timestamp.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 
@@ -10,6 +11,16 @@ const time = value => Number.isSafeInteger(value) && value >= 0;
 const fail = code => { const error = new Error(code); error.code = code; throw error; };
 const result = (decision, reason, details = {}) => ({decision,
   reasons: reason ? [reason] : [], ...details});
+// Profile section P4.3, a rule of this component (ETSI TS 119 312 sets none): with the SLH-DSA option, when the admitted
+// TSA CA key is one of the eight SLH-DSA sets, the admitted key-rollover signer may hold a key of one of those sets too,
+// not necessarily the CA's. It is that signer object, or null. Every other rule of the signer is unchanged. Its keyUsage
+// holds none of the bits of RFC 9909 section 6, as for the CA (ISSUER_USAGE_UNPROVEN), whatever key then signs.
+function slhDsaRollover(slhDsaCa, issuer, signer) {
+  if (slhDsaCa === null || signer === null || slhDsaKeySet(issuer) === null || slhDsaKeySet(signer) === null) return null;
+  const usage = signer.extensions.get('2.5.29.15');
+  if (usage && slhDsaForbiddenUsage(bitString(one(usage.value, 0x03)).bytes)) throw new DerError('ISSUER_USAGE_UNPROVEN');
+  return signer;
+}
 
 // This is one source-signed revocation observation about a verified token.
 // Source admission, trusted receipt time, status-stream completeness and
@@ -114,7 +125,7 @@ function assessRawTsaRetirement_unchecked(input) {
       throw new DerError('TSA_CRL_SCOPE_UNSUPPORTED');
     // With the SLH-DSA option of the timestamp policy (profile section P4.1) the TSA CA key may be one of the eight
     // SLH-DSA sets: its TSA certificate verifies as for the token, and a CRL is read under that key only when the CA
-    // certificate itself signed it. A rollover signer never carries the admission. The OCSP source does not admit it.
+    // certificate itself signed it, or, under an SLH-DSA CA key, its admitted SLH-DSA rollover signer (slhDsaRollover).
     const slhDsaCa = timestampPolicy.admitSlhDsa === true ? issuer : null;
     if (!target.issuer.equals(issuer.subject) ||
         !x509Verified('tsa-certificate', target, issuer, {admitSlhDsa: slhDsaCa !== null}))
@@ -123,9 +134,11 @@ function assessRawTsaRetirement_unchecked(input) {
       : admitCrlSigner(certificate(crlSignerDer), issuer, sourcePolicy.crlSignerSha256);
     // Each CRL is read under the key that signed it, selected with the TSA path's profile.
     const path = {mlDsaIssuer: true, slhDsaCa};
+    const slhDsaSigner = slhDsaRollover(slhDsaCa, issuer, signer);
+    const slhDsaFor = key => (key === issuer ? slhDsaCa : key === slhDsaSigner ? slhDsaSigner : null);
     const baseKey = crlReadKey(crlDer, issuer, signer, path);
     crl = parseCrl({recordDer: crlDer, target, issuer: baseKey,
-      allowNoDistributionPoint: true, mlDsaIssuer: true, slhDsaCa: baseKey === issuer ? slhDsaCa : null});
+      allowNoDistributionPoint: true, mlDsaIssuer: true, slhDsaCa: slhDsaFor(baseKey)});
     if (deltaCrlDer !== undefined) {
       freshest = freshestUris(target);
       baseThisUpdate = crl.thisUpdate;
@@ -133,7 +146,7 @@ function assessRawTsaRetirement_unchecked(input) {
       assertRolloverOrder(baseKey, deltaKey, issuer, signer);
       const delta = parseCrl({recordDer: deltaCrlDer, target, issuer: deltaKey,
         allowNoDistributionPoint: true, mlDsaIssuer: true, allowDelta: true,
-        slhDsaCa: deltaKey === issuer ? slhDsaCa : null});
+        slhDsaCa: slhDsaFor(deltaKey)});
       assertSameCrlIssuer(baseKey, deltaKey);
       crl = combineBaseAndDelta(crl, delta, signer ? [issuer.sha256, signer.sha256] : []);
     }
@@ -218,10 +231,12 @@ const OCSP_CODES = {OCSP_TARGET_NOT_FOUND: 'TSA_OCSP_TARGET_NOT_FOUND',
 // delegate, selected with the TSA path's profile; when it signed the response its own result stands. A delegate may
 // have been issued by either key, and neither CA key is a delegate.
 // slhDsaCa: the issuer object when the policy admits an SLH-DSA TSA CA key; parseOcsp applies it to that object only.
-function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = undefined, slhDsaCa = null) {
+// slhDsaSigner: the admitted rollover signer when slhDsaRollover admits its SLH-DSA key, else null.
+function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = undefined, slhDsaCa = null,
+  slhDsaSigner = null) {
   const attempt = (responderDer, direct = false) => {
     try {
-      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true, slhDsaCa,
+      return {response: parseOcsp({recordDer: ocspDer, target, issuer, responderDer, mlDsaIssuer: true, slhDsaCa, slhDsaSigner,
         ...(ocspSigner && (direct || responderDer !== undefined) ? {ocspSigner} : {})})};
     } catch (error) {
       if (error instanceof DerError) return {error: error.code};
@@ -231,7 +246,7 @@ function selectOcsp(ocspDer, target, issuer, ocspSigner = null, ocspSignerDer = 
   const direct = attempt(undefined);
   if (direct.response) return direct.response;
   if (!signerError(direct.error)) throw new DerError(OCSP_CODES[direct.error] ?? direct.error);
-  if (ocspSigner && ocspSignedBy(ocspDer, ocspSignerDer, {mlDsaIssuer: true})) {
+  if (ocspSigner && ocspSignedBy(ocspDer, ocspSignerDer, {mlDsaIssuer: true, slhDsaSigner: slhDsaSigner?.sha256})) {
     assertOcspSigningUsage(ocspSigner);
     const own = attempt(undefined, true);
     if (own.response) return own.response;
@@ -279,7 +294,8 @@ function ocspObservation({responseDer, requestDer, coveredDer, tsaDer, issuerDer
       throw new DerError('TSA_CRL_ISSUER_MISMATCH');
     const ocspSigner = ocspSignerDer === undefined ? null
       : admitOcspSigner(certificate(ocspSignerDer), issuer, sourcePolicy.ocspSignerSha256);
-    response = selectOcsp(ocspDer, target, issuer, ocspSigner, ocspSignerDer, slhDsaCa);
+    response = selectOcsp(ocspDer, target, issuer, ocspSigner, ocspSignerDer, slhDsaCa,
+      slhDsaRollover(slhDsaCa, issuer, ocspSigner));
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const decision = error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED';

@@ -180,6 +180,8 @@ function ocspCompositeKey(signer, algorithmNode, directMtcCa) {
 // Whether the key of certificateDer verifies the BasicOCSPResponse signature of recordDer under a profile that
 // ocspSignatureProfile admits on that path; false for anything else. It decides only which
 // carried certificate signed the record; every other rule is checked when that certificate is used.
+// path.slhDsaSigner: the certificate hash of an admitted SLH-DSA rollover signer (raw-tsa-retirement.mjs); only that
+// certificate is read under its SLH-DSA key, with the exact identifier of its set, as parseOcsp reads it.
 export function ocspSignedBy(recordDer, certificateDer, path = {}) {
   try {
     const outer = children(one(Buffer.from(recordDer), 0x30));
@@ -193,6 +195,10 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
       noteComposite(composite.algorithm, 'ocsp', signature.bytes, signer);
       return true;
     }
+    const slhDsa = path.slhDsaSigner !== undefined && !path.directMtcCa && signer.sha256 === path.slhDsaSigner
+      ? slhDsaKeySet(signer) : null;
+    if (slhDsa) return signature.unused === 0 && raw(basic[1]).equals(slhDsa.identifier) &&
+      verify(null, raw(basic[0]), signer.x509.publicKey, signature.bytes);
     const key = certificateKey(signer, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
     const profile = ocspSignatureProfile(key, basic[1], path);
     if (signature.unused !== 0 || !profile || (profile.rsaKey && key.asymmetricKeyType !== 'rsa')) return false;
@@ -285,13 +291,20 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // slhDsaCa (section 4.3, OCSP source with admitSlhDsa): the TSA CA certificate object whose SLH-DSA key is admitted. It
 // applies only when it is the issuer object itself, never to ocspSigner, and never on the direct MTC CA path; a delegate
 // that object itself certified may then hold an SLH-DSA key too.
+// slhDsaSigner: the admitted key-rollover signer whose SLH-DSA key raw-tsa-retirement.mjs admits under that CA. It applies
+// only when it is ocspSigner itself and slhDsaCa applies; a delegate that signer itself certified may then hold an
+// SLH-DSA key too.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
-  ocspSigner = null, slhDsaCa = null}) {
+  ocspSigner = null, slhDsaCa = null, slhDsaSigner = null}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
   const slhDsaAdmitted = cert => !directMtcCa && slhDsaCa != null && slhDsaCa === issuer && cert === slhDsaCa;
+  const slhDsaSignerAdmitted = cert => !directMtcCa && slhDsaCa != null && slhDsaCa === issuer && slhDsaSigner != null &&
+    slhDsaSigner === ocspSigner && cert === slhDsaSigner;
+  // The CA objects whose SLH-DSA key is admitted: the TSA CA and its admitted SLH-DSA rollover signer.
+  const slhDsaKeyAdmitted = cert => slhDsaAdmitted(cert) || slhDsaSignerAdmitted(cert);
   if (directMtcCa && responderDer && !mtcResponder) bad('OCSP_RESPONDER_CERT_UNSUPPORTED');
   const record = Buffer.from(recordDer);
   const outer = children(one(record, 0x30));
@@ -311,11 +324,13 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const signerCert = responderDer ? certificate(responderDer) : caSigner;
   // RFC 9909: a response the admitted SLH-DSA CA signs itself names its key's exact identifier, without parameters.
   // A delegate may hold an SLH-DSA key of one of the same eight sets only when the admitted CA's own key is SLH-DSA and
-  // that CA certificate itself issued the delegate's certificate, never a rollover signer; ETSI TS 119 312 sets no rule
-  // for responder keys, so this is a rule of this component. Any other delegate takes the general path, as before.
-  const slhDsaDelegate = responderDer !== undefined && slhDsaAdmitted(issuer) && slhDsaKeySet(issuer) !== null &&
-    signedBy(signerCert, issuer, true);
-  const slhDsa = slhDsaAdmitted(signerCert) || slhDsaDelegate ? slhDsaKeySet(signerCert) : null;
+  // that CA certificate, or the admitted SLH-DSA rollover signer certificate, itself issued the delegate's certificate;
+  // ETSI TS 119 312 sets no rule for responder keys, so this is a rule of this component. Any other delegate takes the
+  // general path, as before.
+  const slhDsaDelegate = responderDer !== undefined &&
+    ((slhDsaAdmitted(issuer) && slhDsaKeySet(issuer) !== null && signedBy(signerCert, issuer, true)) ||
+      (slhDsaSignerAdmitted(ocspSigner) && signedBy(signerCert, ocspSigner, true)));
+  const slhDsa = slhDsaKeyAdmitted(signerCert) || slhDsaDelegate ? slhDsaKeySet(signerCert) : null;
   const composite = slhDsa ? null : ocspCompositeKey(signerCert, basic[1], directMtcCa);
   const signerKey = composite || slhDsa ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const pure = {digest: null, ecdsa: false, rsaKey: false};
@@ -351,9 +366,10 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
   // new key then needs keyCertSign, and the delegate's CRL is read under it with cRLSign and the new-key signer AKI rule.
   let delegateIssuer = issuer;
-  // Only the admitted SLH-DSA CA object verifies a delegate's certificate under an SLH-DSA key; ocspSigner never does.
+  // Only the admitted SLH-DSA CA object, or the admitted SLH-DSA rollover signer, verifies a delegate's certificate under
+  // an SLH-DSA key.
   if (responderDer && ocspSigner && !directMtcCa && !signedBy(signer, issuer, slhDsaAdmitted(issuer)) &&
-      signedBy(signer, ocspSigner)) {
+      signedBy(signer, ocspSigner, slhDsaSignerAdmitted(ocspSigner))) {
     delegateIssuer = ocspSigner;
     if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
     // A key that signs a certificate is a CA key (RFC 5280 section 6.1.4 (k)).
@@ -363,7 +379,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   if (responderDer && responderCrl)
     responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
   if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
-    responderCrl !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaAdmitted(delegateIssuer)}]));
+    responderCrl !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer)}]));
   // RFC 9909 section 6: an SLH-DSA delegate key's keyUsage holds no encipherment, key agreement, encipherOnly or
   // decipherOnly bit (admittedResponder already requires digitalSignature).
   if (responderDer && slhDsa &&

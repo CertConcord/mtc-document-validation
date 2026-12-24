@@ -2,6 +2,13 @@
 
 Each section covers one public snapshot, newest first. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: SLH-DSA rollover signers
+
+- The edition label stays `draft-01`.
+- With `admitSlhDsa`, when the admitted TSA CA key is one of the eight SLH-DSA sets of profile section P4.1, the pinned key-rollover signer of TSA retirement (section P4.3) may hold a key of one of those sets, for the CRL source and the OCSP source, and a delegated responder that signer certificate itself issued may hold one too. The signer's keyUsage holds none of the bits of RFC 9909 section 6, as for the CA. Every other rollover rule is unchanged, the old and new keys may be of different sets, and under an ML-DSA, composite or classical CA such a signer is still refused. Archive TSA status reads no rollover signer.
+- Three merged cases change: `slh-dsa-crl-rollover-slh-dsa-signer` (it was `UNSUPPORTED/CRL_SIGNATURE_ALGORITHM_UNSUPPORTED`), `slh-dsa-ocsp-rollover-slh-dsa-signer-direct` (it was `REJECTED/TSA_OCSP_RESPONDER`) and `slh-dsa-ocsp-rollover-slh-dsa-signer-delegate` (it was `UNSUPPORTED/MTC_CLASSICAL_ALGORITHM_UNSUPPORTED`) are now `BOUNDED_PRE_REVOCATION_CLAIM`; only their expected values changed, not the corpora.
+- Without the option no other merged result changed; with it, no merged result under an ML-DSA or classical CA changed.
+
 ## Draft 01 snapshot: SLH-DSA OCSP delegate keys
 
 - The edition label stays `draft-01`.

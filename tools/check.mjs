@@ -821,6 +821,31 @@ assert(slhDelegateExtraCases.cases.every(x=>['retirement','archive'].includes(x.
   slhDelegateExtra.ocsp[x.ocsp]&&x.signer===undefined));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-delegate').map(x=>[x.id,x.expected]),
   [...slhDelegateCases.cases,...slhDelegateExtraCases.cases].map(x=>[x.id,x.expected]));
+const slhRollover=json('vectors/raw-timestamp-slh-dsa-rollover.json');
+const slhRolloverCases=json('vectors/raw-timestamp-slh-dsa-rollover-cases.json');
+assert.equal(slhRollover.format,'original-timestamp-slh-dsa-rollover-corpus-v1');
+assert.equal(slhRolloverCases.format,'original-timestamp-slh-dsa-rollover-cases-v1');
+assert.equal(slhRolloverCases.corpus,'vectors/raw-timestamp-slh-dsa-rollover.json');
+assert([slhRollover.covered,...['cas','tsas','responses','signers','delegates','crls','ocsp'].flatMap(k=>Object.values(slhRollover[k]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhRollover.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(slhRolloverCases.cases.every(x=>['retirement','archive'].includes(x.format)&&slhRollover.tsas[x.tsa]&&
+  ((x.crl!==undefined)!==(x.ocsp!==undefined))&&(x.crl===undefined||slhRollover.crls[x.crl])&&
+  (x.ocsp===undefined||slhRollover.ocsp[x.ocsp])&&(x.delta===undefined||slhRollover.crls[x.delta])&&
+  (x.signer===undefined||slhRollover.signers[x.signer])&&(x.pin===undefined||slhRollover.signers[x.pin])));
+const slhRolloverExtra=json('vectors/raw-timestamp-slh-dsa-rollover-extra.json');
+const slhRolloverExtraCases=json('vectors/raw-timestamp-slh-dsa-rollover-extra-cases.json');
+assert.equal(slhRolloverExtra.format,'original-timestamp-slh-dsa-rollover-extra-corpus-v1');
+assert.equal(slhRolloverExtraCases.format,'original-timestamp-slh-dsa-rollover-extra-cases-v1');
+assert.equal(slhRolloverExtraCases.corpus,'vectors/raw-timestamp-slh-dsa-rollover-extra.json');
+assert([slhRolloverExtra.covered,...['cas','tsas','responses','signers','delegates','crls','ocsp'].flatMap(k=>Object.values(slhRolloverExtra[k]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(slhRolloverExtra.policies).every(x=>!Object.hasOwn(x,'admitSlhDsa')));
+assert(slhRolloverExtraCases.cases.every(x=>x.format==='retirement'&&slhRolloverExtra.tsas[x.tsa]&&
+  ((x.crl!==undefined)!==(x.ocsp!==undefined))&&(x.crl===undefined||slhRolloverExtra.crls[x.crl])&&
+  (x.ocsp===undefined||slhRolloverExtra.ocsp[x.ocsp])&&slhRolloverExtra.signers[x.signer]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='slh-dsa-tsa-rollover').map(x=>[x.id,x.expected]),
+  [...slhRolloverCases.cases,...slhRolloverExtraCases.cases].map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
