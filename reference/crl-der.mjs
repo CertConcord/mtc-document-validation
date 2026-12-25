@@ -410,7 +410,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     // Extensions X.509 requires critical because a relying party that does not recognize them would misuse the CRL are
     // handled whatever their criticality, on every path. A CRL with statusReferrals (section 9.5.2.2) "shall not
     // be used as the source" of revocation status, and one with aAissuingDistributionPoint (section 17.2.2.2) is a partition
-    // of attribute certificates: negative evidence leaves either unused. crlScope (Annex L.1) is a scope statement this
+    // of attribute certificates: as negative evidence either has no effect. crlScope (Annex L.1) is a scope statement this
     // subset does not evaluate; dropping it could miss a revocation, so negative evidence refuses it too.
     if (ext.has(OID.statusReferrals)) bad('CRL_STATUS_REFERRAL_UNSUPPORTED');
     if (ext.has(OID.aaIssuingDistributionPoint)) bad('CRL_PARTITION_UNSUPPORTED');
@@ -427,9 +427,11 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (at !== fields.length) bad('DER_MALFORMED');
   if (crlIssuer && partitionUris === null) bad('CRL_INDIRECT_FLAG_MISSING');
   // removeFromCRL (RFC 5280 section 5.3.1) appears only in a delta CRL, which this record must be
-  // and read for pairing; section 6.3 negative evidence still leaves such a record unused.
+  // and read for pairing. Section 6.3 negative evidence cannot assess such a record; on the direct MTC CA path (section 6.2)
+  // only one that releases the target is refused, as its release says nothing on its own.
   const removedEntries = entries.filter(entry => entry.reason === 8).map(({serial, issuer: name}) => ({serial, issuer: name}));
-  if (removedEntries.length && (baseCrlNumber === null || negativeEvidence))
+  if (removedEntries.length && (baseCrlNumber === null ||
+      (negativeEvidence && (!directMtcCa || removedEntries.some(entry => entry.serial === target.serial)))))
     bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   const heldEntries = entries.filter(entry => entry.reason === 6).map(({serial, issuer: name}) => ({serial, issuer: name}));
   // The issuer-wide, no-CDP path is used only by a caller that explicitly
@@ -477,6 +479,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     if (ofIssuer(g) && (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end))
       groupHits.push({revocationTime: g.time, reason: g.reason, invalidityDate: null});
   }
+  // status, revocationTime, reason and invalidityDate are those of the earliest statement; targetEntries has every one, for
+  // the callers that count them all.
   const listed = matches.length && matches[0].reason !== 8 ? [matches[0]] : [];
   const first = [...listed, ...groupHits].sort((a, b) => a.revocationTime - b.revocationTime)[0];
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
@@ -487,8 +491,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     reason: (first ?? matches[0])?.reason ?? null,
     invalidityDate: (first ?? matches[0])?.invalidityDate ?? null,
     revocationTimeBound: groupHits.some(h => h.timeBound),
-    ...(negativeEvidence ? {targetEntries: [...matches, ...groupHits].map(({revocationTime, reason, invalidityDate, timeBound}) =>
-      ({revocationTime, reason, invalidityDate, timeBound: timeBound === true}))} : {})};
+    targetEntries: [...matches, ...groupHits].map(({revocationTime, reason, invalidityDate, timeBound}) =>
+      ({revocationTime, reason, invalidityDate, timeBound: timeBound === true}))};
 }
 
 // A CRL that names its key by authorityKeyIdentifier must name the signer's subjectKeyIdentifier, so a CRL of one CA
@@ -608,6 +612,47 @@ export function isDeltaCrl(recordDer) {
     return list.length === 1 && extensions(list[0]).has(OID.deltaCrlIndicator);
   } catch (error) {
     if (error instanceof DerError) return false;
+    throw error;
+  }
+}
+
+// Whether a CRL of the target's issuer may say something about the target: an entry with its serial number for that issuer
+// (RFC 5280 section 5.3.3 for an indirect CRL), or an extension that speaks of certificates outside the entries. A CRL that
+// cannot be read this far may.
+export function crlMayNameTarget(recordDer, target) {
+  try {
+    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+    let at = fields[0].tag === 0x02 ? 1 : 0;
+    let entryIssuer = Buffer.from(raw(expect(fields[at + 1], 0x30)));
+    at += 3;
+    if ([0x17, 0x18].includes(fields[at]?.tag)) at++;
+    const entries = fields[at]?.tag === 0x30 ? children(fields[at++]).map(entry => revokedEntry(entry, true)) : [];
+    if (fields[at]?.tag === 0xa0) {
+      const ext = extensions(one(content(fields[at++]), 0x30));
+      // The entries of a CRL of attribute certificates only are not about a public-key certificate, whatever their serial numbers.
+      const scope = ext.get(OID.issuingDistributionPoint);
+      if (ext.has(OID.aaIssuingDistributionPoint) || (scope && children(one(scope.value, 0x30))
+        .some(field => field.tag === 0x85 && content(field).equals(Buffer.from([0xff]))))) return false;
+      if ([OID.toBeRevoked, OID.revokedGroups, OID.crlScope].some(id => ext.has(id))) return true;
+    }
+    if (at !== fields.length) return true;
+    return entries.some(entry => {
+      entryIssuer = entry.certificateIssuer ?? entryIssuer;
+      return entry.serial === target.serial && sameDirectoryName(entryIssuer, target.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED');
+    });
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return true;
+    throw error;
+  }
+}
+
+// The thisUpdate of a CRL whose signature the caller has verified, or null when it cannot be read.
+export function crlIssueTime(recordDer) {
+  try {
+    const fields = children(children(one(Buffer.from(recordDer), 0x30))[0]);
+    return encodedTime(fields[fields[0].tag === 0x02 ? 3 : 2]);
+  } catch (error) {
+    if (error instanceof DerError || error instanceof TypeError) return null;
     throw error;
   }
 }

@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {MTC_ISSUANCE_OPEN} from './raw-mtc-issuance.mjs';
-import {assessCadesForPdf, assessLongTermValues} from './cades-mtc.mjs';
+import {STATUS_AFTER_EXPIRY, assertStatusCovered, assessCadesForPdf, assertEvaluationTime, assessLongTermValues} from './cades-mtc.mjs';
 import {captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {assertSignerCovered, assertTimestampDelay, certificate, classicalEntry} from './cert-der.mjs';
-import {chainTsaStatus} from './archive-tsa-status.mjs';
+import {assertTsaCertificatesCovered, chainTsaStatus} from './archive-tsa-status.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
 
 const fail = code => { throw new DerError(code); };
@@ -460,21 +460,28 @@ function assessPadesMtcSignature_unchecked({pdfBytes, certificateDer, mtcPolicy,
         accuracySource: claim.accuracySource};
     });
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
-    // TSA revocation evidence among the DSS CRLs and OCSP responses, used only negatively;
+    // TSA revocation evidence among the DSS CRLs and OCSP responses, used only negatively and for its time;
     // the signature timestamp heads the chain.
     const tsaCheck = documentTimestamps.length ? chainTsaStatus({stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps,
       signature: {...timestamp, lowerMicros: BigInt(cades.timestamp.genTimeMicros) - BigInt(cades.timestamp.accuracyMicros),
         upperMicros: BigInt(cades.timestamp.claimedUpperBoundMicros)}}) : null;
     if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);
+    if (tsaCheck) assertEvaluationTime(lt.evaluatedAt, {uppers: timing.map(t => t.upperMicros), records: [tsaCheck.latestRecordAt]});
     documentTimestamps.forEach((stamp, k) => Object.assign(stamp, tsaCheck.statuses[k]));
+    // An unsupported record about a TSA, after every REJECTED check and before an INDETERMINATE result.
+    if (tsaCheck?.failure?.decision === 'UNSUPPORTED') fail(tsaCheck.failure.code);
     // An unavailable cosigner key of the signer or of a status delegate, after every REJECTED check.
     const issuanceOpen = cades.issuanceOpen ?? longTerm?.issuanceOpen;
     if (issuanceOpen) fail(issuanceOpen);
     // After every REJECTED check; without a signature timestamp (B-B) the validity is only reported.
     if (cades.timestamp) assertSignerCovered(certificate(certificateDer), cades.timestamp.claimedUpperBoundMicros);
+    if (longTerm) assertStatusCovered(longTerm, lt.evaluatedAt, tsaCheck?.firstSupportedUpperMicros ?? null);
     // The claimed signing time is /M.
     if (timestampDelaySeconds !== undefined) assertTimestampDelay(claimed, timestampDelaySeconds, cades.timestamp.claimedUpperBoundMicros);
     const unsupported = tsaCheck?.failure, newest = tsaCheck?.newestSupported;
+    if (longTerm && !unsupported) assertTsaCertificatesCovered(lt.evaluatedAt, [
+      {authorities: [timestamp], upperMicros: BigInt(cades.timestamp.claimedUpperBoundMicros)},
+      ...timing.map(t => ({authorities: [admitted[t.tsa]], upperMicros: t.upperMicros}))]);
     return {decision: unsupported ? 'INDETERMINATE' : documentTimestamps.length ? 'PADES_LTA_BOUND_CLAIMS'
       : longTerm ? 'PADES_LT_BOUND_CLAIMS' : 'PADES_BOUND_CLAIMS', reason: unsupported ? unsupported.code : null, pdfSha256,
       signedRevisionSha256: digest(pdfBytes.subarray(0, revs[0].end)), signingTime: signed.signingTime,
@@ -491,7 +498,7 @@ function assessPadesMtcSignature_unchecked({pdfBytes, certificateDer, mtcPolicy,
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
-      : [...MTC_ISSUANCE_OPEN, 'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS',
+      : [...MTC_ISSUANCE_OPEN, 'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS', 'REVOCATION_ISSUER_OUT_OF_BOUNDS', 'TSA_CERT_OUT_OF_BOUNDS', ...STATUS_AFTER_EXPIRY,
         'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN', 'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'].includes(error.code)
         ? 'INDETERMINATE' : 'REJECTED',
       reason: error.code, pdfSha256};

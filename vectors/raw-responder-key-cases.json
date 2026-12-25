@@ -1,0 +1,1521 @@
+{
+ "format": "responder-key-cases-v1",
+ "stateAt": 172800,
+ "cases": [
+  {
+   "id": "b-early-no-reason-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-no-reason",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-no-reason-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-no-reason",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-no-reason-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-no-reason",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-no-reason-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-no-reason",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-key-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-key-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-key-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-key-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-key-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-key-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-ca-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-ca-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-ca-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-ca-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-ca-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-aa-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-aa-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-aa-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-aa-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-aa-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-early-hold-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-hold",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-hold-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-hold",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "b-early-hold-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "b-early-hold-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "b-early-unspecified-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-unspecified-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-unspecified",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-unspecified-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-unspecified-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-affiliation-changed-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-affiliation-changed-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-affiliation-changed",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-affiliation-changed-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-affiliation-changed-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-superseded-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-superseded-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-superseded",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-superseded-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-superseded-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-cessation-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-cessation-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-cessation",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-cessation-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-cessation-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-privilege-withdrawn-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-early-privilege-withdrawn-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-privilege-withdrawn",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-privilege-withdrawn-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-early-privilege-withdrawn-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-early-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-no-reason-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-no-reason",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-no-reason-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-no-reason",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-no-reason-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-no-reason",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-no-reason-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-no-reason",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-key-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-key-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-key-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-key-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-key-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-key-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-key-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-key-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-ca-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-ca-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-ca-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-ca-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-ca-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-aa-compromise-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-aa-compromise-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-aa-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-aa-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-aa-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-hold-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-hold",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-hold-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-hold",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-hold-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-hold-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-unspecified-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-unspecified-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-unspecified",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-unspecified-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-unspecified-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-unspecified",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-affiliation-changed-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-affiliation-changed-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-affiliation-changed",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-affiliation-changed-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-affiliation-changed-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-superseded-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-superseded-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-superseded",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-superseded-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-superseded-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-cessation-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-cessation-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-cessation",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-cessation-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-cessation-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-privilege-withdrawn-limit",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: the verifier has no certificate that shows the listed serial is this key"
+  },
+  {
+   "id": "b-late-privilege-withdrawn-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-privilege-withdrawn",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-privilege-withdrawn-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-late-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-privilege-withdrawn-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "b-late-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "a-early-no-reason",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-no-reason",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-key-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-key-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-ca-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-aa-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-hold",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "a-early-unspecified",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-unspecified",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-affiliation-changed",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-superseded",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-superseded",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-cessation",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-cessation",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-early-privilege-withdrawn",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-early-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-late-no-reason",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-no-reason",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-key-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-key-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-ca-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-ca-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-aa-compromise",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-aa-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-hold",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-hold",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-unspecified",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-unspecified",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-late-affiliation-changed",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-affiliation-changed",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "a-late-superseded",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "a-late-cessation",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-cessation",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "a-late-privilege-withdrawn",
+   "responder": "a",
+   "record": "a",
+   "crl": "a-late-privilege-withdrawn",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-hold-early-receipt",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-hold",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 1200,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-key-compromise-early-receipt",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-key-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 1200,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-late-dated-receipt-before-invalidity",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-key-compromise-dated",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 600,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-late-dated-receipt-after-invalidity",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-key-compromise-dated",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 1500,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "other-ca-certificate-no-effect",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "b-other-ca"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "unverified-certificate-no-effect",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "b-not-verified"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "other-key-certificate-no-effect",
+   "responder": "a",
+   "record": "a",
+   "crl": "other-key-early-key-compromise",
+   "responderKeyCertificates": [
+    "other-key"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "copy-of-responder-no-effect",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "a"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "third-certificate-counts",
+   "responder": "a",
+   "record": "a",
+   "crl": "c-early-key-compromise",
+   "responderKeyCertificates": [
+    "c"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-hold-b-key-compromise-carried-a-b",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "a-hold-b-key-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "a-hold-b-key-compromise-carried-b-a",
+   "responder": "a",
+   "record": "b-a",
+   "crl": "a-hold-b-key-compromise",
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-key-compromise-a-hold-input",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-key-compromise-a-hold",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "b-hold-c-later-input-b-c",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-hold-c-late-key-compromise",
+   "responderKeyCertificates": [
+    "b",
+    "c"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "b-hold-c-later-input-c-b",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-hold-c-late-key-compromise",
+   "responderKeyCertificates": [
+    "c",
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_HELD"
+  },
+  {
+   "id": "b-dated-c-undated-input-b-c",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-dated-c-late-undated",
+   "responderKeyCertificates": [
+    "b",
+    "c"
+   ],
+   "receiptAt": 600,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-dated-c-undated-input-c-b",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-late-dated-c-late-undated",
+   "responderKeyCertificates": [
+    "c",
+    "b"
+   ],
+   "receiptAt": 600,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "a-superseded-response-under-b",
+   "responder": "b",
+   "record": "a-b",
+   "crl": "a-early-superseded",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "a-superseded-b-later-under-b",
+   "responder": "b",
+   "record": "b-a",
+   "crl": "a-superseded-b-late-key-compromise",
+   "receiptAt": 172800,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "control-b-without-nocheck-a-nocheck",
+   "responder": "a-nocheck",
+   "record": "a-nocheck",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "control-b-expired-a-valid",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "b-expired"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "control-b-valid-unlisted",
+   "responder": "b",
+   "record": "b",
+   "crl": "clean",
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "b-hold-released",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "nocheck-responder-same-key-revoked",
+   "responder": "a-nocheck",
+   "record": "a-nocheck",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "input-sixteen-accepted",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "j1",
+    "j2",
+    "j3",
+    "j4",
+    "j5",
+    "j6",
+    "j7",
+    "j8",
+    "j9",
+    "j10",
+    "j11",
+    "j12",
+    "j13",
+    "j14",
+    "j15",
+    "j16"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "input-seventeen-refused",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "j1",
+    "j2",
+    "j3",
+    "j4",
+    "j5",
+    "j6",
+    "j7",
+    "j8",
+    "j9",
+    "j10",
+    "j11",
+    "j12",
+    "j13",
+    "j14",
+    "j15",
+    "j16",
+    "b"
+   ],
+   "receiptAt": 172800,
+   "throws": "RAW_STATUS_INPUT"
+  },
+  {
+   "id": "candidate-sixteenth-counts",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "j1",
+    "j2",
+    "j3",
+    "j4",
+    "j5",
+    "j6",
+    "j7",
+    "j8",
+    "j9",
+    "j10",
+    "j11",
+    "j12",
+    "j13",
+    "j14",
+    "j15",
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "candidate-seventeenth-not-read",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "j1",
+    "j2",
+    "j3",
+    "j4",
+    "j5",
+    "j6",
+    "j7",
+    "j8",
+    "j9",
+    "j10",
+    "j11",
+    "j12",
+    "j13",
+    "j14",
+    "j15",
+    "j16"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD",
+   "note": "limit: b is the seventeenth candidate"
+  },
+  {
+   "id": "candidate-sixteenth-carried-counts",
+   "responder": "a",
+   "record": "a-b",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "j1",
+    "j2",
+    "j3",
+    "j4",
+    "j5",
+    "j6",
+    "j7",
+    "j8",
+    "j9",
+    "j10",
+    "j11",
+    "j12",
+    "j13",
+    "j14",
+    "j15"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "input-without-responder-crl",
+   "responder": "a",
+   "record": "a",
+   "crl": null,
+   "responderKeyCertificates": [
+    "b"
+   ],
+   "receiptAt": 172800,
+   "throws": "RAW_STATUS_INPUT"
+  },
+  {
+   "id": "other-name-certificate-no-effect",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "b-other-name"
+   ],
+   "receiptAt": 172800,
+   "expected": "GOOD"
+  },
+  {
+   "id": "malformed-candidate-skipped",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-early-key-compromise",
+   "responderKeyCertificates": [
+    "JUNK",
+    "b"
+   ],
+   "receiptAt": 172800,
+   "expected": "REJECTED",
+   "reason": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "input-not-an-array",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "keysValue": "not-an-array",
+   "receiptAt": 172800,
+   "throws": "RAW_STATUS_INPUT"
+  },
+  {
+   "id": "input-member-not-a-buffer",
+   "responder": "a",
+   "record": "a",
+   "crl": "clean",
+   "responderKeyCertificates": [
+    "NOT-A-BUFFER"
+   ],
+   "receiptAt": 172800,
+   "throws": "RAW_STATUS_INPUT"
+  },
+  {
+   "id": "b-dated-c-dated-receipt-between",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-dated-c-dated",
+   "responderKeyCertificates": [
+    "b",
+    "c"
+   ],
+   "receiptAt": 1500,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "c-dated-b-dated-receipt-between",
+   "responder": "a",
+   "record": "a",
+   "crl": "c-dated-b-dated",
+   "responderKeyCertificates": [
+    "c",
+    "b"
+   ],
+   "receiptAt": 1500,
+   "expected": "INDETERMINATE",
+   "reason": "RESPONDER_REVOKED_AFTER_RESPONSE"
+  },
+  {
+   "id": "b-dated-c-dated-receipt-before-both",
+   "responder": "a",
+   "record": "a",
+   "crl": "b-dated-c-dated",
+   "responderKeyCertificates": [
+    "b",
+    "c"
+   ],
+   "receiptAt": 600,
+   "expected": "GOOD"
+  }
+ ],
+ "historyCases": [
+  {
+   "id": "history-candidate-sixteenth-counts",
+   "head": "b-then-ca-carrying-j15-a",
+   "crl": "a-early-key-compromise",
+   "throws": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "history-candidate-seventeenth-not-read",
+   "head": "b-then-ca-carrying-j16-a",
+   "crl": "a-early-key-compromise",
+   "facts": [
+    "ALLOW"
+   ]
+  },
+  {
+   "id": "history-repeated-candidate-counted-once",
+   "head": "b-then-ca-carrying-j15-j1-a",
+   "crl": "a-early-key-compromise",
+   "throws": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "history-other-key-not-a-candidate",
+   "head": "b-then-ca-carrying-other-key-j15-a",
+   "crl": "a-early-key-compromise",
+   "throws": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "history-given-certificate-ambiguous",
+   "head": "b-then-ca-carrying-j15-a",
+   "crl": "a-early-key-compromise",
+   "responderCertificates": [
+    "j16"
+   ],
+   "throws": "OCSP_RESPONDER_AMBIGUOUS"
+  },
+  {
+   "id": "history-nocheck-without-responder-crl",
+   "head": "nocheck-then-ca-carrying-a",
+   "crl": null,
+   "facts": [
+    "ALLOW"
+   ]
+  },
+  {
+   "id": "history-b-only-limit",
+   "head": "b",
+   "crl": "a-early-key-compromise",
+   "facts": [
+    "ALLOW"
+   ]
+  },
+  {
+   "id": "history-b-then-ca-carrying-a",
+   "head": "b-then-ca-carrying-a",
+   "crl": "a-early-key-compromise",
+   "throws": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "history-ca-carrying-a-then-b",
+   "head": "ca-carrying-a-then-b",
+   "crl": "a-early-key-compromise",
+   "throws": "RESPONDER_REVOKED"
+  },
+  {
+   "id": "history-b-then-ca-carrying-a-hold",
+   "head": "b-then-ca-carrying-a",
+   "crl": "a-early-hold",
+   "throws": "RESPONDER_HELD"
+  },
+  {
+   "id": "history-b-then-ca-carrying-a-superseded",
+   "head": "b-then-ca-carrying-a",
+   "crl": "a-early-superseded",
+   "facts": [
+    "ALLOW"
+   ]
+  },
+  {
+   "id": "history-a-b-ambiguous",
+   "head": "a-b",
+   "crl": "a-early-key-compromise",
+   "throws": "OCSP_RESPONDER_AMBIGUOUS"
+  },
+  {
+   "id": "history-b-a-ambiguous",
+   "head": "b-a",
+   "crl": "a-early-key-compromise",
+   "throws": "OCSP_RESPONDER_AMBIGUOUS"
+  },
+  {
+   "id": "history-b-with-a-supplied-ambiguous",
+   "head": "b",
+   "crl": "a-early-key-compromise",
+   "responderCertificates": [
+    "a"
+   ],
+   "throws": "OCSP_RESPONDER_AMBIGUOUS"
+  },
+  {
+   "id": "history-control-b-then-ca",
+   "head": "b-then-ca",
+   "crl": "clean",
+   "facts": [
+    "ALLOW"
+   ]
+  }
+ ]
+}

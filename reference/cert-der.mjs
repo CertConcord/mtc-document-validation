@@ -498,10 +498,11 @@ export function rejectUnprocessedCritical(cert, processed, code) {
     if (extension.critical && !processed.includes(id)) bad(code);
 }
 
-function issuerConstraints(target, issuer, stateAt) {
-  if (stateAt < issuer.validFrom || stateAt > issuer.validUntil)
+// afterExpiry (documents, section 6.2): a state time after a notAfter is not refused here; the document entry decides it.
+function issuerConstraints(target, issuer, stateAt, afterExpiry = false) {
+  if (stateAt < issuer.validFrom || (!afterExpiry && stateAt > issuer.validUntil))
     bad('ISSUER_CERT_TIME');
-  if (stateAt < target.validFrom || stateAt > target.validUntil)
+  if (stateAt < target.validFrom || (!afterExpiry && stateAt > target.validUntil))
     bad('TARGET_TIME_OUTSIDE_CERTIFICATE');
   const basic = issuer.extensions.get(OID.basicConstraints);
   if (!basic) bad('ISSUER_CA_UNPROVEN');
@@ -578,11 +579,11 @@ export function admittedIssuer(target, issuer, expectedSha256, stateAt,
 // separately admitted CA representation; its superior certificate path remains
 // an external trust input.
 export function admittedMtcIssuer(target, issuer, expectedSha256, stateAt,
-  {caName, caSpki, minSerial, maxSerial}) {
+  {caName, caSpki, minSerial, maxSerial, afterExpiry = false}) {
   if (issuer.sha256 !== expectedSha256) bad('ISSUER_NOT_ADMITTED');
   if (!target.issuer.equals(issuer.subject) || !issuer.subject.equals(caName))
     bad('MTC_CA_NAME');
-  const usage = issuerConstraints(target, issuer, stateAt);
+  const usage = issuerConstraints(target, issuer, stateAt, afterExpiry);
   rejectUnprocessedCritical(issuer, [OID.basicConstraints, OID.keyUsage, OID.mtcCaSha256, ...ISSUER_EXTENSIONS],
     'MTC_CA_CRITICAL_EXTENSION_UNSUPPORTED');
   if (issuer.extensions.has('2.5.29.56')) bad('MTC_CA_NO_REVOCATION_CONFLICT');
@@ -636,9 +637,13 @@ export function admittedResponder(responder, issuer, producedAt, statusChecked =
   // A small local OID decoder avoids accepting an extension only by its text.
   const ocspSigningDer = Buffer.from('06082b06010505070309', 'hex');
   if (!identifiers.some(id => raw(id).equals(ocspSigningDer))) bad('RESPONDER_EKU');
-  const noCheck = responder.extensions.get(OID.ocspNoCheck);
-  if (!statusChecked && (!noCheck || !noCheck.value.equals(Buffer.from('0500', 'hex'))))
-    bad('RESPONDER_REVOCATION_UNRESOLVED');
+  if (!statusChecked && !hasOcspNoCheck(responder)) bad('RESPONDER_REVOCATION_UNRESOLVED');
+}
+
+// id-pkix-ocsp-nocheck with its one value, NULL (RFC 6960 section 4.2.2.2.1).
+export function hasOcspNoCheck(cert) {
+  const noCheck = cert.extensions.get(OID.ocspNoCheck);
+  return !!noCheck && noCheck.value.equals(Buffer.from('0500', 'hex'));
 }
 
 // The outer signatureAlgorithm of a certificate, as its DER bytes.

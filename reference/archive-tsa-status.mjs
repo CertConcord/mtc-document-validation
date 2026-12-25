@@ -1,15 +1,18 @@
-import {certificate, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
-import {admitCrlSigner, assertCrlSignerAki, crlSignedBy, parseCrl} from './crl-der.mjs';
-import {admitOcspSigner, assertOcspSigningUsage, carriedDelegates, ocspSignedBy, parseOcsp} from './ocsp-der.mjs';
+import {certificate, hasOcspNoCheck, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
+import {admitCrlSigner, assertCrlSignerAki, crlIssueTime, crlMayNameTarget, crlSignedBy, parseCrl} from './crl-der.mjs';
+import {admitOcspSigner, assertOcspSigningUsage, carriedDelegates, ocspAbout, ocspSignedBy, parseOcsp, responderStatusByCrl} from './ocsp-der.mjs';
 import {DerError, bitString, one} from './der.mjs';
 
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
 // verifies under an admitted archive TSA's issuer is evidence about that TSA,
-// protected or not, and is used only negatively; trust still comes from admission.
-// A CRL that does not verify, or that lists a revocation after its own issue,
-// is ignored.
-// An OCSP response the TSA's issuer signs directly counts the same way; one whose
-// revocation time follows its producedAt is ignored.
+// protected or not, and is used only negatively and for its issue time; trust still comes from admission.
+// A record that does not verify is ignored. An OCSP response the TSA's issuer signs directly counts the same way.
+// A record that a key of the TSA's CA verifies, but that cannot be assessed under any reading, leaves the timestamps of
+// that TSA open with the record's own code, unless it says nothing about the TSA certificate (crlSilent). A response the CA
+// signs itself counts whatever the digitalSignature bit of the CA certificate: RFC 5280 section 4.2.1.3 forbids verifying a
+// CRL without cRLSign and states nothing like it for an OCSP response, and no positive result rests on the response.
+// A verified CRL with a revocation group the reference cannot evaluate, a crlScope or a reason it does not support leaves the
+// result UNSUPPORTED: after every REJECTED check, before an INDETERMINATE result.
 // Section 4.3 with 6.3: an SLH-DSA TSA CA key is read only for an admitted TSA one of whose accepted
 // entries (a.accepted, default the entry itself) has a policy with admitSlhDsa, and only under that
 // entry's issuer certificate when its key is one of the SLH-DSA sets. Each CRL or response is read under
@@ -70,8 +73,27 @@ export function readings(a, issuer) {
 const CRL_SIGNER_FAULTS = ['CRL_SIGNER_AKI', 'CRL_SIGNING_KEY_USAGE'];
 const OCSP_SIGNER_FAULTS = ['OCSP_SIGNER_KEY_USAGE', 'OCSP_SIGNER_CA_CONSTRAINT'];
 
+// Whether a verified CRL that cannot be assessed says nothing about the TSA certificate. A positive result never rests on a
+// CRL without the TSA, so one whose entries and extensions can be read and do not name it has no effect. Any other fault,
+// an unknown critical extension among them, may hide a statement.
+const UNLISTED = ['CRL_PARTITION_UNSUPPORTED', 'CRL_INDIRECT_UNSUPPORTED', 'CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED', 'TSA_CRL_REVOCATION_AFTER_ISSUE', 'CRL_TIME_UNSUPPORTED',
+  'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED', 'CRL_ISSUER_MISMATCH', 'CRL_SIGNING_KEY_USAGE', 'CRL_SIGNER_PRIVATE_KEY_USAGE', 'CRL_SIGNER_CERT_TIME'];
+const crlSilent = (code, der, target) => code === 'CRL_STATUS_REFERRAL_UNSUPPORTED' ||
+  (UNLISTED.includes(code) && !crlMayNameTarget(der, target));
+// The scope of these excludes the TSA certificate, so their time does not count either (section 6.2).
+const CRL_OUT_OF_SCOPE = ['CRL_STATUS_REFERRAL_UNSUPPORTED', 'CRL_PARTITION_UNSUPPORTED', 'CRL_INDIRECT_UNSUPPORTED'];
+
+const UNSUPPORTED_RECORDS = ['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'];
+
+// The result's latestRecordAt is the latest issue time (thisUpdate or producedAt, seconds) of a verified record about one of
+// the TSAs, whatever its status and whether or not it can be assessed, or null. An ignored record has no time. unread: for
+// each TSA the code of its first record that cannot be assessed, or null. unsupported: for each TSA the code of its first CRL
+// among UNSUPPORTED_RECORDS, or else of a reason that is not supported, or null.
 function revocations(admitted, crls, ocsps) {
-  return admitted.map(a => {
+  let latestRecordAt = null;
+  const seen = at => { if (at !== null) latestRecordAt = Math.max(latestRecordAt ?? at, at); };
+  const unread = admitted.map(() => null), unsupported = admitted.map(() => null);
+  const found = admitted.map((a, index) => {
     let target, issuer;
     try {
       target = certificate(a.tsaDer);
@@ -82,6 +104,7 @@ function revocations(admitted, crls, ocsps) {
     }
     const views = readings(a, issuer);
     let found = crls.flatMap(der => {
+      let refused = null;
       for (const view of views) {
         if (!view.crl) continue;
         try {
@@ -93,26 +116,63 @@ function revocations(admitted, crls, ocsps) {
           const crl = parseCrl({recordDer: der, target, issuer: view.signer ?? view.issuer, allowNoDistributionPoint: true,
             ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true,
             slhDsaCa: view.signer ? view.slhDsaSigner : view.slhDsaCa});
+          if (crl.hasFutureRevocation) { refused = 'TSA_CRL_REVOCATION_AFTER_ISSUE'; break; }
+          seen(crl.thisUpdate);
           // Every entry the CRL lists for the serial counts (targetEntries).
-          return crl.hasFutureRevocation ? [] : crl.targetEntries;
+          return crl.targetEntries;
         } catch (error) {
           // A revocation group the reference cannot evaluate or a crlScope is refused, never dropped
-          // with its CRL.
+          // with its CRL, and the other records are still read.
+          if (error instanceof DerError && UNSUPPORTED_RECORDS.includes(error.code)) {
+            unsupported[index] ??= error.code;
+            seen(crlIssueTime(der));
+            return [];
+          }
           if (error instanceof DerError &&
-              !['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'].includes(error.code) &&
-              !(view.signer && CRL_SIGNER_FAULTS.includes(error.code)))
+              !(view.signer && CRL_SIGNER_FAULTS.includes(error.code))) {
+            if (view.signer || crlSignedBy(der, view.issuer, {mlDsaIssuer: true, slhDsaCa: view.slhDsaCa})) refused ??= error.code;
             continue;
+          }
           throw error;
         }
       }
+      if (refused === null) return [];
+      const silent = crlSilent(refused, der, target);
+      if (!silent) unread[index] ??= refused;
+      if (!silent || !CRL_OUT_OF_SCOPE.includes(refused)) seen(crlIssueTime(der));
       return [];
     });
     // Signed by the issuer itself, or by a delegated responder whose certificate the
     // response carries and the issuer authorized (RFC 6960 section 4.2.2.2).
-    // Exactly one carried certificate must serve as the delegate; more is ambiguous and ignored.
+    // Exactly one carried certificate must serve as the delegate; with more the response cannot be assessed.
     // A signer's reading: a response it signs itself needs digitalSignature; a carried delegate may be one it issued,
     // and neither CA key is a delegate.
-    const attempt = (der, responderDer, view) => {
+    let refused = null;
+    // A delegate without id-pkix-ocsp-nocheck serves only when a CRL read here shows its own status (RFC 6960 section
+    // 4.2.2.2.1, profile section P1.2.7): a complete CRL that the delegate's issuer signs, not before producedAt. One such
+    // CRL that shows it revoked or on hold at or before producedAt is enough for its response to have no effect. A delegate
+    // with nocheck is not checked: its response can only take a positive result away. The CRLs are read only when no carried
+    // certificate serves without them (byCrl), so a CRL never makes a usable response ambiguous. Returns the time of the latest CRL used.
+    let unresolved = false;
+    const statusOfDelegate = (view, byCrl, responder, delegateIssuer, producedAt, slhDsaCa) => {
+      if (hasOcspNoCheck(responder)) return null;
+      if (!byCrl) unresolved = true;
+      let shownAt = null;
+      for (const der of byCrl ? crls : []) {
+        try {
+          if (delegateIssuer === view.signer) assertCrlSignerAki(der, delegateIssuer);
+          const crl = responderStatusByCrl({crl: {der, compromiseMode: 'use-invalidity-date'}, responder, issuer: delegateIssuer,
+            producedAt, tsaPath: {slhDsaCa}});
+          shownAt = Math.max(shownAt ?? crl.thisUpdate, crl.thisUpdate);
+        } catch (error) {
+          if (!(error instanceof DerError) || ['RESPONDER_REVOKED', 'RESPONDER_HELD'].includes(error.code)) throw error;
+        }
+      }
+      if (shownAt === null) throw new DerError('RESPONDER_REVOCATION_UNRESOLVED');
+      return shownAt;
+    };
+    const attempt = (der, responderDer, view, byCrl = false) => {
+      let verified = false, shownAt = null;
       // A response the signer's key verifies needs its digitalSignature (OCSP_SIGNING_KEY_USAGE).
       if (view.signer && responderDer === undefined) {
         if (!ocspSignedBy(der, view.signerDer, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaSigner?.sha256})) return null;
@@ -122,25 +182,55 @@ function revocations(admitted, crls, ocsps) {
         if (view.signer && responderDer !== undefined &&
             [view.issuer.spkiDer, view.signer.spkiDer].some(k => certificate(responderDer).spkiDer.equals(k))) return null;
         return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true,
-          slhDsaCa: view.slhDsaCa, ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
+          slhDsaCa: view.slhDsaCa, onVerified: () => { verified = true; seen(shownAt); },
+          responderStatus: (...delegate) => { shownAt = statusOfDelegate(view, byCrl, ...delegate); },
+          ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
       } catch (error) {
         if (!(error instanceof DerError) || (view.signer && OCSP_SIGNER_FAULTS.includes(error.code))) throw error;
+        // Proven are a response that a key of the TSA's CA signs itself, and one of a delegate whose role and signature hold.
+        // Any other delegate's role or identity is not proven, so its response has no effect, whatever it says; profile
+        // section P6.3 gives the reason for each kind.
+        if (verified || (responderDer === undefined && (view.signer ||
+            ocspSignedBy(der, view.issuer.x509.raw, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaCa?.sha256})))) refused ??= error.code;
         return null;
       }
     };
     for (const der of ocsps) {
       let r = null;
+      refused = null;
       for (const view of views) {
         if (!view.ocsp) continue;
-        r = attempt(der, undefined, view) ?? carriedDelegates(der, c => attempt(der, c, view), Boolean).selected;
+        r = attempt(der, undefined, view);
         if (r) break;
+        unresolved = false;
+        let delegates = carriedDelegates(der, c => attempt(der, c, view), Boolean);
+        if (!delegates.signers.length && unresolved && crls.length) delegates = carriedDelegates(der, c => attempt(der, c, view, true), Boolean);
+        r = delegates.selected;
+        if (r) break;
+        if (delegates.signers.length > 1) refused ??= 'TSA_OCSP_RESPONDER';
       }
-      // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it
-      // may not follow producedAt, and a revocation listed after it is ignored.
-      // Every SingleResponse for the target counts; good and unknown contribute nothing.
-      for (const single of r ? r.targetResponses : [])
-        if (single.status === 'REVOKED' && single.thisUpdate <= r.producedAt &&
-            single.revocationTime <= single.thisUpdate) found.push(single);
+      if (!r && refused !== null) {
+        const about = ocspAbout(der, target, issuer);
+        if (!about.silent) {
+          unread[index] ??= refused;
+          seen(about.at);
+        }
+      }
+      // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it may not follow producedAt, and
+      // no revocation may follow it. Such times contradict each other, so the statement cannot be assessed; an unknown
+      // status states nothing.
+      // Every SingleResponse for the target counts; good and unknown contribute only the time.
+      for (const single of r ? r.targetResponses : []) {
+        const revoked = single.status === 'REVOKED';
+        const early = single.thisUpdate > r.producedAt;
+        if (early || (revoked && single.revocationTime > single.thisUpdate)) {
+          if (single.status !== 'UNKNOWN') unread[index] ??= early ? 'TSA_OCSP_THIS_UPDATE_AFTER_PRODUCED' : 'TSA_OCSP_REVOCATION_AFTER_THIS_UPDATE';
+          seen(Math.max(r.producedAt, single.thisUpdate));
+          continue;
+        }
+        seen(r.producedAt);
+        if (revoked) found.push(single);
+      }
     }
     if (!found.length) return null;
     const timeBound = found.some(r => r.timeBound === true);
@@ -149,8 +239,9 @@ function revocations(admitted, crls, ocsps) {
     const holds = found.filter(r => r.reason === 6).map(r => r.revocationTime);
     const holdMicros = holds.length ? BigInt(Math.min(...holds)) * 1000000n : null;
     found = found.filter(r => r.reason !== 6);
-    if (found.some(r => r.reason !== null && ![0, 1, 3, 4, 5].includes(r.reason)))
-      throw new DerError('ARCHIVE_TSA_REASON_UNSUPPORTED');
+    const known = found.filter(r => r.reason === null || [0, 1, 3, 4, 5].includes(r.reason));
+    if (known.length < found.length) unsupported[index] ??= 'ARCHIVE_TSA_REASON_UNSUPPORTED';
+    found = known;
     if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, holdMicros, timeBound};
     // Verified CRLs may disagree; a later CRL may change the reason to keyCompromise
     // (RFC 5280 section 5.3.1). The revocation time is the earliest any of them
@@ -163,6 +254,7 @@ function revocations(admitted, crls, ocsps) {
     return {revokedMicros: BigInt(revoked) * 1000000n, compromise,
       compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null, holdMicros, timeBound};
   });
+  return Object.assign(found, {latestRecordAt, unread, unsupported});
 }
 
 // stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position, signature}.
@@ -170,8 +262,8 @@ function revocations(admitted, crls, ocsps) {
 // failures use the SIGNATURE_TSA_ codes instead of ARCHIVE_TSA_.
 // position (default: the index) is shared by the parallel tokens of one JAdES arcTst;
 // a cover must come from a later position.
-// Returns per-stamp tsaStatus, the failure (code and decision) if any, and the
-// newest position whose existence claims stay supported.
+// Returns per-stamp tsaStatus, the failure (code, decision REJECTED, UNSUPPORTED or INDETERMINATE, and unread for a record that
+// cannot be assessed) if any, and the newest position whose existence claims stay supported.
 export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
   const status = revocations(admitted, crls, ocsps);
   const n = stamps.length;
@@ -182,8 +274,16 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
   // from a different TSA, itself supported, whose upper bound precedes C.
   for (let k = n - 1; k >= 0; k--) {
     const {tsa, lowerMicros, upperMicros} = stamps[k];
-    const r = status[tsa];
-    if (!r) { result[k] = {tsaStatus: 'NOT_REVOKED_IN_EVIDENCE', supported: true}; continue; }
+    const r = status[tsa], unread = status.unread[tsa], unsupported = status.unsupported[tsa];
+    // A timestamp that the readable records leave standing is open while a record about its TSA cannot be assessed. Such a
+    // record may show an earlier revocation or a compromise, so, as after a hold, no later timestamp covers it. The same holds
+    // for an unsupported record.
+    const open = (tsaStatus, code) => ({tsaStatus, supported: false, fail: code, indeterminate: true, unread: true});
+    const stands = value => {
+      result[k] = unsupported !== null ? open('UNSUPPORTED_RECORD', unsupported)
+        : unread !== null ? open('UNREAD_RECORD', unread) : {...value, supported: true};
+    };
+    if (!r) { stands({tsaStatus: 'NOT_REVOKED_IN_EVIDENCE'}); continue; }
     if (r.revokedMicros !== null && lowerMicros >= r.revokedMicros) { result[k] = {tsaStatus: 'REVOKED', supported: false, fail: 'ARCHIVE_TSA_REVOKED'}; continue; }
     if (r.revokedMicros !== null && upperMicros >= r.revokedMicros) {
       result[k] = {tsaStatus: 'REVOCATION_OVERLAP', supported: false, fail: 'ARCHIVE_TSA_REVOCATION_OVERLAP', indeterminate: true};
@@ -203,18 +303,24 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
       result[k] = {tsaStatus: 'REVOCATION_TIME_UNKNOWN', supported: false, fail: 'CRL_REVOKED_GROUP_TIME_UNKNOWN', indeterminate: true};
       continue;
     }
-    if (!r.compromise) { result[k] = {tsaStatus: r.revokedMicros === null ? 'HELD_AFTER' : 'REVOKED_AFTER', supported: true}; continue; }
-    const cover = stamps.findIndex((s, j) => pos(j) > pos(k) && s.tsa !== tsa && result[j].supported &&
+    if (!r.compromise) { stands({tsaStatus: r.revokedMicros === null ? 'HELD_AFTER' : 'REVOKED_AFTER'}); continue; }
+    const covers = state => stamps.findIndex((s, j) => pos(j) > pos(k) && s.tsa !== tsa && result[j][state] &&
       s.upperMicros < r.compromiseMicros);
-    if (cover >= 0) { result[k] = {tsaStatus: 'COMPROMISED_COVERED', coveredBy: pos(cover), supported: true}; continue; }
+    const cover = covers('supported');
+    if (cover >= 0) { stands({tsaStatus: 'COMPROMISED_COVERED', coveredBy: pos(cover)}); continue; }
+    // A cover that is itself open neither covers the compromise nor shows that nothing does.
+    const openCover = covers('unread');
+    if (openCover >= 0) { result[k] = {...result[openCover]}; continue; }
     result[k] = pos(k) === lastPosition
       ? {tsaStatus: 'COMPROMISED', supported: false, fail: 'ARCHIVE_TSA_COMPROMISED', indeterminate: true}
       : {tsaStatus: 'COMPROMISED', supported: false, fail: 'ARCHIVE_TSA_KEY_COMPROMISE'};
   }
-  // A definite failure rejects; otherwise the first indeterminate one decides.
+  // A definite failure rejects; otherwise an unsupported record of any admitted TSA, in their order, and then the first
+  // indeterminate failure decides.
   // An archive timestamp's failure is reported before the signature timestamp's.
   const failed = result.filter((x, k) => x.fail && !stamps[k].signature).concat(result.filter((x, k) => x.fail && stamps[k].signature));
-  const failure = failed.find(x => !x.indeterminate) ?? failed[0] ?? null;
+  const unsupported = status.unsupported.find(code => code !== null);
+  const failure = failed.find(x => !x.indeterminate) ?? (unsupported === undefined ? failed[0] : null) ?? null;
   // The newest position whose stamps are all supported.
   let newest = -1;
   for (let p = lastPosition; p >= 0 && newest < 0; p--) {
@@ -223,8 +329,9 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
   }
   if (failure && stamps[result.indexOf(failure)].signature) failure.fail = failure.fail.replace(/^ARCHIVE_TSA_/, 'SIGNATURE_TSA_');
   return {statuses: result.map(({tsaStatus, coveredBy}) => ({tsaStatus, ...(coveredBy === undefined ? {} : {coveredBy})})),
-    failure: failure && {code: failure.fail, decision: failure.indeterminate ? 'INDETERMINATE' : 'REJECTED'},
-    newestSupported: newest};
+    failure: failure ? {code: failure.fail, decision: failure.indeterminate ? 'INDETERMINATE' : 'REJECTED',
+      ...(failure.unread ? {unread: true} : {})} : unsupported === undefined ? null : {code: unsupported, decision: 'UNSUPPORTED'},
+    newestSupported: newest, supported: result.map(x => x.supported), latestRecordAt: status.latestRecordAt};
 }
 
 // Section 6.2 with 6.3, 6.5 and 6.6: the signature timestamp heads the chain at position 0
@@ -242,7 +349,31 @@ export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = []}) 
   const result = archiveTsaStatus({admitted: authorities, crls, ocsps,
     stamps: [{tsa, signature: true, lowerMicros: signature.lowerMicros, upperMicros: signature.upperMicros, position: 0},
       ...stamps.map((s, k) => ({...s, position: (s.position ?? k) + 1}))]});
+  // The proven upper bound of the first archive timestamp whose tokens are all supported, the latest of them; null for none.
+  let firstSupportedUpperMicros = null;
+  const place = (s, k) => s.position ?? k, supported = result.supported.slice(1);
+  for (const p of [...new Set(stamps.map(place))].sort((a, b) => a - b)) {
+    const at = stamps.map((_, k) => k).filter(k => place(stamps[k], k) === p);
+    if (!at.every(k => supported[k])) continue;
+    firstSupportedUpperMicros = at.map(k => stamps[k].upperMicros).reduce((a, b) => (b > a ? b : a));
+    break;
+  }
   const shifted = ({tsaStatus, coveredBy}) => ({tsaStatus, ...(coveredBy === undefined ? {} : {coveredBy: coveredBy - 1})});
   return {signatureStatus: shifted(result.statuses[0]), statuses: result.statuses.slice(1).map(shifted),
-    failure: result.failure, newestSupported: result.newestSupported - 1};
+    failure: result.failure, newestSupported: result.newestSupported - 1, firstSupportedUpperMicros, latestRecordAt: result.latestRecordAt};
+}
+
+// Sections 6.2 to 6.6, after every other check: a TSA certificate, or the certificate of its CA, that ended before the evaluation
+// time supports its timestamp only when a later one proves that the timestamp existed by that end. steps, in the order of the
+// evidence: {authorities: the admitted TSA entries of the step, upperMicros: its proven upper bound}. The parallel tokens of a step
+// must all hold and do not cover each other; their latest upper bound counts.
+export function assertTsaCertificatesCovered(evaluatedAt, steps) {
+  let coveredBy = null;
+  for (const {authorities, upperMicros} of [...steps].reverse()) {
+    for (const {tsaDer, issuerDer} of authorities) {
+      const end = Math.min(certificate(tsaDer).validUntil, certificate(issuerDer).validUntil);
+      if (evaluatedAt > end && (coveredBy === null || coveredBy > BigInt(end) * 1000000n)) throw new DerError('TSA_CERT_OUT_OF_BOUNDS');
+    }
+    if (coveredBy === null || upperMicros < coveredBy) coveredBy = upperMicros;
+  }
 }

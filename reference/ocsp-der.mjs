@@ -245,16 +245,51 @@ const keyUsageBit = (cert, mask) => {
 // after producedAt, so that a revocation published only after the response but dated before it is shown,
 // and no later than the responder's notAfter, since RFC 5280 section 3.3 lets a CA drop an expired
 // certificate (RESPONDER_CRL_TIME), unless it keeps expired certificates under expiredCertsOnCRL. An entry whose time, under the
-// compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; a
-// later one does not affect the response.
+// compromise mode, is at or before producedAt revokes (RESPONDER_REVOKED) or holds (RESPONDER_HELD) it; the
+// caller reads a later one from the returned observation with laterRevocation. A CRL with an entry dated after its own
+// thisUpdate contradicts itself and shows nothing (RESPONDER_CRL_TIME).
 // The CRL is read under the ordinary path's algorithms (RSA with SHA-256, ML-DSA and composite ML-DSA), or the direct
 // MTC CA's own, never the section 4.1 profiles.
-function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa}) {
+// tsaPath {slhDsaCa} (sections P4.3 and P6.3): the CRL is read under the algorithms of a CRL about a TSA, slhDsaCa being the
+// issuer object when its SLH-DSA key is admitted. Without crl.distributionPoint any URI that the responder certificate lists serves.
+// keyCertificates (profile section P1.2.7): certificates the caller holds that may show the responder's key under other
+// certificates. One counts when it has the responder's subjectPublicKeyInfo, names the responder's issuer and verifies under
+// it; at most RESPONDER_KEY_CERTIFICATES distinct such candidates are read, in the order given. A statement of this CRL about
+// one counts for the key when its reason is a possible compromise or a hold, and is then judged as if about the responder.
+export const RESPONDER_KEY_CERTIFICATES = 16;
+const KEY_REASONS = [null, 1, 2, 6, 10]; // none stated, keyCompromise, cACompromise, certificateHold, aACompromise
+function sameKeyCertificates(responder, issuer, ders, admitSlhDsa) {
+  const seen = new Set([responder.sha256]), found = [];
+  let read = 0;
+  for (const der of ders) {
+    if (read === RESPONDER_KEY_CERTIFICATES) break;
+    let cert;
+    try { cert = certificate(der); } catch (error) { if (error instanceof DerError) continue; throw error; }
+    if (seen.has(cert.sha256) || !cert.spkiDer.equals(responder.spkiDer)) continue;
+    seen.add(cert.sha256);
+    read++;
+    if (cert.issuer.equals(issuer.subject) && signedBy(cert, issuer, admitSlhDsa)) found.push(cert);
+  }
+  return found;
+}
+const effectiveTime = (crl, observed) => crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
+  ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
+// The less favourable of two later statements under laterRevocation: an undated one, else the earlier.
+const laterOf = (a, b) => {
+  const la = laterRevocation(a), lb = laterRevocation(b);
+  if (lb === null) return a;
+  if (la === null) return b;
+  if (la.undated !== lb.undated) return la.undated ? a : b;
+  return lb.revokedAt < la.revokedAt ? b : a;
+};
+
+export function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa = false, tsaPath = null, keyCertificates = []}) {
   // A noRevAvail responder has no status a CRL can show, and names no distribution point.
   const noRevocation = noRevocationAvailable(responder, 'RESPONDER');
   let observed;
   try {
-    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa});
+    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa,
+      ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})});
   } catch (error) {
     if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
       bad(noRevocation ? 'RESPONDER_NO_REVOCATION_AVAILABLE' : 'RESPONDER_CRL_SCOPE');
@@ -263,16 +298,55 @@ function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa})
   if (observed.partitionDer !== null || observed.baseCrlNumber !== null) bad('RESPONDER_CRL_UNSUPPORTED');
   if (observed.toBeRevoked.length) bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
   if (observed.revokedGroups.length) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
-  if (!observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
-  if (observed.thisUpdate < producedAt) bad('RESPONDER_CRL_TIME');
+  if (!(tsaPath && crl.distributionPoint === undefined) && !observed.distributionPoints?.includes(crl.distributionPoint)) bad('RESPONDER_CRL_SCOPE');
+  if (observed.thisUpdate < producedAt || observed.hasFutureRevocation) bad('RESPONDER_CRL_TIME');
   // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
   // before that notAfter (expiredCertsOnCRL).
   if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
-  if (observed.status !== 'REVOKED') { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
-  const effective = crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
-    ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
-  if (effective > producedAt) { if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE'); return; }
-  bad(observed.reason === 6 ? 'RESPONDER_HELD' : 'RESPONDER_REVOKED');
+  // The same CRL, already admitted for the responder as complete and in scope, read for each same-key certificate by serial.
+  const others = sameKeyCertificates(responder, issuer, keyCertificates, tsaPath?.slhDsaCa === issuer && tsaPath?.slhDsaCa != null)
+    .map(other => parseCrl({recordDer: crl.der, target: other, issuer, directMtcCa, ignoreTargetDistributionPoint: true,
+      ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})}))
+    .filter(shown => shown.status === 'REVOKED' && KEY_REASONS.includes(shown.reason));
+  const statements = [...(observed.status === 'REVOKED' ? [observed] : []), ...others];
+  // Least favourable first: a revocation at or before producedAt, then a hold, whatever the order of the statements.
+  const early = statements.filter(shown => effectiveTime(crl, shown) <= producedAt);
+  if (early.some(shown => shown.reason !== 6)) bad('RESPONDER_REVOKED');
+  if (early.length) bad('RESPONDER_HELD');
+  if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE');
+  const later = others.reduce(laterOf, observed);
+  return later === observed ? observed : {...observed, status: later.status, reason: later.reason,
+    revocationTime: later.revocationTime, invalidityDate: later.invalidityDate, sameKeySerial: later.targetSerial};
+}
+
+// The responder writes producedAt itself, so whoever holds its key can date a response earlier. laterRevocation reads an entry
+// for the responder dated after producedAt from the observation of responderStatusByCrl: null without one or with a harmless
+// reason. revokedAt is the earlier of its revocation time and invalidityDate, whatever the compromise mode. undated: a possible
+// compromise without invalidityDate, whose revocation time does not say when the key was lost. mayBeBackdated: the receipt,
+// the only evidence that the response existed earlier, does not show it earlier than that.
+const HARMLESS_REASONS = [3, 4, 5]; // affiliationChanged, superseded, cessationOfOperation
+const POSSIBLE_COMPROMISE = [null, 1, 2, 10]; // no reason stated, keyCompromise, cACompromise, aACompromise
+export const laterRevocation = crl => crl.status !== 'REVOKED' || HARMLESS_REASONS.includes(crl.reason) ? null
+  : {revokedAt: Math.min(crl.revocationTime, crl.invalidityDate ?? crl.revocationTime), undated: POSSIBLE_COMPROMISE.includes(crl.reason) && crl.invalidityDate === null};
+export const mayBeBackdated = (later, receipt) => later !== null && (later.undated || receipt.observedAt >= later.revokedAt);
+
+// For a response whose signature the caller has verified: at is the latest of producedAt and the thisUpdate of each
+// SingleResponse for the target, as far as they can be read, or null; silent when every SingleResponse can be read and
+// none is for the target.
+export function ocspAbout(recordDer, target, issuer) {
+  let latest = null, silent = false;
+  try {
+    const responseBytes = children(explicit(children(one(Buffer.from(recordDer), 0x30))[1], 0xa0));
+    const data = children(children(one(content(expect(responseBytes[1], 0x04)), 0x30))[0]);
+    const at = data[0].tag === 0xa0 ? 2 : 1;
+    latest = encodedTime(data[at]);
+    const own = children(data[at + 1]).map(singleResponse).filter(single => targetIdMatches(single.id, target, issuer));
+    silent = own.length === 0;
+    latest = Math.max(latest, ...own.map(single => single.thisUpdate));
+  } catch (error) {
+    if (!(error instanceof DerError) && !(error instanceof TypeError)) throw error;
+  }
+  return {at: latest, silent};
 }
 
 // RFC 6960 section 4.2.1 lets any signer, the issuer included, carry certificates in certs. A caller first
@@ -295,9 +369,13 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // slhDsaSigner: the admitted key-rollover signer whose SLH-DSA key raw-tsa-retirement.mjs or archive-tsa-status.mjs
 // admits under that CA. It applies only when it is ocspSigner itself and slhDsaCa applies; a delegate that signer itself
 // certified may then hold an SLH-DSA key too.
+// onVerified is called once the signer's role and the signature hold, before the responses are read.
+// responderStatus(responder, delegateIssuer, producedAt, slhDsaCa) (the two TSA paths): the caller decides the status of a
+// delegate itself, here or in onVerified, so id-pkix-ocsp-nocheck is not required; slhDsaCa is the delegate's issuer when its
+// SLH-DSA key is admitted, else null.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
-  ocspSigner = null, slhDsaCa = null, slhDsaSigner = null}) {
+  ocspSigner = null, slhDsaCa = null, slhDsaSigner = null, onVerified = () => {}, responderStatus = null}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
@@ -362,7 +440,8 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     bad('OCSP_SIGNER_CERT_TIME');
   // A CA key signs the response at producedAt, inside its privateKeyUsagePeriod (X.509 section 9.2.2.5).
   if (!responderDer && outsideKeyUsage(signer, producedAt)) bad('OCSP_SIGNER_PRIVATE_KEY_USAGE');
-  // responderCrl {der, distributionPoint, compromiseMode}: the CA CRL that shows the responder's own status.
+  // responderCrl {der, distributionPoint, compromiseMode, onStatus}: the CA CRL that shows the responder's own status; onStatus,
+  // when given, receives what it shows.
   // A delegate's issuer is the target's issuer or, after a key rollover, the CA's new key when the old
   // key did not sign the delegate's certificate; a certificate verifies under at most one of two distinct keys. The
   // new key then needs keyCertSign, and the delegate's CRL is read under it with cRLSign and the new-key signer AKI rule.
@@ -377,10 +456,16 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (!basicConstraintsCa(ocspSigner)) bad('OCSP_SIGNER_CA_CONSTRAINT');
     if (responderCrl) assertCrlSignerAki(responderCrl.der, ocspSigner);
   }
-  if (responderDer && responderCrl)
-    responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa});
+  if (responderDer && responderCrl) {
+    // responderCrl.keyCertificates: the caller's same-key candidates, read before the certificates this response carries.
+    const shown = responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa,
+      keyCertificates: [...(responderCrl.keyCertificates ?? []), ...ocspCertificates(record)]});
+    responderCrl.onStatus?.(shown);
+  }
+  if (responderDer && responderStatus)
+    responderStatus(signer, delegateIssuer, producedAt, slhDsaKeyAdmitted(delegateIssuer) ? delegateIssuer : null);
   if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
-    responderCrl !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer)}]));
+    responderCrl !== null || responderStatus !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer)}]));
   // RFC 9909 section 6: an SLH-DSA delegate key's keyUsage holds no encipherment, key agreement, encipherOnly or
   // decipherOnly bit (admittedResponder already requires digitalSignature).
   if (responderDer && slhDsa &&
@@ -392,8 +477,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (slhDsa) {
       // Pure SLH-DSA over ResponseData with the empty context; no classical record.
       if (!verify(null, signed, signerCert.x509.publicKey, signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
-      // RFC 5280 section 4.2.1.3: the CA key signs the response itself only with digitalSignature.
-      if (!keyUsageBit(signerCert, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
+      // RFC 5280 section 4.2.1.3: the CA key signs the response itself only with digitalSignature. Negative evidence about a
+      // TSA counts without it (profile section P6.3).
+      if (!negativeEvidence && !keyUsageBit(signerCert, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');
     } else if (composite) {
       if (!compositeVerify(composite, signed, signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
       noteComposite(composite.algorithm, 'ocsp', signature.bytes, signer);
@@ -404,6 +490,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (error instanceof DerError) throw error;
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
+  onVerified();
   const responses = children(responseList).map(singleResponse);
   if (!responses.length) bad('OCSP_EMPTY_RESPONSE');
   let responseNonce = null;

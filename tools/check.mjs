@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync,readdirSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -705,6 +705,119 @@ assert(holderCases.cases.every(x=>(x.expectedError===undefined)!==(x.expected===
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='holder-evidence').map(x=>[x.id,x.expected]),
   holderCases.cases.map(x=>[x.id,x.expectedError??[x.expected.entry,x.expected.document,
     ...(x.expected.succession?[x.expected.succession]:[])].join('/')]));
+const holderEnd=json('vectors/raw-holder-protection-end.json');
+const holderEndCases=json('vectors/raw-holder-protection-end-cases.json');
+assert.equal(holderEnd.format,'original-holder-protection-end-corpus-v1');
+assert.equal(holderEndCases.format,'original-holder-protection-end-cases-v1');
+assert.equal(holderEndCases.corpus,'vectors/raw-holder-protection-end.json');
+assert([...Object.values(holderEnd.tsas).flatMap(x=>[x.issuer,x.tsa]),...Object.values(holderEnd.records)].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(holderEnd.records).every(r=>r.timestamps.length&&r.timestamps.every(chain=>chain.length&&
+  chain.every(label=>holderEnd.tsas[label]))));
+assert(holderEndCases.cases.every(x=>x.records.length&&x.records.every(id=>holderEnd.records[id])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='holder-protection-end').map(x=>[x.id,x.expected]),
+  holderEndCases.cases.map(x=>[x.id,[x.expected.entry,x.expected.document].join('/')]));
+const unreadTsa=json('vectors/raw-tsa-unread-records.json');
+const unreadTsaCases=json('vectors/raw-tsa-unread-records-cases.json');
+assert.equal(unreadTsa.format,'original-tsa-unread-records-corpus-v1');
+assert.equal(unreadTsaCases.format,'original-tsa-unread-records-cases-v1');
+assert.equal(unreadTsaCases.corpus,'vectors/raw-tsa-unread-records.json');
+assert([unreadTsa.document,unreadTsa.covered,...Object.values(unreadTsa.certificates),
+  ...Object.values(unreadTsa.tsas).flatMap(x=>[x.tsa,x.issuer]),
+  ...['issuers','records','crls','ocsps'].flatMap(k=>Object.values(unreadTsa[k])),
+  ...Object.values(unreadTsa.documents).flatMap(Object.values)].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(unreadTsaCases.cases.every(x=>x.form==='ers'?unreadTsa.records[x.record]&&
+  x.crls.every(id=>unreadTsa.crls[id])&&x.ocsps.every(id=>unreadTsa.ocsps[id]):unreadTsa.documents[x.form][x.document]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='tsa-unread-records').map(x=>[x.id,x.expected]),
+  unreadTsaCases.cases.map(x=>[x.id,[x.expected.decision,x.expected.reason].filter(Boolean).join('/')]));
+const signingUse=json('vectors/raw-ca-signing-use.json');
+const signingUseCases=json('vectors/raw-ca-signing-use-cases.json');
+assert.equal(signingUse.format,'original-ca-signing-use-corpus-v1');
+assert.equal(signingUseCases.format,'original-ca-signing-use-cases-v1');
+assert.equal(signingUseCases.corpus,'vectors/raw-ca-signing-use.json');
+assert([signingUse.document,signingUse.covered,...Object.values(signingUse.certificates),
+  ...Object.values(signingUse.tsas).flatMap(x=>[x.tsa,x.issuer]),
+  ...['issuers','responses','records','crls','ocsps'].flatMap(k=>Object.values(signingUse[k])),
+  ...Object.values(signingUse.documents).flatMap(Object.values)].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(signingUseCases.cases.every(x=>x.form==='retirement'?signingUse.responses[x.tsa]&&signingUse.ocsps[x.ocsp]:x.form==='ers'?
+  signingUse.records[x.record]&&x.crls.every(id=>signingUse.crls[id])&&x.ocsps.every(id=>signingUse.ocsps[id]):
+  signingUse.documents[x.form][x.document]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='ca-signing-use').map(x=>[x.id,x.expected]),
+  signingUseCases.cases.map(x=>[x.id,[x.expected.decision,x.expected.reason].filter(Boolean).join('/')]));
+const tsaResponderCrl=json('vectors/raw-tsa-responder-crl.json');
+const tsaResponderCrlCases=json('vectors/raw-tsa-responder-crl-cases.json');
+assert.equal(tsaResponderCrl.format,'original-tsa-responder-crl-corpus-v1');
+assert.equal(tsaResponderCrlCases.format,'original-tsa-responder-crl-cases-v1');
+assert.equal(tsaResponderCrlCases.corpus,'vectors/raw-tsa-responder-crl.json');
+assert([tsaResponderCrl.document,tsaResponderCrl.covered,...Object.values(tsaResponderCrl.certificates),
+  ...Object.values(tsaResponderCrl.tsas).flatMap(x=>[x.tsa,x.issuer]),
+  ...['issuers','responses','records','crls','ocsps'].flatMap(k=>Object.values(tsaResponderCrl[k])),
+  ...Object.values(tsaResponderCrl.documents).flatMap(Object.values)].every(x=>
+  createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(tsaResponderCrlCases.cases.every(x=>x.form==='retirement'?tsaResponderCrl.responses[x.tsa]&&tsaResponderCrl.ocsps[x.ocsp]&&
+  (!x.responderCrl||tsaResponderCrl.crls[x.responderCrl]):x.form==='ers'?
+  tsaResponderCrl.records[x.record]&&x.crls.every(id=>tsaResponderCrl.crls[id])&&x.ocsps.every(id=>tsaResponderCrl.ocsps[id]):
+  tsaResponderCrl.documents[x.form][x.document]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='tsa-responder-crl').map(x=>[x.id,x.expected]),
+  tsaResponderCrlCases.cases.map(x=>[x.id,[x.expected.decision,x.expected.reason].filter(Boolean).join('/')]));
+const laterRevocation=json('vectors/raw-later-responder-revocation.json');
+const laterRevocationCases=json('vectors/raw-later-responder-revocation-cases.json');
+assert.equal(laterRevocation.format,'later-responder-revocation-v1');
+assert.equal(laterRevocationCases.format,'later-responder-revocation-cases-v1');
+assert(Object.values(laterRevocation.objects).every(x=>
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+assert(laterRevocationCases.cases.every(x=>laterRevocation.objects[`${x.path}-ocsp-${x.record}`]&&laterRevocation.objects[`${x.path}-crl-${x.crl}`]));
+assert(laterRevocationCases.historyCases.every(x=>[x.head,x.laterHead??x.head].every(h=>laterRevocation.history.heads[`${x.path}-${h}`])&&
+  laterRevocation.objects[`${x.path}-crl-${x.crl}`]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='later-responder-revocation').map(x=>[x.id,x.expected]),
+  [...laterRevocationCases.cases.map(x=>[x.id,[x.expected,x.reason].filter(Boolean).join('/')]),
+    ...laterRevocationCases.historyCases.map(x=>[x.id,x.throws??`HISTORY_FACTS_RESOLVED/${x.facts.join('+')}`])]);
+const severalRevocations=json('vectors/raw-tsa-several-revocations.json');
+const severalRevocationsCases=json('vectors/raw-tsa-several-revocations-cases.json');
+assert.equal(severalRevocations.format,'tsa-several-revocations-v1');
+assert.equal(severalRevocationsCases.format,'tsa-several-revocations-cases-v1');
+assert(Object.values(severalRevocations.objects).every(x=>
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+assert(severalRevocationsCases.cases.every(x=>(x.form==='no-rev-avail'?[`${x.path}-ocsp`,`${x.path}-responder-crl-${x.responderCrl}`]:
+  [...[x.crl].flat().map(id=>`crl-${id}`),...(x.delta?[`crl-${x.delta}`]:[])]).every(id=>severalRevocations.objects[id])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='tsa-several-revocations').map(x=>[x.id,x.expected]),
+  severalRevocationsCases.cases.map(x=>[x.id,x.expected.reason??x.expected.decision]));
+const baseDelta=json('vectors/raw-base-delta-statements.json');
+const baseDeltaCases=json('vectors/raw-base-delta-statements-cases.json');
+assert.equal(baseDelta.format,'base-delta-statements-v1');
+assert.equal(baseDeltaCases.format,'base-delta-statements-cases-v1');
+assert(Object.values(baseDelta.objects).every(x=>
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+const baseDeltaDecided=[...baseDeltaCases.statusCases,...baseDeltaCases.retirementCases];
+assert([...baseDeltaDecided,...baseDeltaCases.documentCases].every(x=>[x.base,x.delta].every(id=>baseDelta.objects[id])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='base-delta-statements').map(x=>[x.id,x.expected]),
+  [...baseDeltaDecided.map(x=>[x.id,[x.expected.decision,x.expected.reason].filter(Boolean).join('/')]),
+    ...baseDeltaCases.documentCases.map(x=>[x.id,x.expected.reason??'BOUND_CLAIMS'])]);
+const statementOrder=json('vectors/raw-statement-order.json');
+const statementOrderCases=json('vectors/raw-statement-order-cases.json');
+assert.equal(statementOrder.format,'statement-order-v1');
+assert.equal(statementOrderCases.format,'statement-order-cases-v1');
+assert(Object.values(statementOrder.objects).every(x=>
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+assert([...statementOrderCases.statusCases,...statementOrderCases.documentCases,...statementOrderCases.laterCases].every(x=>
+  (x.crls??[x.later]).every(id=>statementOrder.objects[id])));
+assert(statementOrderCases.historyCases.every(x=>[x.head,x.laterHead??x.head].every(id=>statementOrder.history.heads[id])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='statement-order').map(x=>[x.id,x.expected]),
+  [...statementOrderCases.statusCases.map(x=>[x.id,[x.expected.decision,x.expected.reason].filter(Boolean).join('/')]),
+    ...[...statementOrderCases.documentCases,...statementOrderCases.laterCases].map(x=>[x.id,x.expected.reason??'BOUND_CLAIMS']),
+    ...statementOrderCases.historyCases.map(x=>[x.id,x.throws??`HISTORY_FACTS_RESOLVED/${x.facts.map(f=>f[0]).join('+')}`])]);
+const historyEarlier=json('vectors/raw-history-earlier-records.json');
+const historyEarlierCases=json('vectors/raw-history-earlier-records-cases.json');
+assert.equal(historyEarlier.format,'history-earlier-records-v1');
+assert.equal(historyEarlierCases.format,'history-earlier-records-cases-v1');
+assert(Object.values(historyEarlier.objects).every(x=>
+  createHash('sha256').update(Buffer.from(x.derBase64,'base64')).digest('hex')===x.sha256));
+assert(Object.values(historyEarlier.heads).every(x=>x.entryIds.every(id=>historyEarlier.objects[id])));
+assert(historyEarlierCases.cases.every(x=>[x.head,x.laterHead??x.head].every(id=>historyEarlier.heads[id])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='history-earlier-records').map(x=>[x.id,x.expected]),
+  historyEarlierCases.cases.map(x=>[x.id,x.throws??x.bounded??`HISTORY_FACTS_RESOLVED/${x.facts.map(f=>f[0]).join('+')}`]));
 const unsignedCorpus=json('vectors/raw-mtc-unsigned-ca.json');
 const unsignedCases=json('vectors/raw-mtc-unsigned-ca-cases.json');
 assert.equal(unsignedCorpus.format,'original-mtc-unsigned-ca-corpus-v1');
@@ -859,6 +972,76 @@ assert(archiveRolloverCases.cases.every(x=>['archive','chain','format','ers','me
     [e.crlSigner,e.ocspSigner,e.pin].every(s=>s==null||archiveRollover.signers[s]))));
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='archive-tsa-rollover').map(x=>[x.id,x.expected]),
   archiveRolloverCases.cases.map(x=>[x.id,x.expected]));
+const archiveFormat=json('vectors/raw-archive-format-rollover.json');
+const archiveFormatCases=json('vectors/raw-archive-format-rollover-cases.json');
+assert.equal(archiveFormat.format,'original-archive-format-rollover-corpus-v1');
+assert.equal(archiveFormatCases.format,'original-archive-format-rollover-cases-v1');
+assert.equal(archiveFormatCases.corpus,'vectors/raw-archive-format-rollover.json');
+assert([...['cas','tsas','signers','delegates'].flatMap(k=>Object.values(archiveFormat[k])),
+  ...Object.values(archiveFormat.documents).flatMap(d=>Object.values(d))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(archiveFormatCases.cases.every(x=>archiveFormat.documents[x.format]?.[x.document]&&
+  (x.signatureSigner==null||archiveFormat.signers[x.signatureSigner])&&
+  x.archive.every(e=>archiveFormat.tsas[e.tsa]&&
+    [e.crlSigner,e.ocspSigner,e.pin].every(s=>s==null||archiveFormat.signers[s]))));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='archive-format-rollover').map(x=>[x.id,x.expected]),
+  archiveFormatCases.cases.map(x=>[x.id,x.expected]));
+const evaluationTimeCorpora=Object.fromEntries(['vectors/raw-evaluation-time.json','vectors/raw-evaluation-time-tsa-ocsp.json'].map(x=>[x,json(x)]));
+const evaluationTimeCases=json('vectors/raw-evaluation-time-cases.json');
+assert.equal(evaluationTimeCases.format,'original-evaluation-time-cases-v1');
+assert.equal(evaluationTimeCases.corpus,'vectors/raw-evaluation-time.json');
+for(const corpus of Object.values(evaluationTimeCorpora)){
+  assert.equal(corpus.format,'original-evaluation-time-corpus-v1');
+  assert([corpus.document,...Object.values(corpus.certificates),...Object.values(corpus.tsas).flatMap(Object.values),
+    ...Object.values(corpus.documents).flatMap(Object.values)]
+    .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+}
+assert(evaluationTimeCases.cases.every(x=>x.renewed??x.merged?existsSync(join(root,x.renewed??x.merged)):
+  evaluationTimeCorpora[x.corpus??evaluationTimeCases.corpus].documents[x.format]?.[x.document]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='evaluation-time').map(x=>[x.id,x.expected]),
+  evaluationTimeCases.cases.map(x=>[x.id,x.expected]));
+const recordReceipts=json('vectors/raw-later-record-receipts.json');
+const recordReceiptsCases=json('vectors/raw-later-record-receipts-cases.json');
+assert.equal(recordReceipts.format,'original-later-record-receipts-corpus-v1');
+assert.equal(recordReceiptsCases.format,'original-later-record-receipts-cases-v1');
+assert.equal(recordReceiptsCases.corpus,'vectors/raw-later-record-receipts.json');
+assert([recordReceipts.document,...['certificates','baseRecords','records','evidence'].flatMap(x=>Object.values(recordReceipts[x])),
+  ...Object.values(recordReceipts.tsas).flatMap(Object.values),...Object.values(recordReceipts.documents).flatMap(Object.values)]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(recordReceiptsCases.cases.every(x=>
+  recordReceipts.documents[x.format==='cades-e-ers'?'cades':x.format]?.[x.base??'delegated']&&
+  x.later.every(r=>recordReceipts.records[r]||json(recordReceiptsCases.mergedCorpus).objects[r.replace('merged:','')])&&
+  (x.format!=='cades-e-ers'||recordReceipts.evidence[x.later.join('+')||'none'])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='later-record-receipts').map(x=>[x.id,x.expected]),
+  recordReceiptsCases.cases.map(x=>[x.id,x.expected]));
+const certificateExpiry=json('vectors/raw-certificate-expiry.json');
+const certificateExpiryCases=json('vectors/raw-certificate-expiry-cases.json');
+assert.equal(certificateExpiry.format,'original-certificate-expiry-corpus-v1');
+assert.equal(certificateExpiryCases.format,'original-certificate-expiry-cases-v1');
+assert.equal(certificateExpiryCases.corpus,'vectors/raw-certificate-expiry.json');
+assert([certificateExpiry.document,...['certificates','records','evidence'].flatMap(x=>Object.values(certificateExpiry[x])),
+  ...Object.values(certificateExpiry.bases).map(x=>x.record),...Object.values(certificateExpiry.tsas).flatMap(Object.values),
+  ...Object.values(certificateExpiry.documents).flatMap(Object.values)]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(certificateExpiryCases.cases.every(x=>x.source?['later-record-receipts','ldp','classical'].includes(x.source):
+  x.format==='status'?certificateExpiry.bases[x.document]:
+  certificateExpiry.documents[x.format==='cades-e-ers'?'cades':x.format]?.[x.document]&&
+  [...x.later??[],...x.missing??[]].every(r=>certificateExpiry.records[r])&&
+  (x.format!=='cades-e-ers'||certificateExpiry.evidence[x.evidence])));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='certificate-expiry').map(x=>[x.id,x.expected]),
+  certificateExpiryCases.cases.map(x=>[x.id,x.expected]));
+const evidenceEnd=json('vectors/raw-evidence-certificate-end.json');
+const evidenceEndCases=json('vectors/raw-evidence-certificate-end-cases.json');
+assert.equal(evidenceEnd.format,'original-evidence-certificate-end-corpus-v1');
+assert.equal(evidenceEndCases.format,'original-evidence-certificate-end-cases-v1');
+assert.equal(evidenceEndCases.corpus,'vectors/raw-evidence-certificate-end.json');
+assert([evidenceEnd.document,...['certificates','records'].flatMap(x=>Object.values(evidenceEnd[x])),
+  ...Object.values(evidenceEnd.tsas).flatMap(Object.values),
+  ...Object.values(evidenceEnd.documents).flatMap(x=>['cades','pades','jades'].filter(f=>x[f]).map(f=>x[f]))]
+  .every(x=>createHash('sha256').update(Buffer.from(x.base64,'base64')).digest('hex')===x.sha256));
+assert(evidenceEndCases.cases.every(x=>x.format==='lifetimes'||evidenceEnd.documents[x.document]?.[x.format]));
+assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='evidence-certificate-end').map(x=>[x.id,x.expected]),
+  evidenceEndCases.cases.map(x=>[x.id,x.expected]));
 const mtcOptional=json('vectors/raw-mtc-optional-cosigner.json');
 const mtcOptionalCases=json('vectors/raw-mtc-optional-cosigner-cases.json');
 assert.equal(mtcOptional.format,'original-mtc-optional-cosigner-corpus-v1');
@@ -2071,8 +2254,7 @@ assert.equal(newTimestampCases.sourceCorpus,'vectors/coherent-relative-cross-for
 assert.deepEqual(Object.keys(newTimestamp.formats),['pades','jades']);
 assert.equal(newTimestampCases.cases.length,52);
 const newTimestampExpected=row=>row.expectedError??
-  (row.expected==='FORMAT_BOUND_CLAIMS'?row.id.includes('-pades-')?
-    'PADES_LTA_BOUND_CLAIMS':'JADES_LTA_BOUND_CLAIMS':row.expected)??
+  row.expected??
   (row.expectedObservation==='REJECTED'?'REJECTED':
     row.expectedResponsibility==='INDETERMINATE'||
     row.expectedObservation==='INDETERMINATE'?'INDETERMINATE':'BOUND_CLAIMS');

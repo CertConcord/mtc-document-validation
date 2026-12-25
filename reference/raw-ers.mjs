@@ -298,9 +298,13 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
       ocsps: [...chains.infos.ocsps, ...ocsps]});
     observations.forEach((o, k) => Object.assign(o, tsaCheck.statuses[k]));
     if (tsaCheck.failure?.decision === 'REJECTED') bad(tsaCheck.failure.code);
-    if (tsaCheck.failure) return {decision: 'INDETERMINATE', reasons: [tsaCheck.failure.code], evidenceSha256, observations,
-      newestSupported: tsaCheck.newestSupported};
-    return {decision: 'BOUND_CLAIMS', reasons: [], evidenceSha256, observations};
+    // An unsupported or unread TSA record is marked, so that section 6.4 reports it after its own REJECTED checks.
+    const unsupportedTsaRecord = tsaCheck.failure?.decision === 'UNSUPPORTED', unreadTsaRecord = tsaCheck.failure?.unread === true;
+    if (tsaCheck.failure) return {decision: tsaCheck.failure.decision, reasons: [tsaCheck.failure.code], evidenceSha256, observations,
+      newestSupported: tsaCheck.newestSupported, ...(unsupportedTsaRecord ? {unsupportedTsaRecord} : {}),
+      ...(unreadTsaRecord ? {unreadTsaRecord} : {}),
+      ...(unsupportedTsaRecord || unreadTsaRecord ? {latestTsaRecordAt: tsaCheck.latestRecordAt} : {})};
+    return {decision: 'BOUND_CLAIMS', reasons: [], evidenceSha256, observations, latestTsaRecordAt: tsaCheck.latestRecordAt};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const unresolved = error.code === 'ERS_TIMESTAMP_EVIDENCE_MISSING';

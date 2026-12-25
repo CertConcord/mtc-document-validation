@@ -265,6 +265,7 @@ test('raw MTC issuance lists each counted Ed25519 cosignature', () => {
 // The note path of the document entries adds its own cases and one null-policy note case.
 // The operator threshold, unavailable cosigner keys and later compromise add their own cases, and so do ML-DSA and
 // composite status signers on the ordinary path, the mtc-tlog landmark format name and the editor consistency vectors.
+// The cases of the responder key corpora are new as well.
 test('only the declared expectations differ from main', () => {
   const from = 'ACTIVE_SUBTREE_SET_BOUND', to = 'MTC_ACTIVE_CLASSICAL_DEADLINE_NO_POE';
   const changed = Object.fromEntries(['active-five-equal-expiration-still-active',
@@ -292,10 +293,13 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mtc-editor-consistency-cases.json').vectors.map(x => `editor-consistency-vector-${x.index}`),
     ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id),
     ...load('raw-holder-evidence-cases.json').cases.map(x => x.id),
+    ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json'].flatMap(name => load(name).cases.map(x => x.id)),
     ...JSON.parse(readFileSync(new URL('../cases.json', import.meta.url), 'utf8')).cases
       .filter(x => ['unsigned-certificate', 'slh-dsa-timestamp', 'slh-dsa-tsa-ca', 'slh-dsa-tsa-crl',
         'slh-dsa-tsa-ocsp', 'slh-dsa-tsa-archive', 'slh-dsa-tsa-delegate', 'slh-dsa-tsa-rollover',
-        'archive-tsa-rollover'].includes(x.component)).map(x => x.id)];
+        'archive-tsa-rollover', 'archive-format-rollover', 'evaluation-time', 'later-record-receipts',
+        'certificate-expiry', 'evidence-certificate-end', 'holder-protection-end', 'tsa-unread-records',
+        'ca-signing-use', 'tsa-responder-crl', 'later-responder-revocation', 'tsa-several-revocations', 'base-delta-statements', 'statement-order', 'history-earlier-records'].includes(x.component)).map(x => x.id)];
   // An explicit id-sha512 in a CAdES ESSCertIDv2 is now accepted.
   const ess = {from: 'CADES_ALGORITHM', to: 'CADES_BOUND_CLAIMS'};
   const root = new URL('../', import.meta.url);
@@ -312,7 +316,53 @@ test('only the declared expectations differ from main', () => {
   for (const [id, {to}] of Object.entries(revised)) for (const [n, text] of files.filter(([n]) =>
     ['cases.json', 'vectors/raw-mtc-spki-parameters-cases.json'].includes(n)))
     assert.equal(JSON.parse(text).cases.find(x => x.id === id).expected, to, `${n} ${id}`);
-  assert.equal(expectationDigest(files, {changed: {...changed, 'note-wrong-key-id': note, 'cades-mtc-ess-explicit-hash-algorithm': ess},
+  // Evidence later than the evaluation time now rejects (profile section P6.2). The two renewed documents had another
+  // word for their old result in the cases file of their corpus.
+  const late = {to: 'CADES_LT_EVALUATION_TIME'}, renewed = 'vectors/coherent-relative-cross-format-new-timestamp-cases.json';
+  const evaluationTime = {'cades-lt-record-issued-after-evaluation': {...late, from: 'RECEIPT_BEFORE_RECORD'},
+    ...Object.fromEntries(['pades', 'jades'].map(f => [`new-timestamp-${f}-format-good`,
+      {...late, from: {'cases.json': `${f.toUpperCase()}_LTA_BOUND_CLAIMS`, [renewed]: 'FORMAT_BOUND_CLAIMS'}}]))};
+  // The end of the signing certificate is compared with the signature timestamp only (profile section P6.2).
+  const expiry = Object.fromEntries(['cades', 'jades', 'pades'].flatMap(f => [`signer-validity-${f}-b-lt-expired`,
+    `timestamp-delay-${f}-lt-status-rejected-first`]).map(id => [id, [{from: 'REJECTED', to: 'INDETERMINATE'},
+    {from: 'TARGET_TIME_OUTSIDE_CERTIFICATE', to: 'SIGNER_CERT_OUT_OF_BOUNDS'}]]));
+  // A TSA status record that cannot be assessed leaves the result open (profile section P6.3).
+  const unread = {...Object.fromEntries(Object.entries({
+    TSA_OCSP_REVOCATION_AFTER_THIS_UPDATE: ['archive-tsa-duplicate-ocsp-revocation-after-own-this-update', 'tsa-ocsp-time-lta-ocsp-revocation-after-this-update', 'tsa-ocsp-time-lta-ocsp-compromise-after-this-update', 'tsa-ocsp-time-lta-ocsp-delegated-revocation-after-this-update'],
+    CRL_TIME_UNSUPPORTED: ['archive-tsa-freshness-crl-next-update-before-this-update'],
+    CRL_PARTITION_UNSUPPORTED: ['archive-tsa-idp-indirect-ignored', 'archive-tsa-idp-ca-certs-ignored'],
+    CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED: ['archive-tsa-delta-remove-from-crl-ignored'],
+    TSA_OCSP_THIS_UPDATE_AFTER_PRODUCED: ['tsa-ocsp-time-lta-ocsp-this-update-after-produced'],
+    TSA_CRL_REVOCATION_AFTER_ISSUE: ['tsa-status-lta-rsa-revocation-after-crl-issue'],
+    CRL_SIGNATURE_ALGORITHM_UNSUPPORTED: ['mldsa-tsa-crl-cades-lta-mldsa-crl-inner-parameters'],
+    TSA_OCSP_RESPONDER: ['tsa-ocsp-lta-delegated-two-valid-certificates']
+  }).flatMap(([to, ids]) => ids.map(id => [id, {from: 'CADES_LTA_BOUND_CLAIMS', to}]))),
+  'ca-key-usage-archive-negative-evidence-after-period-unused': [{from: 'NOT_REVOKED_IN_EVIDENCE', to: 'INDETERMINATE'},
+    {from: {'cases.json': 'NOT_REVOKED_IN_EVIDENCE'}, to: 'CRL_SIGNER_PRIVATE_KEY_USAGE'}]};
+  // A TSA CA that signs an OCSP response itself needs digitalSignature on TSA retirement (profile section P4.3).
+  const signing = {...Object.fromEntries(Object.entries({
+    TSA_OCSP_DUPLICATE_TARGET: ['retirement-duplicate-ocsp-responses'],
+    OCSP_NONCE_REQUEST_MISSING: ['retirement-freshness-ocsp-nonce-without-request'],
+    TSA_CRL_CERTIFICATE_ON_HOLD: ['archive-tsa-hold-retirement-ocsp'],
+    BOUNDED_PRE_REVOCATION_CLAIM: ['retirement-ocsp-rsa-cessation', 'retirement-ocsp-ml-cessation', 'tsa-algorithms-retirement-ecdsa-ocsp', 'tsa-cdp-ocsp-ignores-cdp', 'tsa-rollover-ecdsa-ocsp-old-key-with-signer'],
+    TSA_KEY_COMPROMISE: ['retirement-ocsp-rsa-key-compromise', 'retirement-ocsp-ml-key-compromise'],
+    TSA_CRL_NO_TARGET_REVOCATION: ['retirement-ocsp-good'],
+    TSA_OCSP_STATUS_UNKNOWN: ['retirement-ocsp-unknown'],
+    TSA_CRL_REASON_MISSING: ['retirement-ocsp-no-reason'],
+    TSA_TOKEN_NOT_BEFORE_REVOCATION: ['retirement-ocsp-token-after-revocation'],
+    TSA_OCSP_THIS_UPDATE_AFTER_PRODUCED: ['retirement-ocsp-this-update-after-produced'],
+    TSA_OCSP_REVOCATION_AFTER_THIS_UPDATE: ['retirement-ocsp-revocation-after-this-update'],
+    TSA_OCSP_TARGET_NOT_FOUND: ['retirement-ocsp-other-certificate'],
+    TSA_CRL_RECEIPT_RECORD_MISMATCH: ['retirement-ocsp-receipt-record-mismatch'],
+    TSA_CRL_RECEIPT_BEFORE_RECORD: ['retirement-ocsp-receipt-before-produced']
+  }).flatMap(([from, ids]) => ids.map(id => [id, {from, to: 'OCSP_SIGNING_KEY_USAGE'}]))),
+  'no-rev-avail-tsa-ocsp-good': [{from: 'INDETERMINATE', to: 'REJECTED'}, {from: 'TSA_NO_REVOCATION_AVAILABLE', to: 'OCSP_SIGNING_KEY_USAGE'}]};
+  // A responder CRL that dates a revocation after the response, or that is issued after knownAt (profile section P1.2.7).
+  const laterEntry = Object.fromEntries(Object.entries({
+    RESPONDER_REVOKED_AFTER_RESPONSE: ['responder-crl-revoked-after-produced-at', 'responder-crl-key-compromise-invalidity-before-revocation-time-only'],
+    RESPONDER_CRL_NOT_YET_KNOWN: ['responder-crl-crl-after-not-after-with-expired-certs', 'expired-certs-responder-t-equal-not-after', 'rollover-delegate-new-key-delegate-with-new-key-crl']
+  }).flatMap(([to, ids]) => ids.map(id => [id, [{from: 'GOOD', to: 'INDETERMINATE'}, {from: {'cases.json': 'GOOD'}, to}]])));
+  assert.equal(expectationDigest(files, {changed: {...changed, ...evaluationTime, ...expiry, ...unread, ...signing, ...laterEntry, 'note-wrong-key-id': note, 'cades-mtc-ess-explicit-hash-algorithm': ess},
     added: [...added, ...noteAdded]}),
     '240bfcac123cbd9d2a865c3a0278ddbbcf4d79df8db4d4cd76c9102a5a2eedd3');
 });

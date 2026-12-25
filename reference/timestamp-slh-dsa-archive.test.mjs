@@ -32,26 +32,16 @@ const failure = r => (r.failure ? `${r.failure.code}/${r.failure.decision}` : nu
 
 function run(vector) {
   if (vector.format === 'archive') {
-    try {
-      return archiveTsaStatus({admitted: vector.entries.map(evidence), stamps: stampsOf(vector.stamps),
-        crls: crlsOf(vector), ocsps: ocspsOf(vector)});
-    } catch (error) {
-      if (!error.code) throw error;
-      return {thrown: error.code};
-    }
+    return archiveTsaStatus({admitted: vector.entries.map(evidence), stamps: stampsOf(vector.stamps),
+      crls: crlsOf(vector), ocsps: ocspsOf(vector)});
   }
   if (vector.format === 'ers') {
     return assessRawErs({evidenceDer: b64(corpus.records[vector.record].base64), objectDer: b64(corpus.covered.base64),
       timestampEvidence: [vector.entries.map(evidence)], crls: crlsOf(vector), ocsps: ocspsOf(vector)});
   }
   const [tsa, admit, k] = vector.signature;
-  try {
-    return chainTsaStatus({admitted: vector.archive.map(evidence), stamps: stampsOf(vector.stamps),
-      signature: {...evidence([tsa, admit]), ...bounds(k)}, crls: crlsOf(vector), ocsps: ocspsOf(vector)});
-  } catch (error) {
-    if (!error.code) throw error;
-    return {thrown: error.code};
-  }
+  return chainTsaStatus({admitted: vector.archive.map(evidence), stamps: stampsOf(vector.stamps),
+    signature: {...evidence([tsa, admit]), ...bounds(k)}, crls: crlsOf(vector), ocsps: ocspsOf(vector)});
 }
 
 test('SLH-DSA archive TSA status corpus records exact bytes', () => {
@@ -106,9 +96,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
     if (vector.tsaStatus) assert.deepEqual(result.observations.map(label), vector.tsaStatus);
     return;
   }
-  assert.equal(vector.expected, vector.thrown ?? vector.failure?.split('/')[0] ?? 'SUPPORTED');
-  if (vector.thrown) { assert.equal(result.thrown, vector.thrown); return; }
-  assert.equal(result.thrown, undefined);
+  assert.equal(vector.expected, vector.failure?.split('/')[0] ?? 'SUPPORTED');
   if (vector.signatureStatus) assert.equal(label(result.signatureStatus), vector.signatureStatus);
   assert.deepEqual(result.statuses.map(label), vector.statuses);
   assert.equal(failure(result), vector.failure);
