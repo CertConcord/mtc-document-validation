@@ -20,8 +20,18 @@ test('frozen original MTC revision-07 certificate bytes and test-only public key
   }
 });
 
+// Expectations of this merged file that a later rule replaces, by id; the vector bytes stay. A version written other than v3
+// in a certificate with extensions is not DER (X.690 section 11.5), so it is DER_MALFORMED at every step (profile section
+// P1.1); the case raw-basic-constraints-form-mtc.json v-mtc-issuance-v2-extensions holds the same form.
+const SUPERSEDED = {'mtc-v2-certificate-unsupported': {expected: 'DER_MALFORMED'}};
+test('superseded expectations name cases of this file', () => {
+  const ids = new Set(vectors.cases.map(v => v.id));
+  for (const id of Object.keys(SUPERSEDED)) assert.ok(ids.has(id), id);
+});
+const current = vector => SUPERSEDED[vector.id] ? {...vector, ...SUPERSEDED[vector.id]} : vector;
+
 test('original standalone MTC proof positive and negative controls', async t => {
-  for (const vector of vectors.cases) {
+  for (const vector of vectors.cases.map(current)) {
     await t.test(vector.id, () => {
       const policy = {...corpus.policies[vector.policy],
         ...(vector.mtcRevision ? {mtcRevision: vector.mtcRevision} : {})};

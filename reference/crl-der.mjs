@@ -1,11 +1,11 @@
 import {verify} from 'node:crypto';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, certificateKey,
+  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, certificateKey,
   compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
-import {DerError, bitString, children, content, encodedTime, expect, extensions,
-  one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
+import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
+  one, oid, positiveInteger, raw, sevenBit, sevenBitFault, smallInteger} from './der.mjs';
 
 const bad = code => { throw new DerError(code); };
 const OID = {
@@ -30,7 +30,8 @@ const OID = {
 // (null for the CRL issuer, the directoryName, or 'other' for another GeneralName form), its reason (or null), R and
 // either serial numbers, an inclusive serial range, or a name subtree ('subtree', which this reference cannot
 // evaluate). R must be later than thisUpdate (DER_MALFORMED).
-function toBeRevokedGroups(value, thisUpdate) {
+// readTime: the caller's time reader (timeReader), which holds a seven-bit fault only on a negative reading.
+function toBeRevokedGroups(value, thisUpdate, readTime = strictTime) {
   const integer = node => BigInt('0x' + positiveInteger(node));
   return children(one(value, 0x30)).map(group => {
     const fields = children(expect(group, 0x30));
@@ -45,23 +46,23 @@ function toBeRevokedGroups(value, thisUpdate) {
       if (!info.length || info[0].tag !== 0x0a) bad('DER_MALFORMED');
       reason = smallInteger(info[0], 0x0a);
     }
-    const time = encodedTime(expect(fields[at++], 0x18));
+    const {time, fault: timeFault} = readTime(expect(fields[at++], 0x18));
     if (time <= thisUpdate) bad('DER_MALFORMED');
     const choice = fields[at++];
     if (!choice || at !== fields.length) bad('DER_MALFORMED');
     if (choice.tag === 0xa0) {
       const serials = children(choice).map(x => integer(expect(x, 0x02)));
       if (!serials.length) bad('DER_MALFORMED');
-      return {issuer, reason, time, serials};
+      return {issuer, reason, time, timeFault, serials};
     }
     if (choice.tag === 0xa1) {
       const ends = children(choice);
       if (ends.length !== 2 || ends[0].tag !== 0x80 || ends[1].tag !== 0x81) bad('DER_MALFORMED');
       const start = BigInt('0x' + (content(ends[0]).toString('hex') || '0')), end = BigInt('0x' + (content(ends[1]).toString('hex') || '0'));
       if (start > end) bad('DER_MALFORMED');
-      return {issuer, reason, time, start, end};
+      return {issuer, reason, time, timeFault, start, end};
     }
-    if (choice.tag === 0xa2) return {issuer, reason, time, subtree: true};
+    if (choice.tag === 0xa2) return {issuer, reason, time, timeFault, subtree: true};
     bad('DER_MALFORMED');
   });
 }
@@ -71,11 +72,11 @@ function toBeRevokedGroups(value, thisUpdate) {
 // reason (or null), its invalidityDate (or null; it must be earlier than thisUpdate, DER_MALFORMED otherwise) and either
 // a serialNumberRange, whose startingNumber and endingNumber may each be absent and which may carry a modulus, or a name
 // subtree ('subtree'). A range whose start follows its end is DER_MALFORMED.
-function revokedGroupsList(value, thisUpdate) {
+function revokedGroupsList(value, thisUpdate, readTime = strictTime) {
   const number = node => content(node).equals(Buffer.from([0])) ? 0n : BigInt('0x' + positiveInteger({...node, tag: 0x02}));
   return children(one(value, 0x30)).map(group => {
     const fields = children(expect(group, 0x30));
-    let at = 0, issuer = null, reason = null, invalidityDate = null;
+    let at = 0, issuer = null, reason = null, invalidityDate = null, timeFault = null;
     if (fields[at]?.tag === 0xa0) {
       const names = children(fields[at++]);
       if (names.length !== 1) bad('DER_MALFORMED');
@@ -87,22 +88,49 @@ function revokedGroupsList(value, thisUpdate) {
       reason = smallInteger(info[0], 0x0a);
     }
     if (fields[at]?.tag === 0x82) {
-      invalidityDate = encodedTime({...fields[at++], tag: 0x18});
+      ({time: invalidityDate, fault: timeFault} = readTime({...fields[at++], tag: 0x18}));
       if (invalidityDate >= thisUpdate) bad('DER_MALFORMED');
     }
     const choice = expect(fields[at++], 0xa3);
     if (at !== fields.length) bad('DER_MALFORMED');
     const members = children(choice);
     if (members.length !== 1) bad('DER_MALFORMED');
-    if (members[0].tag !== 0x30) return {issuer, reason, invalidityDate, subtree: true};
+    if (members[0].tag !== 0x30) return {issuer, reason, invalidityDate, timeFault, subtree: true};
     const parts = children(members[0]);
     let i = 0, start = null, end = null, modulus = false;
     if (parts[i]?.tag === 0x80) start = number(parts[i++]);
     if (parts[i]?.tag === 0x81) end = number(parts[i++]);
     if (parts[i]?.tag === 0x02) { number(parts[i++]); modulus = true; }
     if (i !== parts.length || (start !== null && end !== null && start > end)) bad('DER_MALFORMED');
-    return {issuer, reason, invalidityDate, start, end, modulus};
+    return {issuer, reason, invalidityDate, timeFault, start, end, modulus};
   });
+}
+
+// The time readers of parseCrl: strictTime reads every time through encodedTime (a seven-bit fault is DER_MALFORMED);
+// heldTime (holdTimes, the negative readings only) reads a time with an octet above 0x7f as before and returns its fault,
+// which parseCrl holds when it is outside what lists the target (timeForm) and refuses when it is not.
+const strictTime = value => ({time: encodedTime(value), fault: null});
+
+// The one read of the URIs of a distribution point name (cRLDistributionPoints, freshestCRL, issuingDistributionPoint and
+// the reasons of a point): the http(s) URIs among GeneralNames (RFC 5280 section 4.2.1.6, uniformResourceIdentifier [6]
+// IA5String), as {uris, skipped}. A URI with a content octet above 0x7f is skipped (der.mjs sevenBit) and skipped is then
+// true; a name of another form, or a URI that is not http(s), is ignored as before. admitted: such a URI is read as before
+// the check, with bit 7 cleared, and not skipped (parseCrl uriFormAdmitted).
+function httpUris(names, admitted = false) {
+  const uris = [];
+  let skipped = false;
+  for (const name of names) {
+    if (name.tag !== 0x86) continue;
+    let uri;
+    try { uri = sevenBit(content(name)); }
+    catch (error) {
+      if (!sevenBitFault(error)) throw error;
+      if (!admitted) { skipped = true; continue; }
+      uri = content(name).toString('ascii');
+    }
+    if (/^https?:\/\/[^\s]+$/.test(uri)) uris.push(uri);
+  }
+  return {uris, skipped};
 }
 
 function algorithm(value) {
@@ -120,12 +148,16 @@ function algorithm(value) {
 // crlIssuerName (indirect CRLs): only points that carry a fullName and a cRLIssuer whose
 // directoryName is that CRL issuer count (RFC 5280 sections 4.2.1.13 and 6.3.3(b)(1)); other points of the
 // certificate are not about this CRL issuer and are skipped.
-function distributionUris(target, extensionOid = certificateOid.crlDistributionPoints, crlIssuerName = null, pointReasons = false) {
+// A URI with an octet above 0x7f is skipped (der.mjs httpUris); when that leaves no http(s) URI in the extension, it is
+// DER_MALFORMED rather than the scope code (profile section P1.2.20). uriFormAdmitted: see parseCrl.
+function distributionUris(target, extensionOid = certificateOid.crlDistributionPoints, crlIssuerName = null, pointReasons = false,
+  uriFormAdmitted = false) {
   const extension = target.extensions.get(extensionOid);
   if (!extension) bad('CRL_TARGET_SCOPE_UNPROVEN');
   const points = children(one(extension.value, 0x30));
   if (!points.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
   const uris = [];
+  let skipped = false;
   for (const point of points) {
     let fields = children(expect(point, 0x30));
     if (crlIssuerName) {
@@ -143,23 +175,24 @@ function distributionUris(target, extensionOid = certificateOid.crlDistributionP
       bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
     const generalNames = children(names[0]);
     if (!generalNames.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
-    for (const n of generalNames.filter(n => n.tag === 0x86)) {
-      const uri = content(n).toString('ascii');
-      if (/^https?:\/\/[^\s]+$/.test(uri)) uris.push(uri);
-    }
+    const read = httpUris(generalNames, uriFormAdmitted);
+    uris.push(...read.uris);
+    skipped ||= read.skipped;
   }
-  if (!uris.length) bad(crlIssuerName ? 'CRL_ISSUER_NOT_AUTHORIZED' : 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
+  if (!uris.length) bad(skipped ? 'DER_MALFORMED' : crlIssuerName ? 'CRL_ISSUER_NOT_AUTHORIZED' : 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
   return uris;
 }
 
 // indirect: a certificateIssuer entry extension (RFC 5280 section 5.3.3) names the issuer of this entry and of
 // the entries after it; its directoryName is returned as certificateIssuer.
-function revokedEntry(value, indirect = false) {
+// readTime: strictTime, or heldTime on a negative reading; the faults are returned for parseCrl to judge once it knows
+// whether the entry is the target's.
+function revokedEntry(value, indirect = false, readTime = strictTime) {
   const fields = children(expect(value, 0x30));
   if (fields.length < 2 || fields.length > 3) bad('DER_MALFORMED');
   const serial = positiveInteger(fields[0]);
-  const revocationTime = encodedTime(fields[1]);
-  let reason = null, invalidityDate = null, certificateIssuer = null;
+  const {time: revocationTime, fault: revocationTimeFault} = readTime(fields[1]);
+  let reason = null, invalidityDate = null, invalidityDateFault = null, certificateIssuer = null;
   if (fields.length === 3) {
     const ext = extensions(expect(fields[2], 0x30));
     if (ext.has(OID.certificateIssuer) && !indirect) bad('CRL_INDIRECT_UNSUPPORTED');
@@ -175,9 +208,9 @@ function revokedEntry(value, indirect = false) {
       bad('CRL_CRITICAL_ENTRY_EXTENSION_UNSUPPORTED');
     if (ext.has(OID.reason)) reason = smallInteger(one(ext.get(OID.reason).value, 0x0a), 0x0a);
     if (ext.has(OID.invalidityDate))
-      invalidityDate = encodedTime(one(ext.get(OID.invalidityDate).value, 0x18));
+      ({time: invalidityDate, fault: invalidityDateFault} = readTime(one(ext.get(OID.invalidityDate).value, 0x18)));
   }
-  return {serial, revocationTime, reason, invalidityDate, certificateIssuer,
+  return {serial, revocationTime, reason, invalidityDate, certificateIssuer, revocationTimeFault, invalidityDateFault,
     hasExtensions: fields.length === 3};
 }
 
@@ -185,41 +218,65 @@ function revokedEntry(value, indirect = false) {
 // is evidence about that certificate even in a partitioned (IDP) or delta CRL; an indirect
 // CRL and a partition of CA or attribute certificates stay unsupported.
 // Nothing is read from a serial the CRL does not list.
+// A BOOLEAN written 00 is the DEFAULT, which DER never encodes (X.690 (02/2021) section 11.5): it is not refused here but
+// returned as the scope form ('DER_MALFORMED', else null), which the caller reports after its revocation step.
+// Whether an issuingDistributionPoint fullName holds a URI that httpUris skips for an octet above 0x7f and no http(s) URI
+// beside it, as the positive reading refuses it; a name of another form, or a field that cannot be read this far, has no
+// such fault (the negative reading does not read it).
+function partitionUriFault(field) {
+  try {
+    const names = children(field);
+    if (names.length !== 1 || names[0].tag !== 0xa0) return false;
+    const {uris, skipped} = httpUris(children(names[0]));
+    return skipped && !uris.length;
+  } catch (error) {
+    if (error instanceof DerError) return false;
+    throw error;
+  }
+}
 function partitionScope(value) {
+  let scopeForm = null;
   for (const field of children(one(value, 0x30))) {
-    if (field.tag === 0xa0 || field.tag === 0x83) continue;
+    // The distributionPoint is not matched on a negative reading; a fullName URI with an octet above 0x7f (httpUris) is
+    // still a fault of the record outside what lists the target, held as a flag written 00 is.
+    if (field.tag === 0xa0) { if (partitionUriFault(field)) scopeForm = 'DER_MALFORMED'; continue; }
+    if (field.tag === 0x83) continue;
     if (![0x81, 0x82, 0x84, 0x85].includes(field.tag) || content(field).length !== 1 ||
         ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
+    if (content(field)[0] === 0x00) scopeForm = 'DER_MALFORMED';
     // Only onlyContainsUserCerts may be set: an indirect CRL, or a partition of CA or
     // attribute certificates, is not evidence about this TSA certificate here.
     if (content(field)[0] === 0xff && field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
   }
+  return scopeForm;
 }
 
 // Positive use of a partitioned CRL (RFC 5280 section 6.3.3(b)): the IDP must name a
 // fullName distribution point, whose http(s) URIs are returned for the caller to match against
 // the admitted URI; onlySomeReasons, an indirect CRL, or a partition of CA or attribute
 // certificates is out of scope, and onlyContainsUserCerts excludes a CA target.
-// A target is a CA certificate when its basicConstraints asserts cA (RFC 5280 section 4.2.1.9).
+// A target is a CA certificate when its basicConstraints asserts cA (RFC 5280 section 4.2.1.9). A cA that cannot be read
+// (basicConstraintsValue), like a flag written 00, leaves the scope unchecked and is returned as scopeForm 'DER_MALFORMED',
+// which the caller reports after its revocation step, so a listed revocation still decides.
 const isCaCertificate = target => {
-  const basic = target.extensions.get(certificateOid.basicConstraints);
-  return !!basic && children(one(basic.value, 0x30)).some(x => x.tag === 0x01 && content(x)[0] === 0xff);
+  try { return basicConstraintsValue(target).ca; }
+  catch (error) { if (error instanceof DerError) return null; throw error; }
 };
 function positivePartition(value, target, indirect = false) {
-  let uris = null, userOnly = false, caOnly = false, indirectCrl = false;
+  let uris = null, skipped = false, userOnly = false, caOnly = false, indirectCrl = false, scopeForm = null;
   for (const field of children(one(value, 0x30))) {
     if (field.tag === 0xa0) {
       const names = children(field);
       if (names.length !== 1 || names[0].tag !== 0xa0) bad('CRL_PARTITION_UNSUPPORTED');
-      uris = children(names[0]).filter(n => n.tag === 0x86).map(n => content(n).toString('ascii'))
-        .filter(u => /^https?:\/\/[^\s]+$/.test(u));
+      // A URI with an octet above 0x7f is skipped (der.mjs httpUris).
+      ({uris, skipped} = httpUris(children(names[0])));
       continue;
     }
     // onlySomeReasons is read by idpReasons; an indirect CRL limited to some reasons stays unsupported.
     if (field.tag === 0x83) { if (indirect) bad('CRL_PARTITION_UNSUPPORTED'); continue; }
     if (![0x81, 0x82, 0x84, 0x85].includes(field.tag) || content(field).length !== 1 ||
         ![0x00, 0xff].includes(content(field)[0])) bad('DER_MALFORMED');
-    if (content(field)[0] !== 0xff) continue;
+    if (content(field)[0] !== 0xff) { scopeForm = 'DER_MALFORMED'; continue; }
     if (field.tag === 0x84 && indirect) { indirectCrl = true; continue; }
     // onlyContainsCACerts: an authority revocation list for CA certificates; an indirect one stays unsupported.
     if (field.tag === 0x82 && !indirect) { caOnly = true; continue; }
@@ -229,17 +286,20 @@ function positivePartition(value, target, indirect = false) {
   // At most one certificate kind may be asserted (RFC 5280 section 5.2.5), so two are malformed scope, as an empty
   // issuing distribution point is below; a partition of the other kind does not cover the target.
   if (userOnly && caOnly) bad('DER_MALFORMED');
-  if ((userOnly && isCaCertificate(target)) || (caOnly && !isCaCertificate(target))) bad('CRL_TARGET_SCOPE_UNPROVEN');
+  const ca = userOnly || caOnly ? isCaCertificate(target) : false;
+  if (ca === null) scopeForm = 'DER_MALFORMED';
+  else if ((userOnly && ca) || (caOnly && !ca)) bad('CRL_TARGET_SCOPE_UNPROVEN');
   // An indirect CRL must say so in its IDP (RFC 5280 section 5.2.5).
   if (indirect && !indirectCrl) bad('CRL_INDIRECT_FLAG_MISSING');
   // Without a distributionPoint, a partition of all end-entity certificates (onlyContainsUserCerts)
   // covers an end-entity target as a complete CRL does (RFC 5280 section 6.3.3(b)(2)).
-  if (uris === null && (userOnly || caOnly)) return null;
+  if (uris === null && (userOnly || caOnly)) return {uris: null, scopeForm};
   // An IDP with no distribution point and no TRUE flag is empty, which RFC 5280 section 5.2.5
   // forbids issuers to produce.
   if (uris === null) bad('DER_MALFORMED');
-  if (!uris.length) bad('CRL_PARTITION_UNSUPPORTED');
-  return uris;
+  // No http(s) URI left after a skip for an octet above 0x7f is DER_MALFORMED, not the scope code.
+  if (!uris.length) bad(skipped ? 'DER_MALFORMED' : 'CRL_PARTITION_UNSUPPORTED');
+  return {uris, scopeForm};
 }
 
 // ReasonFlags (RFC 5280 section 4.2.1.13) as the set of flag numbers 1 (keyCompromise) to 8 (aACompromise).
@@ -260,7 +320,8 @@ function idpReasons(value) {
   return field ? reasonFlags(content(field)) : null;
 }
 // The reasons for which a target's cRLDistributionPoints admit a URI (RFC 5280 section 4.2.1.13): the union over the
-// points that list it, each its `reasons` or every reason; null when one covers every reason.
+// points that list it, each its `reasons` or every reason; null when one covers every reason. Only a URI of seven-bit
+// octets lists it (der.mjs httpUris), so a point that names it only with an octet above 0x7f adds no reason.
 export function distributionReasons(target, uri) {
   const extension = target.extensions.get(certificateOid.crlDistributionPoints);
   if (!extension) return null;
@@ -268,7 +329,7 @@ export function distributionReasons(target, uri) {
   for (const point of children(one(extension.value, 0x30))) {
     const fields = children(expect(point, 0x30));
     const names = fields.find(f => f.tag === 0xa0);
-    if (!names || !children(names).some(n => n.tag === 0xa0 && children(n).some(g => g.tag === 0x86 && content(g).toString('ascii') === uri)))
+    if (!names || !children(names).some(n => n.tag === 0xa0 && httpUris(children(n)).uris.includes(uri)))
       continue;
     const reasons = fields.find(f => f.tag === 0x81);
     if (!reasons) return null;
@@ -305,9 +366,20 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
 // issuer itself, is the target's issuer are about the target.
 // slhDsaCa: the SLH-DSA TSA CA certificate, or its SLH-DSA rollover signer, that TSA retirement
 // (raw-tsa-retirement.mjs) or archive TSA status (archive-tsa-status.mjs) admitted; see slhDsaCrlVerified.
+// holdTimes (given by the negative readings only: the archive TSA status step and the status entries' negative reading): a time with an
+// octet above 0x7f outside what lists the target (another entry's revocationTime or invalidityDate, nextUpdate,
+// expiredCertsOnCRL, a toBeRevoked or revokedGroups group that does not name the target, and the target's own
+// invalidityDate) is held as timeForm 'DER_MALFORMED', as scopeForm is: a revocation the CRL lists still counts, and the
+// caller reports the record as one it cannot read when that revocation does not decide. The target's invalidityDate is then
+// not used, so its revocation counts from its revocationTime. thisUpdate, the target's revocationTime and the time of a group
+// that names the target are never held: a seven-bit fault there is DER_MALFORMED, as on every other reading.
+// uriFormAdmitted (the archive TSA status step only, through responderStatusByCrl): the target's own distribution point
+// URIs are read as before the seven-bit check (der.mjs httpUris admitted).
 export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
-  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false, slhDsaCa = null}) {
+  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false, slhDsaCa = null,
+  holdTimes = false, uriFormAdmitted = false}) {
+  const readTime = holdTimes ? heldTime : strictTime;
   const issuer = crlIssuer ?? targetIssuer;
   if (crlIssuer && (negativeEvidence || allowNoDistributionPoint || ignoreTargetDistributionPoint))
     bad('CRL_INDIRECT_UNSUPPORTED');
@@ -362,14 +434,15 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     bad('CRL_SIGNER_CERT_TIME');
   // The CRL is signed at thisUpdate, which must lie in the signing key's privateKeyUsagePeriod (X.509 section 9.2.2.5).
   if (outsideKeyUsage(issuer, thisUpdate)) bad('CRL_SIGNER_PRIVATE_KEY_USAGE');
-  let nextUpdate = null;
-  if ([0x17, 0x18].includes(fields[at]?.tag)) nextUpdate = encodedTime(fields[at++]);
+  let nextUpdate = null, timeForm = null;
+  const held = ({time, fault}) => { if (fault) timeForm = fault; return time; };
+  if ([0x17, 0x18].includes(fields[at]?.tag)) nextUpdate = held(readTime(fields[at++]));
   // nextUpdate is freshness only; under negativeEvidence it may be absent, never before thisUpdate.
   if ((nextUpdate === null && !negativeEvidence) || (nextUpdate !== null && nextUpdate <= thisUpdate))
     bad('CRL_TIME_UNSUPPORTED');
   let entries = [], partitionUris = null, crlNumber = null, baseCrlNumber = null, partitionDer = null, reasonsMask = null,
-    expiredCertsOnCrl = null, toBeRevoked = [], revokedGroups = [], crlStream = null;
-  if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null));
+    expiredCertsOnCrl = null, toBeRevoked = [], revokedGroups = [], crlStream = null, scopeForm = null;
+  if (fields[at]?.tag === 0x30) entries = children(fields[at++]).map(entry => revokedEntry(entry, crlIssuer !== null, readTime));
   // Each entry's issuer: the certificateIssuer it or an earlier entry names, else the CRL issuer.
   let entryIssuer = issuer.subject;
   for (const entry of entries) { if (entry.certificateIssuer) entryIssuer = entry.certificateIssuer; entry.issuer = entryIssuer; }
@@ -383,9 +456,9 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     const ext = extensions(wrapper[0]);
     const partition = ext.get(OID.issuingDistributionPoint);
     if (partition) partitionDer = Buffer.from(partition.value);
-    if (partition && !negativeEvidence) partitionUris = positivePartition(partition.value, target, crlIssuer !== null);
+    if (partition && !negativeEvidence) ({uris: partitionUris, scopeForm} = positivePartition(partition.value, target, crlIssuer !== null));
     if (partition && !negativeEvidence) reasonsMask = idpReasons(partition.value);
-    else if (partition) partitionScope(partition.value);
+    else if (partition) scopeForm = partitionScope(partition.value);
     const delta = ext.get(OID.deltaCrlIndicator);
     // allowDelta: a caller that pairs this delta with its base reads it.
     if (delta && !negativeEvidence && !allowDelta) bad('CRL_DELTA_UNSUPPORTED');
@@ -395,7 +468,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     // indirect CRL carrying it is not read.
     const expired = ext.get('2.5.29.60');
     if (expired && crlIssuer) bad('CRL_INDIRECT_UNSUPPORTED');
-    if (expired) expiredCertsOnCrl = encodedTime(one(expired.value, 0x18));
+    if (expired) expiredCertsOnCrl = held(readTime(one(expired.value, 0x18)));
     const number = ext.get(OID.crlNumber);
     if (number) crlNumber = positiveInteger(one(number.value, 0x02));
     // toBeRevoked and revokedGroups are read on the single-CRL, negative-evidence and TSA paths
@@ -405,8 +478,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
       if (crlIssuer) bad('CRL_INDIRECT_UNSUPPORTED');
       if (allowDelta) bad('CRL_DELTA_UNSUPPORTED');
     }
-    if (announced) toBeRevoked = toBeRevokedGroups(announced.value, thisUpdate);
-    if (grouped) revokedGroups = revokedGroupsList(grouped.value, thisUpdate);
+    if (announced) toBeRevoked = toBeRevokedGroups(announced.value, thisUpdate, readTime);
+    if (grouped) revokedGroups = revokedGroupsList(grouped.value, thisUpdate, readTime);
     // Extensions X.509 requires critical because a relying party that does not recognize them would misuse the CRL are
     // handled whatever their criticality, on every path. A CRL with statusReferrals (section 9.5.2.2) "shall not
     // be used as the source" of revocation status, and one with aAissuingDistributionPoint (section 17.2.2.2) is a partition
@@ -441,7 +514,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // certificate of its issuer (RFC 5280 section 5.2.5), whatever the target's CDP form.
   const distributionPoints = ignoreTargetDistributionPoint || (allowNoDistributionPoint &&
     !target.extensions.has(certificateOid.crlDistributionPoints))
-    ? null : distributionUris(target, undefined, crlIssuer ? crlIssuer.subject : null, pointReasons);
+    ? null : distributionUris(target, undefined, crlIssuer ? crlIssuer.subject : null, pointReasons, uriFormAdmitted);
   const distributionPoint = distributionPoints?.[0] ?? null;
   // A partition covers only certificates that name one of its points.
   if (partitionUris && distributionPoints === null) bad('CRL_PARTITION_UNSUPPORTED');
@@ -449,6 +522,14 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     (!crlIssuer || sameDirectoryName(entry.issuer, target.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')));
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
+  // Held seven-bit faults (holdTimes): the target's revocationTime is what lists it and is refused; its invalidityDate is
+  // held and not used; every other entry's time is held.
+  for (const entry of entries) {
+    if (matches.includes(entry)) {
+      if (entry.revocationTimeFault) bad('DER_MALFORMED');
+      if (entry.invalidityDateFault) { entry.invalidityDate = null; timeForm = entry.invalidityDateFault; }
+    } else if (entry.revocationTimeFault || entry.invalidityDateFault) timeForm = 'DER_MALFORMED';
+  }
   // The MTC and TSA paths do not read a CRL limited to some reasons.
   if (reasonsMask && (directMtcCa || mlDsaIssuer)) bad('CRL_PARTITION_UNSUPPORTED');
   // A revokedGroups group of the target's issuer (omitted, or equal under RFC 4518) whose range holds the target's serial
@@ -466,18 +547,25 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     if (g.issuer === 'other' || g.subtree || g.modulus) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
     if (!ofIssuer(g) || (g.start !== null && serialNumber < g.start)) continue;
     if (g.end !== null && serialNumber === g.end) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
-    if (g.end === null || serialNumber < g.end)
+    if (g.end === null || serialNumber < g.end) {
+      // A held seven-bit fault in the time of a group that names the target is what lists it: refused.
+      if (g.timeFault) bad('DER_MALFORMED');
       groupHits.push({revocationTime: g.invalidityDate ?? thisUpdate, reason: g.reason, invalidityDate: g.invalidityDate,
         timeBound: g.invalidityDate === null});
+    }
   }
+  // A held fault in a group that does not name the target is held (timeForm).
+  for (const g of [...revokedGroups, ...toBeRevoked]) if (g.timeFault) timeForm = g.timeFault;
   // A revoked certificate "shall not be listed both" in revokedCertificates and in revokedGroups (section 9.5.2.7): outside
   // negative evidence, which counts every statement, that is CRL_DUPLICATE_TARGET.
   if (matches.length && groupHits.length && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   if (negativeEvidence || mlDsaIssuer) for (const g of toBeRevoked) {
     if (nextUpdate !== null && g.time > nextUpdate) continue;
     if (g.subtree || g.issuer === 'other') bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
-    if (ofIssuer(g) && (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end))
+    if (ofIssuer(g) && (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end)) {
+      if (g.timeFault) bad('DER_MALFORMED');
       groupHits.push({revocationTime: g.time, reason: g.reason, invalidityDate: null});
+    }
   }
   // status, revocationTime, reason and invalidityDate are those of the earliest statement; targetEntries has every one, for
   // the callers that count them all.
@@ -485,7 +573,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const first = [...listed, ...groupHits].sort((a, b) => a.revocationTime - b.revocationTime)[0];
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
-    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream,
+    removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream, scopeForm, timeForm,
     status: first ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: (first ?? matches[0])?.revocationTime ?? null,
     reason: (first ?? matches[0])?.reason ?? null,
@@ -556,6 +644,7 @@ export function crlSignedBy(recordDer, cert, path = {}) {
 // no link to the old key that the inputs could check; its admission is the premise.
 // role: CRL_SIGNER for the CA's new key, CRL_ISSUER_SIGNER for an indirect issuer's new key.
 export function admitCrlSigner(signer, issuer, admittedSha256, role = 'CRL_SIGNER') {
+  assertVersionForm(signer);
   if (signer.sha256 !== admittedSha256) bad('CRL_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('CRL_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('CRL_SIGNER_SAME_KEY');
@@ -563,7 +652,7 @@ export function admitCrlSigner(signer, issuer, admittedSha256, role = 'CRL_SIGNE
   // basicConstraints (here; its cA decides nothing for a key that only signs CRLs), keyUsage (cRLSign, parseCrl) and
   // subjectKeyIdentifier (the AKI rule of crlReadKey).
   rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], `${role}_CRITICAL_EXTENSION_UNSUPPORTED`);
-  basicConstraintsCa(signer);
+  basicConstraintsValue(signer);
   // A CA certificate never carries noRevAvail (RFC 9608 section 3).
   if (signer.extensions.has('2.5.29.56')) bad(`${role}_NO_REVOCATION_CONFLICT`);
   return signer;

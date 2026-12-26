@@ -1,9 +1,10 @@
 import {X509Certificate, createHash} from 'node:crypto';
 import {capturePremises, captureHead, headObservation, laterHeadEntries, witnessHead, capturePublicationPolicy} from './history-resolution.mjs';
-import {assessRawMtcStatus, assessRawStatus, isHold, statementTime} from './raw-status.mjs';
-import {carriedDelegates, ocspCertificates, ocspSignedBy, RESPONDER_KEY_CERTIFICATES} from './ocsp-der.mjs';
+import {assessRawStatus, isHold, mtcStatusForHistory, statementTime, statusForHistory} from './raw-status.mjs';
+import {carriedDelegates, ocspCertificates, ocspSignedBy} from './ocsp-der.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
-import {checkClassicalCoverage, checkClassicalDeadlines, classicalEntry} from './cert-der.mjs';
+import {certificate, checkClassicalCoverage, checkClassicalDeadlines, classicalEntry, formFault} from './cert-der.mjs';
+import {DerError} from './der.mjs';
 
 const fail = code => { const e = new Error(code); e.code = code; throw e; };
 const instant = value => Number.isSafeInteger(value) && value >= 0;
@@ -39,6 +40,7 @@ function captureStream(value) {
 }
 
 // The SubjectPublicKeyInfo of a certificate, or null when it does not parse.
+const faultyForm = der => { try { return formFault(certificate(der)) !== null; } catch (error) { if (error instanceof DerError) return false; throw error; } };
 const spkiOf = der => { try { return new X509Certificate(der).publicKey.export({format: 'der', type: 'spki'}); } catch { return null; } };
 
 // Reasons of a CA attempt that say only that the CA did not sign the record, or may not sign OCSP.
@@ -121,17 +123,27 @@ function observe(entry, context) {
       observedAt: evaluatedAt, sourceId: stream.sourceId}, ...classical};
   // An MTC target is standalone (mtcPolicy) or landmark-relative (relative, the section 3.5
   // inputs); without either the target is an ordinary certificate.
+  // keyCertificates: other certificates of the delegate's key from the stream's other records. For an MTC target they are read
+  // as carried by the response (an undecided one is counted, not given), for an ordinary target beside the responder CRL as well.
   const assess = (responderDer, proof = {}, signerDer, keyCertificates = []) => {
+    const mtc = relative !== undefined || mtcPolicy !== undefined;
     const base = signerDer === undefined ? input : {...input, [stream.kind === 'CRL' ? 'crlSignerDer' : 'ocspSignerDer']: signerDer};
     // A carried delegate on a stream that names the CA's new key may have been issued by it.
     const one = responderDer === undefined ? base : {...base, responderDer,
       ...(stream.kind === 'OCSP' && ocspSignerDer !== undefined ? {ocspSignerDer} : {}),
       ...(responderCrlDer === undefined ? {} : {responderCrlDer}),
-      ...(keyCertificates.length ? {responderKeyCertificates: keyCertificates} : {}),
+
       ...(proof.mtcPolicy === undefined ? {} : {responderMtcPolicy: proof.mtcPolicy}),
       ...(proof.relative === undefined ? {} : {responderRelative: proof.relative})};
-    return relative !== undefined ? assessRawMtcStatus({...one, relative})
-      : mtcPolicy === undefined ? assessRawStatus(one) : assessRawMtcStatus({...one, mtcPolicy});
+    // Each record reads the stream certificates of its own delegate's key, so records of two keys read disjoint sets: the
+    // history counts the distinct certificates over all records.
+    const counted = shas => { for (const s of shas) (context.undecidedCarried ??= new Set()).add(s); };
+    // One record of each same-key judgement per call (context is made once per call, for its head and later heads), so a
+    // certificate many records carry is verified once.
+    const memo = context.keyMemo ??= new Map();
+    return relative !== undefined ? mtcStatusForHistory({...one, relative}, keyCertificates, counted, memo)
+      : mtcPolicy === undefined ? (responderDer === undefined ? assessRawStatus(one) : statusForHistory(one, keyCertificates, memo))
+      : mtcStatusForHistory({...one, mtcPolicy}, keyCertificates, counted, memo);
   };
   let result = assess(undefined);
   // A stream that names a rolled-over CA key reads each CRL under the target's issuer first and, when
@@ -162,7 +174,11 @@ function observe(entry, context) {
         signs: ocspSignedBy(entry, der,
           {directMtcCa: relative !== undefined || mtcPolicy !== undefined})})).filter(x =>
       x.signs && !caKeys.some(k => spkiOf(x.der)?.equals(k)));
-    const signers = [...carried.signers, ...external];
+    // A carried certificate with a version or cA form fault takes no part in the choice
+    // when another certificate that signs the record is there; alone it is the delegate and its role check refuses its form.
+    const all = [...carried.signers, ...external];
+    const right = carried.signers.filter(x => !faultyForm(x.der));
+    const signers = all.length > 1 && right.length + external.length ? [...right, ...external] : all;
     if (signers.length > 1) fail('OCSP_RESPONDER_AMBIGUOUS');
     const selected = signers[0];
     if (selected) {
@@ -172,13 +188,27 @@ function observe(entry, context) {
         if (proof === undefined) fail('OCSP_RESPONDER_CERT_UNSUPPORTED');
       }
       // Other certificates of the selected delegate's key that the logged responses of the stream carry show its key's revocation
-      // in the responder CRL (profile section P1.2.7). One among responderCertificates or carried with the delegate could sign the
-      // record too, so the record is ambiguous before this point.
-      const key = spkiOf(selected.der), others = [];
-      if (responderCrlDer !== undefined && key) for (const der of context.streamCertificates) {
-        if (others.length === RESPONDER_KEY_CERTIFICATES) break;
-        if (!der.equals(selected.der) && !others.some(x => x.equals(der)) && spkiOf(der)?.equals(key)) others.push(der);
+      // in the responder CRL and, for an MTC delegate, in the revoked ranges of its policy (profile section P1.2.7). One among
+      // responderCertificates or carried with the delegate could sign the record too, so the record is ambiguous before this point.
+      // Every one is read, with no limit: only those whose serial matters are verified, and one that does not verify takes no
+      // place (sameKeyCertificates).
+      // The stream is indexed once per call, by key, each certificate once in stream order, so a record costs only the
+      // certificates of its own key.
+      const key = spkiOf(selected.der), self = selected.der.toString('base64');
+      const mtcTarget = relative !== undefined || mtcPolicy !== undefined;
+      if (key && !context.streamByKey) {
+        context.streamByKey = new Map();
+        const held = new Set();
+        for (const der of context.streamCertificates) {
+          const id = der.toString('base64'), spki = spkiOf(der)?.toString('hex');
+          if (held.has(id) || spki === undefined) continue;
+          held.add(id);
+          if (!context.streamByKey.has(spki)) context.streamByKey.set(spki, []);
+          context.streamByKey.get(spki).push({id, der});
+        }
       }
+      const others = (responderCrlDer !== undefined || mtcTarget) && key
+        ? (context.streamByKey.get(key.toString('hex')) ?? []).filter(x => x.id !== self).map(x => x.der) : [];
       result = assess(selected.der, proof, undefined, others);
     }
   }
@@ -363,5 +393,8 @@ function resolveStatusHistory_unchecked(input, classical) {
   return {decision: 'HISTORY_FACTS_RESOLVED', reason: null, premises,
     stream: {...base, kind: stream.kind, recordSha256: selected.recordSha256,
       nextUpdate, knowledgeThrough},
-    facts, publication: logged.result};
+    facts, publication: logged.result,
+    // An undecided same-key certificate from another record is carried: it changes no fact and is counted once. The bounded and
+    // failed returns above carry no count.
+    ...(context.undecidedCarried?.size ? {undecidedCarriedKeyCertificates: context.undecidedCarried.size} : {})};
 }

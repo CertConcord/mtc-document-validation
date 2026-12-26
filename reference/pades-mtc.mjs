@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {DerError, children, expect, node, one, raw} from './der.mjs';
 import {MTC_ISSUANCE_OPEN} from './raw-mtc-issuance.mjs';
+import {RESPONDER_KEY_CERTIFICATE_UNDECIDED} from './raw-status.mjs';
 import {STATUS_AFTER_EXPIRY, assertStatusCovered, assessCadesForPdf, assertEvaluationTime, assessLongTermValues} from './cades-mtc.mjs';
 import {captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {assertSignerCovered, assertTimestampDelay, certificate, classicalEntry} from './cert-der.mjs';
@@ -497,13 +498,15 @@ function assessPadesMtcSignature_unchecked({pdfBytes, certificateDer, mtcPolicy,
         ...(newest >= 0 ? {existenceAtMicros: documentTimestamps[newest].claimedUpperBoundMicros} : {})} : {})};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
-    return {decision: error.code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED'
-      : [...MTC_ISSUANCE_OPEN, 'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS', 'REVOCATION_ISSUER_OUT_OF_BOUNDS', 'TSA_CERT_OUT_OF_BOUNDS', ...STATUS_AFTER_EXPIRY,
-        'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN', 'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'].includes(error.code)
-        ? 'INDETERMINATE' : 'REJECTED',
+    return {decision: padesDecisionOf(error.code),
       reason: error.code, pdfSha256};
   }
 }
+
+// The decision of a code that ends the call: the codes without the suffix _UNSUPPORTED that leave the result open.
+const OPEN_CODES = [...MTC_ISSUANCE_OPEN, RESPONDER_KEY_CERTIFICATE_UNDECIDED, 'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE', 'SIGNER_CERT_OUT_OF_BOUNDS', 'REVOCATION_ISSUER_OUT_OF_BOUNDS', 'TSA_CERT_OUT_OF_BOUNDS', ...STATUS_AFTER_EXPIRY,
+  'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN', 'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'];
+export const padesDecisionOf = code => code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : OPEN_CODES.includes(code) ? 'INDETERMINATE' : 'REJECTED';
 
 // PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
 export function assessPadesMtcSignature(input) {

@@ -9,6 +9,7 @@ import {parseCrl} from './crl-der.mjs';
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const corpus = load('raw-mtc-key-usage.json');
 const vectors = load('raw-mtc-key-usage-cases.json');
+const signerForms = load('raw-basic-constraints-form-signer.json');
 const b64 = item => Buffer.from(item.base64, 'base64');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const ca = certificate(b64(corpus.ca));
@@ -70,4 +71,12 @@ for (const [label, roleName, usage, extra, expected] of [
   const cert = classical(usage, extra);
   assert.equal(cert.x509.publicKey.asymmetricKeyType, 'ed25519');
   assert.equal(role(roleName, cert, classicalCa), expected);
+});
+
+// The exported signer check reads basicConstraints in full: a cA BOOLEAN written 01, or of length 2, is DER_MALFORMED.
+for (const id of ['signer-bc-ca01', 'signer-bc-len2']) test(`signerConstraints refuses ${id} with DER_MALFORMED`, () => {
+  const item = signerForms.objects[id];
+  const bytes = Buffer.from(item.derBase64, 'base64');
+  assert.equal(sha(bytes), item.sha256);
+  assert.equal(role('signer', certificate(bytes)), 'DER_MALFORMED');
 });

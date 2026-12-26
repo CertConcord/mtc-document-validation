@@ -1,4 +1,4 @@
-import {certificate, hasOcspNoCheck, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
+import {certificate, formFault, hasOcspNoCheck, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
 import {admitCrlSigner, assertCrlSignerAki, crlIssueTime, crlMayNameTarget, crlSignedBy, parseCrl} from './crl-der.mjs';
 import {admitOcspSigner, assertOcspSigningUsage, carriedDelegates, ocspAbout, ocspSignedBy, parseOcsp, responderStatusByCrl} from './ocsp-der.mjs';
 import {DerError, bitString, one} from './der.mjs';
@@ -83,6 +83,8 @@ const crlSilent = (code, der, target) => code === 'CRL_STATUS_REFERRAL_UNSUPPORT
 // The scope of these excludes the TSA certificate, so their time does not count either (section 6.2).
 const CRL_OUT_OF_SCOPE = ['CRL_STATUS_REFERRAL_UNSUPPORTED', 'CRL_PARTITION_UNSUPPORTED', 'CRL_INDIRECT_UNSUPPORTED'];
 
+const faultyForm = der => { try { return formFault(certificate(der)) !== null; } catch (error) { if (error instanceof DerError) return false; throw error; } };
+
 const UNSUPPORTED_RECORDS = ['CRL_TO_BE_REVOKED_UNSUPPORTED', 'CRL_REVOKED_GROUPS_UNSUPPORTED', 'CRL_SCOPE_UNSUPPORTED'];
 
 // The result's latestRecordAt is the latest issue time (thisUpdate or producedAt, seconds) of a verified record about one of
@@ -95,13 +97,26 @@ function revocations(admitted, crls, ocsps) {
   const unread = admitted.map(() => null), unsupported = admitted.map(() => null);
   const found = admitted.map((a, index) => {
     let target, issuer;
+    // A TSA certificate that cannot be read shows no absence of revocation: its status is unread with the code of its
+    // refusal. Its version fault is held back as on the other negative readings: a revocation the records list counts, and
+    // without one the status is unread with DER_MALFORMED (profile section P1.2.19).
     try {
       target = certificate(a.tsaDer);
+    } catch (error) {
+      if (!(error instanceof DerError)) throw error;
+      unread[index] ??= error.code;
+      return null;
+    }
+    if (target.versionFault) unread[index] ??= 'DER_MALFORMED';
+    try {
       issuer = certificate(a.issuerDer);
     } catch (error) {
       if (error instanceof DerError) return null;
       throw error;
     }
+    // A validity or privateKeyUsagePeriod time of the TSA's CA with an octet above 0x7f (timeFault) is held as the TSA's own
+    // mark is: its records are read, a listed revocation counts, and otherwise the status is unread (profile section P1.2.20).
+    if (issuer.timeFault) unread[index] ??= issuer.timeFault;
     const views = readings(a, issuer);
     let found = crls.flatMap(der => {
       let refused = null;
@@ -114,10 +129,16 @@ function revocations(admitted, crls, ocsps) {
             assertCrlSignerAki(der, view.signer);
           }
           const crl = parseCrl({recordDer: der, target, issuer: view.signer ?? view.issuer, allowNoDistributionPoint: true,
-            ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true,
+            ignoreTargetDistributionPoint: true, negativeEvidence: true, mlDsaIssuer: true, holdTimes: true,
             slhDsaCa: view.signer ? view.slhDsaSigner : view.slhDsaCa});
           if (crl.hasFutureRevocation) { refused = 'TSA_CRL_REVOCATION_AFTER_ISSUE'; break; }
           seen(crl.thisUpdate);
+          // A scope flag written 00 (scopeForm) is held back as on the other negative readings: a revocation the CRL lists
+          // still counts, and without one the CRL cannot be assessed (DER_MALFORMED), so it shows no absence of revocation.
+          if (crl.scopeForm && !crl.targetEntries.length) unread[index] ??= crl.scopeForm;
+          // A time with an octet above 0x7f outside what lists the TSA (timeForm) is held the same way, and the CRL is also
+          // unread when it lists the TSA, so a listed revocation that does not refuse the timestamp leaves it open.
+          if (crl.timeForm) unread[index] ??= crl.timeForm;
           // Every entry the CRL lists for the serial counts (targetEntries).
           return crl.targetEntries;
         } catch (error) {
@@ -162,7 +183,7 @@ function revocations(admitted, crls, ocsps) {
         try {
           if (delegateIssuer === view.signer) assertCrlSignerAki(der, delegateIssuer);
           const crl = responderStatusByCrl({crl: {der, compromiseMode: 'use-invalidity-date'}, responder, issuer: delegateIssuer,
-            producedAt, tsaPath: {slhDsaCa}});
+            producedAt, tsaPath: {slhDsaCa}, formAdmitted: true});
           shownAt = Math.max(shownAt ?? crl.thisUpdate, crl.thisUpdate);
         } catch (error) {
           if (!(error instanceof DerError) || ['RESPONDER_REVOKED', 'RESPONDER_HELD'].includes(error.code)) throw error;
@@ -181,7 +202,7 @@ function revocations(admitted, crls, ocsps) {
       try {
         if (view.signer && responderDer !== undefined &&
             [view.issuer.spkiDer, view.signer.spkiDer].some(k => certificate(responderDer).spkiDer.equals(k))) return null;
-        return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true,
+        return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true, formAdmitted: true, holdTimes: true,
           slhDsaCa: view.slhDsaCa, onVerified: () => { verified = true; seen(shownAt); },
           responderStatus: (...delegate) => { shownAt = statusOfDelegate(view, byCrl, ...delegate); },
           ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
@@ -203,8 +224,16 @@ function revocations(admitted, crls, ocsps) {
         r = attempt(der, undefined, view);
         if (r) break;
         unresolved = false;
-        let delegates = carriedDelegates(der, c => attempt(der, c, view), Boolean);
-        if (!delegates.signers.length && unresolved && crls.length) delegates = carriedDelegates(der, c => attempt(der, c, view, true), Boolean);
+        // On the archive path a carried delegate with a version or cA form fault serves as a right one, and
+        // when a right certificate is accepted beside it, the right one is the delegate.
+        const choose = byCrl => {
+          const rows = carriedDelegates(der, c => { const r = attempt(der, c, view, byCrl); return r && {r, c}; }, Boolean).signers;
+          const right = rows.filter(x => !faultyForm(x.c));
+          const pick = right.length && right.length < rows.length ? right : rows;
+          return {signers: pick.map(x => x.r), selected: pick.length === 1 ? pick[0].r : null};
+        };
+        let delegates = choose(false);
+        if (!delegates.signers.length && unresolved && crls.length) delegates = choose(true);
         r = delegates.selected;
         if (r) break;
         if (delegates.signers.length > 1) refused ??= 'TSA_OCSP_RESPONDER';
@@ -219,6 +248,8 @@ function revocations(admitted, crls, ocsps) {
       // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it may not follow producedAt, and
       // no revocation may follow it. Such times contradict each other, so the statement cannot be assessed; an unknown
       // status states nothing.
+      // A held time with an octet above 0x7f (timeForm, as for a CRL): the stated revocation counts and the response is unread.
+      if (r?.timeForm) unread[index] ??= r.timeForm;
       // Every SingleResponse for the target counts; good and unknown contribute only the time.
       for (const single of r ? r.targetResponses : []) {
         const revoked = single.status === 'REVOKED';

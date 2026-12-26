@@ -2,10 +2,10 @@ import {createHash, createPublicKey, verify} from 'node:crypto';
 import {DerError, children, content, expect, one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 import {MTC_ISSUANCE_OPEN, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {MTC_ALGORITHMS, assertSignerCovered, assertSignerStarted, assertTimestampDelay, certificate, privateKeyUsagePeriod,
-  signerConstraints, verifyNoted, classicalEntry} from './cert-der.mjs';
+  signerConstraints, verifyNoted, classicalEntry, formFault} from './cert-der.mjs';
 import {assessMtcSignerIssuance, captureMtcSignerRelative} from './raw-mtc-relative.mjs';
 import {archiveAuthorities, assessRawTimestampToken, selectTimestampAuthority, tokenImprintAlgorithm} from './raw-timestamp.mjs';
-import {isHold, mtcStatusForDocument, statementTime} from './raw-status.mjs';
+import {RESPONDER_KEY_CERTIFICATE_UNDECIDED, isHold, mtcStatusForDocument, statementTime} from './raw-status.mjs';
 import {snapshotMtcBuffer} from './raw-mtc-native-bytes.mjs';
 import {ocspCertificates, ocspSignedBy} from './ocsp-der.mjs';
 import {crlMayNameTarget, crlSignedBy, isDeltaCrl} from './crl-der.mjs';
@@ -69,12 +69,12 @@ export const STATUS_AFTER_EXPIRY = ['CRL_TARGET_EXPIRED_BEFORE_CRL', 'OCSP_TARGE
 const HOLD = ['CRL_CERTIFICATE_ON_HOLD', 'OCSP_CERTIFICATE_ON_HOLD'];
 const RI_OCSP_RESPONSE = '1.3.6.1.5.5.7.16.2';
 // The codes without the suffix _UNSUPPORTED that leave the result open; every other code rejects.
-const INDETERMINATE = [...MTC_ISSUANCE_OPEN, 'ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
+const INDETERMINATE = [...MTC_ISSUANCE_OPEN, RESPONDER_KEY_CERTIFICATE_UNDECIDED, 'ARCHIVE_TSA_COMPROMISED', 'ARCHIVE_TSA_REVOCATION_OVERLAP', 'ARCHIVE_TSA_ON_HOLD', 'ARCHIVE_TSA_HOLD_OVERLAP',
   'CADES_LT_CERTIFICATE_ON_HOLD', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', 'TARGET_NO_REVOCATION_AVAILABLE',
   'SIGNER_CERT_OUT_OF_BOUNDS', 'REVOCATION_ISSUER_OUT_OF_BOUNDS', 'TSA_CERT_OUT_OF_BOUNDS', ...STATUS_AFTER_EXPIRY,
   'SIGNER_PRIVATE_KEY_USAGE_UNPROVEN',
   'TIMESTAMP_DELAY_SIGNING_TIME_MISSING', 'TIMESTAMP_DELAY_EXCEEDED'];
-const decisionOf = code => code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : INDETERMINATE.includes(code) ? 'INDETERMINATE' : 'REJECTED';
+export const decisionOf = code => code.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : INDETERMINATE.includes(code) ? 'INDETERMINATE' : 'REJECTED';
 const RECEIPT_CODES = ['CADES_LT_STATUS_RECEIPT', 'RECEIPT_RECORD_MISMATCH', 'SOURCE_NOT_ADMITTED', 'RECEIPT_BEFORE_RECORD',
   'RECORD_NOT_YET_KNOWN'];
 
@@ -449,6 +449,14 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
       responderRelative !== undefined || responderMtcPolicy !== undefined :
       (responderRelative === undefined) === (responderMtcPolicy === undefined))
     fail('CADES_LT_RESPONDER_PROOF');
+  // The status of the caller's responder by its key (profile section P1.2.7): a responder CRL admitted by
+  // statusPolicy.responderCrlSha256 and the other certificates of its key, under the input checks of the MTC status entry.
+  // Without the caller's responder either member is refused as the status entry refuses it: an input error that ends the call.
+  const suppliedResponderCrl = lt.responderCrlDer, suppliedKeyCertificates = lt.responderKeyCertificates;
+  if (responderDer === undefined && (suppliedResponderCrl !== undefined || suppliedKeyCertificates !== undefined))
+    throw Object.assign(new Error('RAW_STATUS_INPUT'), {code: 'RAW_STATUS_INPUT'});
+  const responderCrlDer = suppliedResponderCrl === undefined ? undefined : snapshotMtcBuffer(suppliedResponderCrl, 'RAW_STATUS_INPUT');
+  const responderKeyCertificates = Array.isArray(suppliedKeyCertificates) ? [...suppliedKeyCertificates] : suppliedKeyCertificates;
   const required = [certificateDer, lt.issuerDer, timestamp.tsaDer, timestamp.issuerDer,
     ...(responderDer === undefined ? [] : [responderDer])];
   if (required.some((item, index) => required.findIndex(candidate => candidate.equals(item)) !== index))
@@ -504,7 +512,9 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
       !ocspSignedBy(bytes, lt.issuerDer, caPath) ? {
       responderDer,
       ...(responderRelative === undefined ? {} : {responderRelative}),
-      ...(responderMtcPolicy === undefined ? {} : {responderMtcPolicy})} : {}),
+      ...(responderMtcPolicy === undefined ? {} : {responderMtcPolicy}),
+      ...(responderCrlDer === undefined ? {} : {responderCrlDer}),
+      ...(responderKeyCertificates === undefined ? {} : {responderKeyCertificates})} : {}),
     ...(delta ? {deltaDer: delta, admittedDeltaReceipt: receiptFor(delta)} : {})});
   const assess = (record, {negative = false, evaluated} = {}) => {
     const {kind, bytes} = record;
@@ -560,10 +570,16 @@ function longTermValues({carried, records: carriedRecords, laterRecords = [], lt
     if (kind === 'CRL') return crlSignedBy(bytes, certificate(lt.issuerDer), caPath) ? 'CA' : null;
     if (ocspSignedBy(bytes, lt.issuerDer, caPath)) return 'CA';
     if (responderDer !== undefined && ocspSignedBy(bytes, responderDer, caPath)) return 'RESPONDER';
+    // A carried certificate with a version or cA form fault is not proven here (its issuance entry carries the fault), so it
+    // takes no part, and a record that only such a certificate signs stays unauthenticated.
     for (const der of ocspCertificates(bytes)) {
       if (mtcProofForm(der) !== 'standalone') continue;
       for (const mtcPolicy of [lt.mtcPolicy, responderMtcPolicy]) {
-        if (mtcPolicy === undefined || !assessMtcSignerIssuance({certificateDer: der, mtcPolicy}).proven) continue;
+        // A call that only judges the issuance of a carried certificate refuses its version mark, so a
+        // certificate with one is not proven here and the record stays unauthenticated.
+        if (mtcPolicy === undefined) continue;
+        const proof = assessMtcSignerIssuance({certificateDer: der, mtcPolicy});
+        if (!proof.proven || proof.formFault) continue;
         const own = {der, mtcPolicy};
         const {reasons, issuanceOpenFor} = evaluateRecord({...record, carried: own});
         // The first reason of a target whose issuance is open is about the target.
@@ -699,6 +715,8 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
     // document comes first. It is reported after every REJECTED check.
     let issuanceOpen = !signer.proven && MTC_ISSUANCE_OPEN.includes(issuance.reason) ? issuance.reason : null;
     if (!signer.proven && !issuanceOpen) fail(issuance.reason);
+    // The signer's form fault is refused at the signer step, before its status is read (profile section P1.2.19).
+    if (signer.formFault) fail('DER_MALFORMED');
     const cert = certificate(certificateDer);
     signerConstraints(cert);
     // Reported; with a signature timestamp also decided below.
@@ -892,6 +910,12 @@ function cadesSignature({signedDataDer, documentDer, certificateDer, mtcPolicy, 
 // Section 6.5 applies the section 6.2 value checks to DSS certificates and
 // status records. Returns the long-term result or throws a DerError.
 export function assessLongTermValues({carried, records, laterRecords, lt, timestamp, certificateDer, stamp}) {
+  // The signer's form fault (its version, or a basicConstraints value that cannot be read) is refused before its status is
+  // read, as at the signer step of the signature entries (profile section P1.2.19); a revocation of the signer after the
+  // stamp does not make the values usable. A certificate that does not parse is left to the steps below.
+  let fault = null;
+  try { fault = formFault(certificate(certificateDer)); } catch (error) { if (!(error instanceof DerError)) throw error; }
+  if (fault) fail(fault);
   const result = longTermValues({carried, records, laterRecords, lt, timestamp, certificateDer, stamp});
   delete result.otherRevocationInfo;
   return result;

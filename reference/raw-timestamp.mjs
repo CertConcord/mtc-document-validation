@@ -1,10 +1,10 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedIssuer, digest, rejectUnprocessedCritical,
   OID as certOID, outsideKeyUsage, verifyNoted, reportClassical, notCaKeyUsage, certificateKey, SLH_DSA_SETS,
-  slhDsaForbiddenUsage} from './cert-der.mjs';
+  slhDsaForbiddenUsage, basicConstraintsValue} from './cert-der.mjs';
 import {SUBJECT_EXTENSIONS} from './pinned-constraints.mjs';
 import {DerError, bitString, children, content, expect, one, oid,
-  positiveInteger, raw, smallInteger} from './der.mjs';
+  positiveInteger, raw, sevenBit, smallInteger} from './der.mjs';
 
 const OID = {
   signedData: '1.2.840.113549.1.7.2',
@@ -123,7 +123,8 @@ function integer(value, tag, min, max) {
 
 function generalizedTime(value) {
   expect(value, 0x18);
-  const time = content(value).toString('ascii');
+  // Every octet is at most 0x7f before the form is matched (der.mjs sevenBit): DER_MALFORMED.
+  const time = sevenBit(content(value));
   const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.(\d{1,6}))?Z$/.exec(time);
   if (!match || match[7]?.endsWith('0')) bad('TIMESTAMP_TIME_UNSUPPORTED');
   const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
@@ -303,7 +304,12 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   return admitAtsHashIndex ? atsHashIndex(fields[6]) : null;
 }
 
-export function tsaAuthority(tsa, issuer, policy, genTime) {
+// hold (TSA retirement only): the TSA certificate's form mark, its versionFault or a cA that
+// cannot be read, is not refused here but kept in hold.form and reported after the retirement's revocation step; a timestamp
+// token alone refuses it here (DER_MALFORMED). A readable cA TRUE refuses here on both.
+export function tsaAuthority(tsa, issuer, policy, genTime, hold = null) {
+  const marked = () => { if (!hold) bad('DER_MALFORMED'); hold.form ??= 'DER_MALFORMED'; };
+  if (tsa.versionFault) marked();
   if (tsa.sha256 !== policy.tsaSha256) bad('TIMESTAMP_TSA_NOT_ADMITTED');
   // ETSI TS 119 312 V2.1.1 Table A.9: with admitSlhDsa the TSA CA key may also be SLH-DSA. Only this link admits it.
   admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', 'TIMESTAMP_TSA',
@@ -321,15 +327,15 @@ export function tsaAuthority(tsa, issuer, policy, genTime) {
   const usage = tsa.extensions.get(certOID.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x80))
     bad('TIMESTAMP_TSA_KEY_USAGE');
-  const basic = tsa.extensions.get(certOID.basicConstraints);
-  if (!basic || children(one(basic.value, 0x30)).some(x => x.tag === 0x01 &&
-      content(x).length === 1 && content(x)[0] === 0xff))
-    bad('TIMESTAMP_TSA_CA_CONSTRAINT');
+  let basic;
+  try { basic = basicConstraintsValue(tsa); }
+  catch (error) { if (!(error instanceof DerError)) throw error; marked(); basic = {present: true, ca: false}; }
+  if (!basic.present || basic.ca) bad('TIMESTAMP_TSA_CA_CONSTRAINT');
   if (notCaKeyUsage(tsa, bitString(one(usage.value, 0x03)).bytes)) bad('TIMESTAMP_TSA_KEY_USAGE');
 }
 
 function signedData(value, tsa, issuer, policy, covered, requestBytes,
-  requireRequestForNonce = true, admitAtsHashIndex = false, imprintAlgorithm = 'sha256') {
+  requireRequestForNonce = true, admitAtsHashIndex = false, imprintAlgorithm = 'sha256', hold = null) {
   const contentInfo = children(expect(value, 0x30));
   if (contentInfo.length !== 2 || oid(contentInfo[0]) !== OID.signedData)
     bad('TIMESTAMP_CONTENT_TYPE_UNSUPPORTED');
@@ -355,7 +361,7 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
   if (at !== fields.length - 1) bad('TIMESTAMP_CMS_UNSUPPORTED');
   const signerInfos = children(expect(fields[at], 0x31));
   if (signerInfos.length !== 1) bad('TIMESTAMP_SIGNER_UNSUPPORTED');
-  tsaAuthority(tsa, issuer, policy, info.genTime);
+  tsaAuthority(tsa, issuer, policy, info.genTime, hold);
   // RFC 9909 section 6: an SLH-DSA key's keyUsage holds no encipherment, key agreement, encipherOnly or decipherOnly.
   if (profile.kind === 'slhdsa' &&
       slhDsaForbiddenUsage(bitString(one(tsa.extensions.get(certOID.keyUsage).value, 0x03)).bytes))
@@ -399,7 +405,7 @@ function signedData(value, tsa, issuer, policy, covered, requestBytes,
 }
 
 function assessRawTimestamp_unchecked({responseDer, requestDer, coveredDer,
-  tsaDer, issuerDer, policy}) {
+  tsaDer, issuerDer, policy}, hold = null) {
   if (![responseDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
@@ -429,7 +435,7 @@ function assessRawTimestamp_unchecked({responseDer, requestDer, coveredDer,
     const tsa = certificate(tsaDer);
     const issuer = certificate(issuerDer);
     return {decision: 'SIGNED_CLAIM', reasons: [], recordSha256,
-      ...signedData(fields[1], tsa, issuer, policy, coveredDer, requestDer)};
+      ...signedData(fields[1], tsa, issuer, policy, coveredDer, requestDer, true, false, 'sha256', hold)};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
     const unresolved = ['TIMESTAMP_REQUEST_MISSING', 'TIMESTAMP_ACCURACY_MISSING']
@@ -541,6 +547,15 @@ function assessRawTimestampToken_unchecked({tokenDer, requestDer, coveredDer,
 // PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
 export function assessRawTimestamp(input) {
   return reportClassical(() => assessRawTimestamp_unchecked(input));
+}
+
+// For TSA retirement (raw-tsa-retirement.mjs): the TSA certificate's form mark is kept in hold.form (tsaAuthority).
+// Its result is not a conclusion: a held form fault of the TSA certificate is in hold.form and in the result as
+// tsaFormFault, and the caller reports it after its revocation step.
+export function assessRawTimestampHeld(input, hold) {
+  if (!hold || typeof hold !== 'object') throw new TypeError('assessRawTimestampHeld needs a hold object');
+  const result = reportClassical(() => assessRawTimestamp_unchecked(input, hold));
+  return result && hold.form ? {...result, tsaFormFault: hold.form} : result;
 }
 
 export function assessRawTimestampToken(input) {

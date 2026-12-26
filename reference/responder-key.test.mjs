@@ -25,11 +25,24 @@ test('responder key corpus records exact bytes', () => {
   }
 });
 
+// Expectations of this merged file that a later rule replaces, by id; the vector bytes stay. A certificate that does not verify
+// takes no place among the other certificates of the key (profile section P1.2.7), so the revocation of b, or of a, behind
+// sixteen certificates j1 to j16 that do not verify is read: a positive result becomes a refusal. The cases
+// x-junk16-then-b and hx-junk16-then-a of raw-lt-responder-key-cases.json hold the same inputs.
+const SUPERSEDED = {
+  'candidate-seventeenth-not-read': {expected: 'REJECTED', reason: 'RESPONDER_REVOKED', note: undefined},
+  'history-candidate-seventeenth-not-read': {throws: 'RESPONDER_REVOKED', facts: undefined}};
+test('superseded expectations name cases of this file', () => {
+  const ids = new Set([...vectors.cases, ...vectors.historyCases].map(v => v.id));
+  for (const id of Object.keys(SUPERSEDED)) assert.ok(ids.has(id), id);
+});
+const current = vector => SUPERSEDED[vector.id] ? {...vector, ...SUPERSEDED[vector.id]} : vector;
+
 const policyOf = crl => ({issuerSha256: corpus.objects.issuer.sha256, sourceId, compromiseMode: 'use-invalidity-date',
   ...(crl ? {responderCrlSha256: corpus.objects[`crl-${crl}`].sha256, responderCrlDistributionPoint: corpus.distributionPoint} : {})});
 
 // Every time of a case is an offset in seconds from the producedAt of the corpus.
-for (const vector of vectors.cases) test(vector.id, () => {
+for (const vector of vectors.cases.map(current)) test(vector.id, () => {
   const record = `ocsp-${vector.record}`;
   const run = () => assessRawStatus({kind: 'OCSP', recordDer: d(record), targetDer: d('target'), issuerDer: d('issuer'),
     responderDer: d(`cert-${vector.responder}`), ...(vector.crl ? {responderCrlDer: d(`crl-${vector.crl}`)} : {}),
@@ -44,7 +57,7 @@ for (const vector of vectors.cases) test(vector.id, () => {
 });
 
 // A record of a stream that cannot be used ends the call with its code; otherwise the facts are compared.
-for (const vector of vectors.historyCases) test(vector.id, () => {
+for (const vector of vectors.historyCases.map(current)) test(vector.id, () => {
   const item = corpus.history.heads[vector.head], h = corpus.history;
   const head = {entries: item.entryIds.map(d), anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'),
     head: {raw: b64(item.head.rawBase64), signature: b64(item.head.signatureBase64)},

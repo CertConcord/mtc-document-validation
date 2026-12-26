@@ -1,9 +1,9 @@
 import {createHash, verify} from 'node:crypto';
 import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
-  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsCa, verifyNoted, x509Verified,
+  noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, x509Verified,
   CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite, slhDsaKeySet, slhDsaForbiddenUsage} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
-import {DerError, bitString, children, content, encodedTime, expect, extensions,
+import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
 import {assertCrlSignerAki, crlCoversExpired, parseCrl} from './crl-der.mjs';
@@ -89,10 +89,15 @@ function requestCertIdAndNonce(bytes) {
   return {id, nonce: requestNonce};
 }
 
-function singleResponse(value) {
+// The time readers of singleResponse: every time through encodedTime, or (parseOcsp holdTimes) through der.mjs heldTime, whose
+// seven-bit faults (faults, by field) parseOcsp judges once it knows which SingleResponse is the target's.
+const strictTime = value => ({time: encodedTime(value), fault: null});
+function singleResponse(value, readTime = strictTime) {
   const fields = children(expect(value, 0x30));
   if (fields.length < 3 || fields.length > 5) bad('DER_MALFORMED');
   const id = certId(fields[0]);
+  const faults = {};
+  const read = (field, node) => { const {time, fault} = readTime(node); if (fault) faults[field] = fault; return time; };
   const statusField = fields[1];
   let status, revocationTime = null, reason = null;
   if (statusField.tag === 0x80 && !content(statusField).length) status = 'GOOD';
@@ -101,23 +106,23 @@ function singleResponse(value) {
     status = 'REVOKED';
     const details = children(statusField); // IMPLICIT RevokedInfo
     if (details.length < 1 || details.length > 2) bad('DER_MALFORMED');
-    revocationTime = encodedTime(expect(details[0], 0x18));
+    revocationTime = read('revocationTime', expect(details[0], 0x18));
     if (details.length === 2) reason = smallInteger(explicit(details[1], 0xa0, 0x0a), 0x0a);
   } else bad('OCSP_STATUS_UNSUPPORTED');
-  const thisUpdate = encodedTime(expect(fields[2], 0x18));
+  const thisUpdate = read('thisUpdate', expect(fields[2], 0x18));
   let at = 3, nextUpdate = null, invalidityDate = null, archiveCutoff = null;
-  if (fields[at]?.tag === 0xa0) nextUpdate = encodedTime(explicit(fields[at++], 0xa0, 0x18));
+  if (fields[at]?.tag === 0xa0) nextUpdate = read('nextUpdate', explicit(fields[at++], 0xa0, 0x18));
   if (fields[at]?.tag === 0xa1) {
     const ext = extensions(explicit(fields[at++], 0xa1));
     knownExtensions(ext, [OID.reason, OID.invalidityDate]);
     if (ext.has(OID.reason)) reason = smallInteger(one(ext.get(OID.reason).value, 0x0a), 0x0a);
-    if (ext.has(OID.invalidityDate)) invalidityDate = encodedTime(one(ext.get(OID.invalidityDate).value, 0x18));
+    if (ext.has(OID.invalidityDate)) invalidityDate = read('invalidityDate', one(ext.get(OID.invalidityDate).value, 0x18));
     // archiveCutoff (RFC 6960 section 4.4.4): the responder keeps the status of certificates that expired at or
     // after this GeneralizedTime.
-    if (ext.has(OID.archiveCutoff)) archiveCutoff = encodedTime(one(ext.get(OID.archiveCutoff).value, 0x18));
+    if (ext.has(OID.archiveCutoff)) archiveCutoff = read('archiveCutoff', one(ext.get(OID.archiveCutoff).value, 0x18));
   }
   if (at !== fields.length || (nextUpdate !== null && nextUpdate <= thisUpdate)) bad('DER_MALFORMED');
-  return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate, archiveCutoff};
+  return {id, status, thisUpdate, nextUpdate, revocationTime, reason, invalidityDate, archiveCutoff, faults};
 }
 
 // Whether an OCSP response speaks for a certificate with this notAfter (shared by every path):
@@ -213,6 +218,7 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
 // A CA's new-key OCSP signer after a key rollover (shared by the ordinary and TSA paths): admitted
 // by its certificate hash, naming the target's issuer under the RFC 4518 comparison, and holding another key.
 export function admitOcspSigner(signer, issuer, admittedSha256) {
+  assertVersionForm(signer);
   if (signer.sha256 !== admittedSha256) bad('OCSP_SIGNER_NOT_ADMITTED');
   if (!sameDirectoryName(signer.subject, issuer.subject, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')) bad('OCSP_SIGNER_NAME');
   if (signer.spkiDer.equals(issuer.spkiDer)) bad('OCSP_SIGNER_SAME_KEY');
@@ -220,7 +226,7 @@ export function admitOcspSigner(signer, issuer, admittedSha256) {
   // issues, cRLSign for that delegate's CRL) and subjectKeyIdentifier (the AKI rule of that CRL); any other critical
   // extension is unsupported (section 2.2).
   rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], 'OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
-  basicConstraintsCa(signer);
+  basicConstraintsValue(signer);
   if (signer.extensions.has('2.5.29.56')) bad('OCSP_SIGNER_NO_REVOCATION_CONFLICT');
   return signer;
 }
@@ -252,26 +258,71 @@ const keyUsageBit = (cert, mask) => {
 // MTC CA's own, never the section 4.1 profiles.
 // tsaPath {slhDsaCa} (sections P4.3 and P6.3): the CRL is read under the algorithms of a CRL about a TSA, slhDsaCa being the
 // issuer object when its SLH-DSA key is admitted. Without crl.distributionPoint any URI that the responder certificate lists serves.
-// keyCertificates (profile section P1.2.7): certificates the caller holds that may show the responder's key under other
-// certificates. One counts when it has the responder's subjectPublicKeyInfo, names the responder's issuer and verifies under
-// it; at most RESPONDER_KEY_CERTIFICATES distinct such candidates are read, in the order given. A statement of this CRL about
-// one counts for the key when its reason is a possible compromise or a hold, and is then judged as if about the responder.
+// keyCertificates (profile section P1.2.7): certificates that may show the responder's key under other certificates, the
+// caller's own (given) before those that a response or another record carries (carried). Every item is read, with no limit:
+// bytes that are not a certificate, the responder itself, a repeat, another key and another issuer name are skipped, so a
+// certificate both given and carried is read as given. matters(cert, item) then says from the serial alone whether the
+// certificate could change the result (a CRL entry with a reason that counts for the key, or a revoked range); only one that
+// matters is verified, so one that does not verify, or does not matter, takes no place and changes nothing. An X.509 candidate
+// is proven when it verifies under the issuer's key and fails otherwise. An MTC candidate is judged by proveMtc, which the MTC
+// status entry gives: 'proven', 'failed', or {decision, reason} when its issuance cannot be decided; without proveMtc it fails.
+// An item is a certificate or an entry {certificateDer, mtcPolicy} or {certificateDer, relative} that only proveMtc reads.
+// memo, a Map that a status history keeps for one call (its head and its later heads), holds the judgement of each certificate
+// given as bytes by what the judgement depends on (below), and the parse of each, so that a certificate many records carry is
+// verified once for each set of policies. found holds the proven
+// candidates; undecided holds {certificate, given, decision, reason} for the others that cannot be decided. A statement of
+// this CRL about a proven one counts for the key when its reason is a possible compromise or a hold, and is then judged as if
+// about the responder.
+// RESPONDER_KEY_CERTIFICATES limits only the caller's input responderKeyCertificates, refused beyond it.
 export const RESPONDER_KEY_CERTIFICATES = 16;
 const KEY_REASONS = [null, 1, 2, 6, 10]; // none stated, keyCompromise, cACompromise, certificateHold, aACompromise
-function sameKeyCertificates(responder, issuer, ders, admitSlhDsa) {
-  const seen = new Set([responder.sha256]), found = [];
-  let read = 0;
-  for (const der of ders) {
-    if (read === RESPONDER_KEY_CERTIFICATES) break;
-    let cert;
-    try { cert = certificate(der); } catch (error) { if (error instanceof DerError) continue; throw error; }
+const MTC_PROOF_SIGNATURE = Buffer.from('300a06082b06010505070643', 'hex');
+const isMtcCertificate = der => {
+  try { return raw(children(one(der, 0x30))[1]).equals(MTC_PROOF_SIGNATURE); } catch { return false; }
+};
+export function sameKeyCertificates(responder, issuer, given, carried, admitSlhDsa, proveMtc, matters = () => true, memo) {
+  const seen = new Set([responder.sha256]), found = [], undecided = [];
+  for (const [index, item] of [...given, ...carried].entries()) {
+    const der = Buffer.isBuffer(item) ? item : item.certificateDer;
+    // With a memo (one head) a certificate given as the same Buffer is parsed once; certificate() depends on the bytes alone.
+    const parsed = memo && Buffer.isBuffer(item) ? (memo.parsed ??= new WeakMap()) : undefined;
+    let cert = parsed?.get(der);
+    if (cert === undefined) {
+      try { cert = certificate(der); } catch (error) { if (error instanceof DerError) cert = null; else throw error; }
+      parsed?.set(der, cert);
+    }
+    if (cert === null) continue;
+    // seen keeps each certificate judged once in a call and the responder unjudged; it changes no result, since the callers
+    // keep the first of each undecided certificate by its hash (the given first) and count the carried ones by hash.
     if (seen.has(cert.sha256) || !cert.spkiDer.equals(responder.spkiDer)) continue;
     seen.add(cert.sha256);
-    read++;
-    if (cert.issuer.equals(issuer.subject) && signedBy(cert, issuer, admitSlhDsa)) found.push(cert);
+    if (!cert.issuer.equals(issuer.subject) || !matters(cert, item)) continue;
+    // An entry object holds an MTC certificate (the MTC status entry refuses one that does not), so an X.509 one is bytes.
+    const judge = () => !isMtcCertificate(der) ? (signedBy(cert, issuer, admitSlhDsa) ? 'proven' : 'failed')
+      : proveMtc ? proveMtc(item, cert) : 'failed';
+    // A judgement is kept by what it depends on: an X.509 one by the certificate, the issuer and admitSlhDsa; an MTC one by the
+    // certificate and the policies of the record that judges it (proveMtc.memoKey; none, and nothing kept, without it). An
+    // entry object is never kept: its own policy is not in the key. Only the status history passes a memo, and it gives no
+    // entries (status-resolution.mjs builds each record's input without responderKeyCertificates).
+    const key = !memo || !Buffer.isBuffer(item) ? undefined
+      : !isMtcCertificate(der) ? `x509:${cert.sha256}:${issuer.sha256}:${admitSlhDsa}`
+      : proveMtc?.memoKey ? `mtc:${cert.sha256}:${proveMtc.memoKey}` : undefined;
+    let judged = key === undefined ? undefined : memo.get(key);
+    if (judged === undefined) { judged = judge(); if (key !== undefined) memo.set(key, judged); }
+    if (judged === 'proven') found.push(cert);
+    else if (judged !== 'failed') undecided.push({certificate: cert, given: index < given.length, ...judged});
   }
-  return found;
+  return {found, undecided};
 }
+// The DER INTEGER of a certificate serial given in hex (a leading zero byte when the high bit is set).
+export const serialInteger = hex => {
+  let value = Buffer.from(hex.length % 2 ? `0${hex}` : hex, 'hex');
+  if (value[0] & 0x80) value = Buffer.concat([Buffer.from([0]), value]);
+  // The shortest length form, the only one node() in der.mjs reads: short below 128, else 0x80 + n and n bytes.
+  const n = value.length, size = [];
+  for (let rest = n; rest > 0; rest = Math.floor(rest / 256)) size.unshift(rest % 256);
+  return Buffer.concat([Buffer.from([0x02, ...(n < 128 ? [n] : [0x80 | size.length, ...size])]), value]);
+};
 const effectiveTime = (crl, observed) => crl.compromiseMode === 'use-invalidity-date' && observed.invalidityDate !== null
   ? Math.min(observed.revocationTime, observed.invalidityDate) : observed.revocationTime;
 // The less favourable of two later statements under laterRevocation: an undated one, else the earlier.
@@ -283,12 +334,38 @@ const laterOf = (a, b) => {
   return lb.revokedAt < la.revokedAt ? b : a;
 };
 
-export function responderStatusByCrl({crl, responder, issuer, producedAt, directMtcCa = false, tsaPath = null, keyCertificates = []}) {
+// undecidedKeyCertificates of the result: the candidates that cannot be decided and that this CRL lists with a reason that
+// would count for the key, each {certificate, given, decision, reason}; the caller decides what they change.
+// A responder with a form mark (its versionFault, or a noRevAvail beside a cA that cannot be read) is read as any other, so
+// that its proven revocation (RESPONDER_REVOKED) still decides; every other result here is then DER_MALFORMED. A noRevAvail
+// responder never returns a status (RESPONDER_NO_REVOCATION_AVAILABLE at the latest), so only a version fault reaches the
+// return. It is refused there, before parseOcsp hands the status to the caller's onStatus, whose own refusal of a CRL issued
+// after knownAt would otherwise come before the role check's DER_MALFORMED.
+// formAdmitted (the archive path only) keeps the results unchanged, as a right responder's.
+export function responderStatusByCrl(input) {
+  const {responder, formAdmitted = false} = input;
+  let marked = false;
+  try {
+    const noRevocation = noRevocationAvailable(responder, 'RESPONDER');
+    marked = !formAdmitted && (Boolean(responder.versionFault) || noRevocation?.form !== undefined);
+    const shown = responderCrlStatus(input, noRevocation);
+    if (marked) bad('DER_MALFORMED');
+    return shown;
+  } catch (error) {
+    if (marked && error instanceof DerError && error.code !== 'RESPONDER_REVOKED') bad('DER_MALFORMED');
+    throw error;
+  }
+}
+
+function responderCrlStatus({crl, responder, issuer, producedAt, directMtcCa = false, tsaPath = null, keyCertificates = [],
+  carriedCertificates = [], proveMtc, keyMemo, formAdmitted = false}, noRevocation) {
   // A noRevAvail responder has no status a CRL can show, and names no distribution point.
-  const noRevocation = noRevocationAvailable(responder, 'RESPONDER');
   let observed;
   try {
-    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa,
+    // The archive TSA status step (formAdmitted) admits a delegate whose own distribution point has a URI with an octet
+    // above 0x7f as a right one (profile section P1.2.20): that step never compares the URI, and its response can only take
+    // a positive result away. This is the one place that admits it.
+    observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa, uriFormAdmitted: formAdmitted,
       ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})});
   } catch (error) {
     if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
@@ -304,10 +381,24 @@ export function responderStatusByCrl({crl, responder, issuer, producedAt, direct
   // before that notAfter (expiredCertsOnCRL).
   if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
   // The same CRL, already admitted for the responder as complete and in scope, read for each same-key certificate by serial.
-  const others = sameKeyCertificates(responder, issuer, keyCertificates, tsaPath?.slhDsaCa === issuer && tsaPath?.slhDsaCa != null)
-    .map(other => parseCrl({recordDer: crl.der, target: other, issuer, directMtcCa, ignoreTargetDistributionPoint: true,
-      ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})}))
-    .filter(shown => shown.status === 'REVOKED' && KEY_REASONS.includes(shown.reason));
+  // Read once per serial. A candidate matters only when this CRL lists its serial with a reason that counts for the key. The
+  // byte search only skips reads: this CRL has no toBeRevoked or revokedGroups (refused above), so a listing is a
+  // revokedCertificates serial, read by positiveInteger and node() in der.mjs, which take only the shortest INTEGER and length;
+  // a listed serial is therefore always this exact TLV in crl.der, and a CRL holding another form of it has been refused. The
+  // TLV found elsewhere (another field, inside a longer value) only costs a read, which then shows the serial is not listed.
+  const bySerial = new Map();
+  const read = other => {
+    if (!bySerial.has(other.serial)) bySerial.set(other.serial, parseCrl({recordDer: crl.der, target: other, issuer, directMtcCa,
+      ignoreTargetDistributionPoint: true, ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})}));
+    return bySerial.get(other.serial);
+  };
+  const counts = shown => shown.status === 'REVOKED' && KEY_REASONS.includes(shown.reason);
+  const matters = other => crl.der.includes(serialInteger(other.serial)) && counts(read(other));
+  const candidates = sameKeyCertificates(responder, issuer, keyCertificates, carriedCertificates,
+    tsaPath?.slhDsaCa === issuer && tsaPath?.slhDsaCa != null, proveMtc, matters, keyMemo);
+  // matters let only a candidate whose statement here counts be judged, so each one found or undecided counts.
+  const others = candidates.found.map(read);
+  const undecidedKeyCertificates = candidates.undecided;
   const statements = [...(observed.status === 'REVOKED' ? [observed] : []), ...others];
   // Least favourable first: a revocation at or before producedAt, then a hold, whatever the order of the statements.
   const early = statements.filter(shown => effectiveTime(crl, shown) <= producedAt);
@@ -315,8 +406,9 @@ export function responderStatusByCrl({crl, responder, issuer, producedAt, direct
   if (early.length) bad('RESPONDER_HELD');
   if (noRevocation) bad('RESPONDER_NO_REVOCATION_AVAILABLE');
   const later = others.reduce(laterOf, observed);
-  return later === observed ? observed : {...observed, status: later.status, reason: later.reason,
-    revocationTime: later.revocationTime, invalidityDate: later.invalidityDate, sameKeySerial: later.targetSerial};
+  return {...(later === observed ? observed : {...observed, status: later.status, reason: later.reason,
+    revocationTime: later.revocationTime, invalidityDate: later.invalidityDate, sameKeySerial: later.targetSerial}),
+  undecidedKeyCertificates};
 }
 
 // The responder writes producedAt itself, so whoever holds its key can date a response earlier. laterRevocation reads an entry
@@ -340,7 +432,7 @@ export function ocspAbout(recordDer, target, issuer) {
     const data = children(children(one(content(expect(responseBytes[1], 0x04)), 0x30))[0]);
     const at = data[0].tag === 0xa0 ? 2 : 1;
     latest = encodedTime(data[at]);
-    const own = children(data[at + 1]).map(singleResponse).filter(single => targetIdMatches(single.id, target, issuer));
+    const own = children(data[at + 1]).map(single => singleResponse(single)).filter(single => targetIdMatches(single.id, target, issuer));
     silent = own.length === 0;
     latest = Math.max(latest, ...own.map(single => single.thisUpdate));
   } catch (error) {
@@ -370,12 +462,19 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // admits under that CA. It applies only when it is ocspSigner itself and slhDsaCa applies; a delegate that signer itself
 // certified may then hold an SLH-DSA key too.
 // onVerified is called once the signer's role and the signature hold, before the responses are read.
+// formAdmitted (archive-tsa-status.mjs only): a delegate with a version or cA form fault is not refused for it (admittedResponder).
+// holdTimes (given by the negative readings only: the archive TSA status step and the status entries' negative reading): a time with an
+// octet above 0x7f in another SingleResponse, or in the nextUpdate, archiveCutoff or invalidityDate of the target's, is held
+// as timeForm 'DER_MALFORMED' (profile section P1.2.20): a revocation the response states still counts, and the caller reports
+// the record as one it cannot read when that does not decide. producedAt and the target's thisUpdate and revocationTime are
+// never held.
 // responderStatus(responder, delegateIssuer, producedAt, slhDsaCa) (the two TSA paths): the caller decides the status of a
 // delegate itself, here or in onVerified, so id-pkix-ocsp-nocheck is not required; slhDsaCa is the delegate's issuer when its
 // SLH-DSA key is admitted, else null.
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
-  ocspSigner = null, slhDsaCa = null, slhDsaSigner = null, onVerified = () => {}, responderStatus = null}) {
+  ocspSigner = null, slhDsaCa = null, slhDsaSigner = null, onVerified = () => {}, responderStatus = null, formAdmitted = false,
+  holdTimes = false}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
@@ -453,19 +552,21 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     delegateIssuer = ocspSigner;
     if (!keyUsageBit(ocspSigner, 0x04)) bad('OCSP_SIGNER_KEY_USAGE');
     // A key that signs a certificate is a CA key (RFC 5280 section 6.1.4 (k)).
-    if (!basicConstraintsCa(ocspSigner)) bad('OCSP_SIGNER_CA_CONSTRAINT');
+    if (!basicConstraintsValue(ocspSigner).ca) bad('OCSP_SIGNER_CA_CONSTRAINT');
     if (responderCrl) assertCrlSignerAki(responderCrl.der, ocspSigner);
   }
   if (responderDer && responderCrl) {
-    // responderCrl.keyCertificates: the caller's same-key candidates, read before the certificates this response carries.
+    // responderCrl.keyCertificates: the caller's same-key candidates; carriedCertificates: those another record carried, read
+    // after them and before the certificates this response carries; proveMtc: the MTC entry's judge of an MTC candidate.
     const shown = responderStatusByCrl({crl: responderCrl, responder: signer, issuer: delegateIssuer, producedAt, directMtcCa,
-      keyCertificates: [...(responderCrl.keyCertificates ?? []), ...ocspCertificates(record)]});
+      keyCertificates: responderCrl.keyCertificates ?? [], carriedCertificates: [...(responderCrl.carriedCertificates ?? []),
+        ...ocspCertificates(record)], proveMtc: responderCrl.proveMtc, keyMemo: responderCrl.keyMemo});
     responderCrl.onStatus?.(shown);
   }
   if (responderDer && responderStatus)
     responderStatus(signer, delegateIssuer, producedAt, slhDsaKeyAdmitted(delegateIssuer) ? delegateIssuer : null);
   if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
-    responderCrl !== null || responderStatus !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer)}]));
+    responderCrl !== null || responderStatus !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer), formAdmitted}]));
   // RFC 9909 section 6: an SLH-DSA delegate key's keyUsage holds no encipherment, key agreement, encipherOnly or
   // decipherOnly bit (admittedResponder already requires digitalSignature).
   if (responderDer && slhDsa &&
@@ -491,7 +592,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
   onVerified();
-  const responses = children(responseList).map(singleResponse);
+  const responses = children(responseList).map(single => singleResponse(single, holdTimes ? heldTime : strictTime));
   if (!responses.length) bad('OCSP_EMPTY_RESPONSE');
   let responseNonce = null;
   if (responseExtensions) {
@@ -502,6 +603,19 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   const matches = responses.filter(x => targetIdMatches(x.id, target, issuer));
   if (!matches.length) bad('OCSP_TARGET_NOT_FOUND');
   if (matches.length > 1 && (!negativeEvidence || requestDer)) bad('OCSP_DUPLICATE_TARGET');
+  // Held seven-bit faults (holdTimes): the thisUpdate and revocationTime of a SingleResponse for the target are what state its
+  // status and are refused; its nextUpdate, archiveCutoff and invalidityDate are held (timeForm) and the invalidityDate is not
+  // used; every time of another SingleResponse is held.
+  let timeForm = null;
+  for (const single of responses) {
+    const fault = Object.values(single.faults)[0];
+    if (!fault) continue;
+    if (matches.includes(single)) {
+      if (single.faults.thisUpdate || single.faults.revocationTime) bad('DER_MALFORMED');
+      if (single.faults.invalidityDate) single.invalidityDate = null;
+    }
+    timeForm = fault;
+  }
   let requestNonce = null;
   if (requestDer) {
     const request = requestCertIdAndNonce(requestDer);
@@ -515,6 +629,7 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   return {recordSha256: digest(record), signerSha256: signer.sha256,
     targetSerial: target.serial, producedAt, responseNonce: responseNonce?.toString('hex') ?? null,
     requestNonce: requestNonce?.toString('hex') ?? null,
-    ...Object.fromEntries(Object.entries(matches[0]).filter(([key]) => key !== 'id')),
-    ...(negativeEvidence ? {targetResponses: matches.map(({id, ...single}) => single)} : {})};
+    ...Object.fromEntries(Object.entries(matches[0]).filter(([key]) => key !== 'id' && key !== 'faults')),
+    ...(negativeEvidence ? {targetResponses: matches.map(({id, faults, ...single}) => single)} : {}),
+    ...(holdTimes ? {timeForm} : {})};
 }

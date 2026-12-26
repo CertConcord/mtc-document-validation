@@ -106,10 +106,38 @@ export function bitString(value) {
   return {unused: bits[0], bytes: bits.subarray(1)};
 }
 
+// The content octets of a DER time or IA5String read as text. Every octet of these types is at most 0x7f (X.680 (02/2021)
+// sections 41 and 46 to 47, X.690 (02/2021) sections 11.7 and 11.8), so a content octet above 0x7f is refused (code, default
+// DER_MALFORMED) before the text is read or matched; a decoding that clears bit 7 would read it as another character. A
+// legal octet in a form a caller does not support keeps that caller's own code. One check for every such read.
+export const SEVEN_BIT = 'seven-bit';
+export function sevenBit(bytes, code = 'DER_MALFORMED') {
+  for (const byte of bytes) if (byte > 0x7f) { const error = new DerError(code); error.form = SEVEN_BIT; throw error; }
+  return bytes.toString('latin1');
+}
+// Whether a DerError comes from sevenBit.
+export const sevenBitFault = error => error instanceof DerError && error.form === SEVEN_BIT;
+
 export function encodedTime(value) {
   if (![0x17, 0x18].includes(value.tag)) bad('DER_MALFORMED');
-  const text = content(value).toString('ascii');
+  return timeText(value.tag, sevenBit(content(value)));
+}
+
+// A time whose seven-bit fault the caller holds back (profile section P1.2.20): {time, fault}. A time of seven-bit octets
+// is read by encodedTime and has no fault. One with an octet above 0x7f is read as it was read before the check, with bit 7
+// of each octet cleared, and its fault is 'DER_MALFORMED'; when even that reading fails it cannot be read and is
+// DER_MALFORMED at once. A tag other than UTCTime or GeneralizedTime is DER_MALFORMED as in encodedTime.
+export function heldTime(value) {
+  if (![0x17, 0x18].includes(value.tag)) bad('DER_MALFORMED');
+  try { return {time: encodedTime(value), fault: null}; }
+  catch (error) { if (!sevenBitFault(error)) throw error; }
+  try { return {time: timeText(value.tag, content(value).toString('ascii')), fault: 'DER_MALFORMED'}; }
+  catch (error) { if (error instanceof DerError) bad('DER_MALFORMED'); throw error; }
+}
+
+function timeText(tag, text) {
   let year, month, day, hour, minute, second;
+  const value = {tag};
   if (value.tag === 0x18) {
     if (!/^\d{14}Z$/.test(text)) bad('DER_UNSUPPORTED');
     year = Number(text.slice(0, 4));
