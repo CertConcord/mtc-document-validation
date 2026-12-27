@@ -304,9 +304,10 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
   return admitAtsHashIndex ? atsHashIndex(fields[6]) : null;
 }
 
-// hold (TSA retirement only): the TSA certificate's form mark, its versionFault or a cA that
-// cannot be read, is not refused here but kept in hold.form and reported after the retirement's revocation step; a timestamp
-// token alone refuses it here (DER_MALFORMED). A readable cA TRUE refuses here on both.
+// hold (TSA retirement, and the archive timestamps of the document entries): the TSA certificate's form mark, its versionFault
+// or a cA that cannot be read, is not refused here but kept in hold.form and reported after the retirement's revocation step or
+// the archive TSA status step; a signature timestamp or a timestamp token alone refuses it here (DER_MALFORMED). A readable cA
+// TRUE refuses here on all of them.
 export function tsaAuthority(tsa, issuer, policy, genTime, hold = null) {
   const marked = () => { if (!hold) bad('DER_MALFORMED'); hold.form ??= 'DER_MALFORMED'; };
   if (tsa.versionFault) marked();
@@ -513,7 +514,7 @@ export function selectTimestampAuthority(tokenDer, admitted) {
 // imprintAlgorithm: 'sha512' admits a SHA-512 imprint instead of SHA-256, for section
 // 4.2 renewal chains and for archive timestamps (sections 6.3, 6.5, 6.6).
 function assessRawTimestampToken_unchecked({tokenDer, requestDer, coveredDer,
-  tsaDer, issuerDer, policy, admitAtsHashIndex = false, imprintAlgorithm = 'sha256'}) {
+  tsaDer, issuerDer, policy, admitAtsHashIndex = false, imprintAlgorithm = 'sha256'}, hold = null) {
   if (![tokenDer, coveredDer, tsaDer, issuerDer].every(Buffer.isBuffer) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
       !policy || !/^[a-f0-9]{64}$/.test(policy.issuerSha256 ?? '') ||
@@ -533,7 +534,7 @@ function assessRawTimestampToken_unchecked({tokenDer, requestDer, coveredDer,
     return {decision: 'SIGNED_CLAIM', reasons: [], tokenSha256,
       ...signedData(one(Buffer.from(tokenDer), 0x30), tsa, issuer, policy,
         coveredDer, requestDer, false, admitAtsHashIndex === true,
-        imprintAlgorithm === 'sha512' ? 'sha512' : 'sha256'),
+        imprintAlgorithm === 'sha512' ? 'sha512' : 'sha256', hold),
       requestBinding: requestDer ? 'CHECKED' : 'NOT_PROVIDED'};
   } catch (error) {
     if (!(error instanceof DerError)) throw error;
@@ -560,4 +561,11 @@ export function assessRawTimestampHeld(input, hold) {
 
 export function assessRawTimestampToken(input) {
   return reportClassical(() => assessRawTimestampToken_unchecked(input));
+}
+
+// For the archive timestamps of the document entries (profile section P1.2.19): the TSA certificate's form mark is kept in
+// hold.form (tsaAuthority), and the entry reports it after its archive TSA status step. Its result is not a conclusion.
+export function assessRawTimestampTokenHeld(input, hold) {
+  if (!hold || typeof hold !== 'object') throw new TypeError('assessRawTimestampTokenHeld needs a hold object');
+  return reportClassical(() => assessRawTimestampToken_unchecked(input, hold));
 }

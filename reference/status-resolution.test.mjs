@@ -73,7 +73,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.stream.knowledgeThrough, vector.knowledgeThrough);
   assert.equal(result.facts.length, vector.facts);
   const policy = {profileId: result.stream.profileId, requirements: [{role: result.stream.role,
-    subjectId: result.stream.subjectId, scope: result.stream.scope, sourceId: result.stream.sourceId}]};
+    subjectId: result.stream.subjectId, scope: result.stream.scope, sourceId: result.stream.sourceId,
+    targetSha256: sha(input(vector).targetDer)}]};
   const ask = (stateAt, knownAt) => assessHistory({stateAt, knownAt, policy,
     facts: result.facts}).decision;
   assert.equal(ask(vector.history.stateAt, vector.history.knownAt), vector.history.expected);

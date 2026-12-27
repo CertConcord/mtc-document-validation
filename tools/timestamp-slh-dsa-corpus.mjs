@@ -158,8 +158,8 @@ if (supplement) {
 }
 
 let number = 1;
-const tokens = {};
-const add = (id, tsa, options = {}) => { tokens[id] = {tsa, der: token(tsas[tsa], {number: number++, ...options})}; };
+const stamps = {};
+const add = (id, tsa, options = {}) => { stamps[id] = {tsa, der: token(tsas[tsa], {number: number++, ...options})}; };
 for (const type of Object.keys(SETS)) add(type, type);
 add('slh-dsa-sha2-192s-hash-slh-dsa-identifier', 'slh-dsa-sha2-192s', {signatureOid: OID.hashSlhDsaSha2192sWithSha512});
 add('slh-dsa-sha2-192s-digest-sha384', 'slh-dsa-sha2-192s', {digest: 'sha384'});
@@ -215,9 +215,9 @@ const corpus = {
   tsas: Object.fromEntries(Object.values(tsas).map(t => [t.id, {...item(t.der), type: t.type,
     publicKeySha256: sha256hex(spkiOf(t.keys.publicKey))}])),
   policies: Object.fromEntries(Object.keys(tsas).map(id => [id, policy(id)])),
-  tokens: Object.fromEntries(Object.entries(tokens).map(([id, t]) => [id, {tsa: t.tsa, ...item(t.der)}])),
+  tokens: Object.fromEntries(Object.entries(stamps).map(([id, t]) => [id, {tsa: t.tsa, ...item(t.der)}])),
   responses: Object.fromEntries(['slh-dsa-sha2-192s', 'slh-dsa-shake-256s'].map(id =>
-    [id, {tsa: id, ...item(response(tokens[id].der))}])),
+    [id, {tsa: id, ...item(response(stamps[id].der))}])),
   ers: {records: Object.fromEntries(Object.entries(ers).map(([id, der]) => [id, item(der)])),
     tsas: {'ml-dsa-then-slh-dsa': ['ml-dsa-87', 'slh-dsa-shake-256s'], 'slh-dsa-only': ['slh-dsa-sha2-192s']}},
   jades: {base: 'raw-archive-sha512.json#jades-arctst-sha512-first', archiveTsa: archive.archiveTsa,
@@ -228,5 +228,5 @@ const corpus = {
     tsas: {'slh-dsa-arctst-first': 'slh-dsa-sha2-192s', 'slh-dsa-arctst-after-ml-dsa': 'slh-dsa-shake-256s'}}
 };
 writeFileSync(new URL('vectors/raw-timestamp-slh-dsa.json', root), JSON.stringify(corpus, null, 1) + '\n');
-const sizes = Object.entries(tokens).filter(([id]) => Object.hasOwn(SETS, id)).map(([id, t]) => `${id} ${t.der.length}`);
-console.log(Object.keys(tokens).length, 'tokens;', sizes.join('; '));
+const sizes = Object.entries(stamps).filter(([id]) => Object.hasOwn(SETS, id)).map(([id, t]) => `${id} ${t.der.length}`);
+console.log(Object.keys(stamps).length, 'stamps;', sizes.join('; '));

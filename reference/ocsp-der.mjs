@@ -6,7 +6,7 @@ import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
 
-import {assertCrlSignerAki, crlCoversExpired, parseCrl} from './crl-der.mjs';
+import {assertCrlSignerAki, crlCoversExpired, issuerNaming, parseCrl} from './crl-der.mjs';
 import {sameDirectoryName} from './pinned-constraints.mjs';
 
 const bad = code => { throw new DerError(code); };
@@ -296,7 +296,11 @@ export function sameKeyCertificates(responder, issuer, given, carried, admitSlhD
     // keep the first of each undecided certificate by its hash (the given first) and count the carried ones by hash.
     if (seen.has(cert.sha256) || !cert.spkiDer.equals(responder.spkiDer)) continue;
     seen.add(cert.sha256);
-    if (!cert.issuer.equals(issuer.subject) || !matters(cert, item)) continue;
+    // The certificate's issuer under RFC 4518: proven unequal (also by another RDN or attribute beside a legacy form) is
+    // another issuer's certificate; one that cannot be compared is judged as the others are, and if the issuer's key proves it,
+    // it is undecided (nameForm) rather than skipped, since its revocation would count for the key.
+    const naming = issuerNaming(cert.issuer, issuer.subject);
+    if (naming === 'UNEQUAL' || !matters(cert, item)) continue;
     // An entry object holds an MTC certificate (the MTC status entry refuses one that does not), so an X.509 one is bytes.
     const judge = () => !isMtcCertificate(der) ? (signedBy(cert, issuer, admitSlhDsa) ? 'proven' : 'failed')
       : proveMtc ? proveMtc(item, cert) : 'failed';
@@ -304,11 +308,17 @@ export function sameKeyCertificates(responder, issuer, given, carried, admitSlhD
     // certificate and the policies of the record that judges it (proveMtc.memoKey; none, and nothing kept, without it). An
     // entry object is never kept: its own policy is not in the key. Only the status history passes a memo, and it gives no
     // entries (status-resolution.mjs builds each record's input without responderKeyCertificates).
+    // The name outcome is part of the key and of the judgement kept.
     const key = !memo || !Buffer.isBuffer(item) ? undefined
-      : !isMtcCertificate(der) ? `x509:${cert.sha256}:${issuer.sha256}:${admitSlhDsa}`
-      : proveMtc?.memoKey ? `mtc:${cert.sha256}:${proveMtc.memoKey}` : undefined;
+      : !isMtcCertificate(der) ? `x509:${cert.sha256}:${issuer.sha256}:${admitSlhDsa}:${naming}`
+      : proveMtc?.memoKey ? `mtc:${cert.sha256}:${proveMtc.memoKey}:${issuer.sha256}:${naming}` : undefined;
     let judged = key === undefined ? undefined : memo.get(key);
-    if (judged === undefined) { judged = judge(); if (key !== undefined) memo.set(key, judged); }
+    if (judged === undefined) {
+      judged = judge();
+      if (judged === 'proven' && naming === 'INCOMPARABLE')
+        judged = {decision: 'UNSUPPORTED', reason: 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', nameForm: true};
+      if (key !== undefined) memo.set(key, judged);
+    }
     if (judged === 'proven') found.push(cert);
     else if (judged !== 'failed') undecided.push({certificate: cert, given: index < given.length, ...judged});
   }
@@ -474,7 +484,7 @@ export function carriedDelegates(recordDer, attempt, verified) {
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
   ocspSigner = null, slhDsaCa = null, slhDsaSigner = null, onVerified = () => {}, responderStatus = null, formAdmitted = false,
-  holdTimes = false}) {
+  holdTimes = false, deferResponderNameForm = false}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
@@ -565,8 +575,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   }
   if (responderDer && responderStatus)
     responderStatus(signer, delegateIssuer, producedAt, slhDsaKeyAdmitted(delegateIssuer) ? delegateIssuer : null);
-  if (responderDer) (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
-    responderCrl !== null || responderStatus !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer), formAdmitted}]));
+  const nameForm = responderDer ? (directMtcCa ? admittedMtcResponder : admittedResponder)(signer, delegateIssuer, producedAt,
+    responderCrl !== null || responderStatus !== null, ...(directMtcCa ? [] : [{admitSlhDsa: slhDsaKeyAdmitted(delegateIssuer), formAdmitted,
+      deferNameForm: deferResponderNameForm}])) : null;
   // RFC 9909 section 6: an SLH-DSA delegate key's keyUsage holds no encipherment, key agreement, encipherOnly or
   // decipherOnly bit (admittedResponder already requires digitalSignature).
   if (responderDer && slhDsa &&
@@ -591,6 +602,9 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
     if (error instanceof DerError) throw error;
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
+  // deferResponderNameForm (the archive TSA status step): a delegate whose role and signature hold but whose directoryName
+  // cannot be compared with the issuer's name constraints leaves the response unread, after every other check.
+  if (deferResponderNameForm && nameForm) bad(nameForm);
   onVerified();
   const responses = children(responseList).map(single => singleResponse(single, holdTimes ? heldTime : strictTime));
   if (!responses.length) bad('OCSP_EMPTY_RESPONSE');

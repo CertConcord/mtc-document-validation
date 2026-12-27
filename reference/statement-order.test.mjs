@@ -26,9 +26,33 @@ test('the statement order corpus records exact bytes', () => {
 });
 
 const receipt = id => ({recordSha256: sha(id), sourceId, observedAt: EVALUATED});
+
+// A revocation the CRL proves for the target decides beside a toBeRevoked group whose issuer cannot be compared under RFC 4518
+// (profile sections P1.2.9 and P1.2.21): these cases, which the merged vectors expect to be refused by name, are read as
+// revocations. The group beside the hit stays on the result (nameFormNeighbour); a document with no revocation at or before
+// the signature's upper bound is still refused by name, so the cases with the hit at 60 keep their merged expectation.
+const REVOKED_AT = (minute, extra = {}) => ({expected: {decision: 'REVOKED', effectiveRevocationAt: minute, revocationTime: minute, reasonCode: 1,
+  invalidityDate: null, nameFormNeighbour: true, ...extra}});
+const SUPERSEDED = {
+  'statement-order-status-to-be-key-compromise-10-superseded-60-incomparable-issuer': REVOKED_AT(10),
+  'statement-order-status-to-be-superseded-60-incomparable-issuer-key-compromise-10': REVOKED_AT(10),
+  'statement-order-status-to-be-key-compromise-60-superseded-60-incomparable-issuer': REVOKED_AT(60),
+  'statement-order-status-to-be-superseded-60-incomparable-issuer-key-compromise-60': REVOKED_AT(60),
+  'statement-order-document-to-be-key-compromise-10-superseded-60-incomparable-issuer': {expected: {reason: 'CADES_LT_REVOKED'}},
+  'statement-order-document-to-be-superseded-60-incomparable-issuer-key-compromise-10': {expected: {reason: 'CADES_LT_REVOKED'}},
+  'statement-order-later-to-be-key-compromise-10-superseded-60-incomparable-issuer': {expected: {reason: 'CADES_LT_REVOKED'}},
+  'statement-order-later-to-be-superseded-60-incomparable-issuer-key-compromise-10': {expected: {reason: 'CADES_LT_REVOKED'}},
+  'statement-order-history-to-be-key-compromise-60-superseded-60-incomparable-issuer': {throws: undefined, facts: [['DENY', 60, null]]},
+  'statement-order-history-to-be-superseded-60-incomparable-issuer-key-compromise-60': {throws: undefined, facts: [['DENY', 60, null]]}};
+test('superseded expectations name cases of this file', () => {
+  const ids = new Set([...vectors.statusCases, ...vectors.documentCases, ...vectors.laterCases, ...vectors.historyCases].map(v => v.id));
+  for (const id of Object.keys(SUPERSEDED)) assert.ok(ids.has(id), id);
+  assert.equal(Object.keys(SUPERSEDED).length, 10);
+});
+const current = vector => SUPERSEDED[vector.id] ? {...vector, ...SUPERSEDED[vector.id]} : vector;
 const rows = list => list?.map(s => [s.reason, minutes(s.revocationTime), minutes(s.invalidityDate)]);
 const FIELDS = ['revocationTime', 'invalidityDate', 'holdTime', 'effectiveRevocationAt'];
-for (const c of vectors.statusCases) test(c.id, () => {
+for (const c of vectors.statusCases.map(current)) test(c.id, () => {
   const [first, second] = c.crls, ordinary = c.target === 'ordinary', {decision, reason, ...fields} = c.expected;
   const r = (ordinary ? assessRawStatus : assessRawMtcStatus)({kind: 'CRL', recordDer: d(first), stateAt: at(c.stateAt ?? times.evaluatedMinutes), knownAt: EVALUATED,
     targetDer: d(ordinary ? 'ordinary' : 'target'), issuerDer: d(ordinary ? 'ordinary-ca' : 'ca'), admittedReceipt: receipt(first),
@@ -41,6 +65,7 @@ for (const c of vectors.statusCases) test(c.id, () => {
   // A record with one statement has no list of them.
   assert.deepEqual(rows(r.statements), fields.statements);
   if (fields.crlNumber) assert.equal(Number(r.crlNumber), fields.crlNumber);
+  if (fields.nameFormNeighbour !== undefined) assert.equal(r.nameFormNeighbour === true, fields.nameFormNeighbour);
 });
 
 // DER, and the CRLs in the documents: no signature of the B-LT ones covers them, and the later ones follow the archive timestamp.
@@ -92,15 +117,15 @@ const documents = (c, level, crls) => {
     assert.equal(r.longTerm.conflictCheckedRecords, level === 'lta' && crls.length ? 1 : undefined, format);
   }
 };
-for (const c of vectors.documentCases) test(c.id, () => documents(c, 'lt', c.crls));
-for (const c of vectors.laterCases) test(c.id, () => documents(c, 'lta', c.later === 'crl-good' ? [] : [c.later]));
+for (const c of vectors.documentCases.map(current)) test(c.id, () => documents(c, 'lt', c.crls));
+for (const c of vectors.laterCases.map(current)) test(c.id, () => documents(c, 'lta', c.later === 'crl-good' ? [] : [c.later]));
 
 const {publicationPolicy, heads} = corpus.history;
 const head = id => {
   const item = heads[id], signed = ({rawBase64, signatureBase64}) => ({raw: b64(rawBase64), signature: b64(signatureBase64)});
   return {entries: item.entryIds.map(d), anchor: item.anchor, proof: Buffer.from(item.proofHex, 'hex'), head: signed(item.head), monitor: signed(item.monitor)};
 };
-for (const c of vectors.historyCases) test(c.id, () => {
+for (const c of vectors.historyCases.map(current)) test(c.id, () => {
   const run = () => resolveStatusHistory({targetDer: d('target'), issuerDer: d('ca'), mtcPolicy: structuredClone(corpus.mtcPolicy), evaluatedAt: EVALUATED,
     statusPolicy: {profileId: 'documents:v1', role: 'certificate-status', subjectId: 'target', scope: 'issuer', kind: 'CRL', ...crlPolicy(c)}, publicationPolicy,
     premises: {sourceRoster: [sourceId], rosterComplete: true, noBypass: true, publicationDeadlineSeconds: 60, headObservedAt: c.laterHead ? at(times.upperBoundMinutes) : EVALUATED},

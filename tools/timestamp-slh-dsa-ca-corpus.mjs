@@ -139,7 +139,7 @@ function token(tsa, {at = '2026-12-01T00:00:00Z', subject = covered} = {}) {
   return seq(oid(OID.signedData), tlv(0xa0, seq(integer(3), setOf([digestAlgorithm]),
     seq(oid(OID.tstInfo), tlv(0xa0, octets(info))), setOf([signerInfo]))));
 }
-const tokens = Object.fromEntries(Object.values(tsas).map(t => [t.id, token(t)]));
+const stamps = Object.fromEntries(Object.values(tsas).map(t => [t.id, token(t)]));
 const response = der => seq(seq(integer(0)), der);
 
 // ERS (RFC 4998): one SHA-256 chain whose first timestamp is ML-DSA-87 under the ML-DSA-87 CA and whose renewal is
@@ -176,12 +176,12 @@ const corpus = {
   tsas: Object.fromEntries(Object.values(tsas).map(t => [t.id, {...item(t.der), ca: t.ca, type: t.type,
     publicKeySha256: sha256hex(spkiOf(t.keys.publicKey))}])),
   policies: Object.fromEntries(Object.values(tsas).map(t => [t.id, policy(t)])),
-  tokens: Object.fromEntries(Object.entries(tokens).map(([id, der]) => [id, {tsa: id, ...item(der)}])),
+  tokens: Object.fromEntries(Object.entries(stamps).map(([id, der]) => [id, {tsa: id, ...item(der)}])),
   responses: Object.fromEntries(['ml-dsa-87/ml-dsa-87', 'slh-dsa-sha2-192s/ml-dsa-87', 'slh-dsa-sha2-192s/slh-dsa-sha2-192s']
-    .map(id => [id, {tsa: id, ...item(response(tokens[id]))}])),
+    .map(id => [id, {tsa: id, ...item(response(stamps[id]))}])),
   ers: {record: item(ersRecord), tsas: ['ml-dsa-87/ml-dsa-87', 'slh-dsa-shake-256s/slh-dsa-shake-256s']},
   others: {ca: 'slh-dsa-sha2-192s', ...Object.fromEntries(Object.entries(others).map(([id, der]) => [id, item(der)])),
     crl: item(crl)}
 };
 writeFileSync(new URL('vectors/raw-timestamp-slh-dsa-ca.json', root), JSON.stringify(corpus, null, 1) + '\n');
-console.log(Object.keys(tokens).length, 'tokens;', Object.values(cas).map(c => `${c.id} ${c.der.length}`).join('; '));
+console.log(Object.keys(stamps).length, 'stamps;', Object.values(cas).map(c => `${c.id} ${c.der.length}`).join('; '));

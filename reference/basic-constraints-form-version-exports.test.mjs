@@ -19,7 +19,8 @@ import {assessMtcSignerIssuance, assessNoteRelativeIssuanceBeforeFormCheck, asse
 import {assessRawMtcLdpResponse, assessRawMtcLdpResponseBeforeFormCheck} from './raw-mtc-ldp.mjs';
 import {assessRawMtcTlogNoteRelativeIssuance, assessRawMtcTlogNoteRelativeIssuanceBeforeFormCheck} from './raw-mtc-tlog-note.mjs';
 import {mtcStatusForDocument, mtcStatusForHistory, statusForHistory} from './raw-status.mjs';
-import {assessRawTimestampHeld, assessRawTimestampToken, tsaAuthority} from './raw-timestamp.mjs';
+import {assessRawTimestampHeld, assessRawTimestampToken, assessRawTimestampTokenHeld, tsaAuthority} from './raw-timestamp.mjs';
+import {assessRawErsHeld} from './raw-ers.mjs';
 import {certificate} from './cert-der.mjs';
 
 // Every export of the non-test modules of reference/ is in exactly one of three tables. CALLED: a judgement of issuance,
@@ -52,6 +53,9 @@ const CALLED = {
 };
 
 const EXEMPT_NAME = {
+  'cades-mtc.mjs': {
+    assessCadesMtcSignatureHeld: 'the CAdES entry before its held outcome; keeps the archive TSA form fault in held.form, for ' +
+      'tests of the steps'},
   'raw-mtc-issuance.mjs': {
     assessRawMtcIssuanceBeforeFormCheck: 'the issuance judgement only; its result carries formFault for the caller'},
   'raw-mtc-ldp.mjs': {
@@ -66,16 +70,29 @@ const EXEMPT_NAME = {
     assessRawMtcTlogNoteRelativeIssuanceBeforeFormCheck: 'the issuance judgement only; its result carries formFault for ' +
       'the caller'},
   'raw-timestamp.mjs': {
-    assessRawTimestampHeld: 'for TSA retirement only; keeps the TSA form fault in hold.form and in tsaFormFault for the caller'}
+    assessRawTimestampHeld: 'for TSA retirement only; keeps the TSA form fault in hold.form and in tsaFormFault for the caller',
+    assessRawTimestampTokenHeld: 'for the archive timestamps of the document entries; keeps the TSA form fault in hold.form ' +
+      'for the entry'},
+  'jades-mtc.mjs': {
+    assessJadesMtcSignatureHeld: 'the JAdES entry before its held outcome; keeps the arcTst TSA form fault in held.form, for ' +
+      'tests of the steps'},
+  'pades-mtc.mjs': {
+    assessPadesMtcSignatureHeld: 'the PAdES entry before its held outcome; keeps the document timestamp TSA form fault in ' +
+      'held.form, for tests of the steps'},
+  'raw-ers.mjs': {
+    assessRawErsHeld: 'for the evidence record attributes of the CAdES entry; keeps the archive TSA form fault in hold.form ' +
+      'for the entry'}
 };
 
 const RUNNER = 'basic-constraints-form corpus runner';
 const NOT_A_JUDGEMENT = {
   'archive-availability.mjs': {assessRetainedAvailability: 'retained availability observations; takes no certificate'},
   'archive-tsa-status.mjs': {readings: 'the record readings of one admitted TSA, a step of archiveTsaStatus',
-    assertTsaCertificatesCovered: 'assertion on certificate validity ends against proven upper bounds'},
+    assertTsaCertificatesCovered: 'assertion on certificate validity ends against proven upper bounds',
+    ARCHIVE_HELD_STANDS: 'constant', heldArchiveOutcome: 'result builder for a held archive TSA form fault'},
   'basic-constraints-form-run-archive-idp.mjs': {results: RUNNER},
   'basic-constraints-form-run-archive-version.mjs': {results: RUNNER},
+  'basic-constraints-form-run-archive-held.mjs': {results: RUNNER},
   'basic-constraints-form-run-direct-entries.mjs': {results: RUNNER},
   'basic-constraints-form-run-status-target-bc.mjs': {results: RUNNER},
   'basic-constraints-form-run-issuance-bc.mjs': {results: RUNNER},
@@ -132,7 +149,8 @@ const NOT_A_JUDGEMENT = {
     assertCrlSignerAki: 'CRL step', crlSignedBy: 'signature check', admitCrlSigner: 'role-check step; refuses a version fault',
     crlReadKey: 'CRL step', assertRolloverOrder: 'CRL step', assertSameCrlIssuer: 'CRL step', crlAuthorityKeyId: 'CRL reader',
     isDeltaCrl: 'CRL reader', crlMayNameTarget: 'CRL reader', crlIssueTime: 'CRL reader', freshestUris: 'extension reader',
-    crlCoversExpired: 'CRL reader', combineBaseAndDelta: 'CRL step', ALL_REASON_FLAGS: 'constant'},
+    crlCoversExpired: 'CRL reader', combineBaseAndDelta: 'CRL step', ALL_REASON_FLAGS: 'constant', issuerNaming: 'name comparison',
+    crlIssuerField: 'CRL reader'},
   'der.mjs': {node: 'DER reader', one: 'DER reader', expect: 'DER reader', children: 'DER reader', exactChildren: 'DER reader',
     positiveInteger: 'DER reader', smallInteger: 'DER reader', oid: 'DER reader', bitString: 'DER reader',
     encodedTime: 'DER reader', extensions: 'DER reader', DerError: 'error class', raw: 'DER reader', content: 'DER reader',
@@ -151,8 +169,11 @@ const NOT_A_JUDGEMENT = {
     RESPONDER_KEY_CERTIFICATES: 'constant', serialInteger: 'DER builder', laterRevocation: 'result predicate',
     mayBeBackdated: 'result predicate'},
   'pades-mtc.mjs': {padesDecisionOf: 'code-to-decision mapping'},
+  'name-preparation-tables.mjs': Object.fromEntries(['NOTHING', 'SPACE', 'COMBINING', 'A1', 'B2', 'C3', 'C4', 'C5', 'C8']
+    .map(name => [name, 'constant'])),
   'pinned-constraints.mjs': {sameDirectoryName: 'name comparison', subjectPolicies: 'extension reader', pinnedLink: 'pinned link check',
-    OID: 'constant', ISSUER_EXTENSIONS: 'constant', SUBJECT_EXTENSIONS: 'constant'},
+    OID: 'constant', ISSUER_EXTENSIONS: 'constant', SUBJECT_EXTENSIONS: 'constant', prepareString: 'string preparation',
+    compareDirectoryNames: 'name comparison'},
   'raw-authority-history.mjs': {parseAuthorityEntry: 'record parser', verifyAuthorityEntry: 'signature check',
     rotationKeyMap: 'policy reader', applyAuthorityRecord: 'record step',
     assessRawAuthorityHistory: 'signed JSON records under admitted keys; takes no certificate'},
@@ -177,11 +198,12 @@ const NOT_A_JUDGEMENT = {
     assessRawPublicationWitness: 'publication witness records under admitted keys; takes no certificate',
     assessPublishedHead: 'published head under admitted keys; takes no certificate'},
   'raw-status.mjs': {statementTime: 'time helper', mtcMemoKey: 'cache key builder', isHold: 'result predicate',
-    RESPONDER_KEY_CERTIFICATE_UNDECIDED: 'constant'},
+    RESPONDER_KEY_CERTIFICATE_UNDECIDED: 'constant', unionOfReasonParts: 'CRL step'},
   'raw-timestamp.mjs': {tsaAuthority: 'role-check step; refuses a version fault without a hold object',
     tokenImprintAlgorithm: 'token reader', archiveAuthorities: 'input capture', selectTimestampAuthority: 'token reader',
     SLH_DSA_TIMESTAMP: 'constant'},
   'seven-bit-decode-run.mjs': {results: 'seven-bit decode corpus runner'},
+  'name-preparation-run.mjs': {results: 'name preparation corpus runner'},
   'raw-transfer-claims.mjs': {parseTransferEntry: 'record parser', splitTransferEntry: 'record parser',
     verifyTransferEntry: 'signature check', assertSuccessorSwitch: 'record step', selectedTransferSet: 'record step',
     assessRawTransferClaims: 'signed transfer records under admitted keys; takes no certificate'},
@@ -462,6 +484,35 @@ test('assessRawTimestampHeld carries tsaFormFault for w0 and w1 only and needs a
   assert.ok(control.tsaFormFault === null || control.tsaFormFault === undefined);
   for (const id of ['v-tsa-v1-written', 'v-tsa-v2-extensions']) assert.equal(run(id).tsaFormFault, 'DER_MALFORMED', id);
   assert.throws(() => assessRawTimestampHeld(tsaInput(corpora.tsa.cases.find(c => c.id === 'v-tsa-v1-written'))), TypeError);
+});
+
+test('assessRawTimestampTokenHeld keeps the form fault in hold.form for v1 and v2 forms only and needs a hold object', () => {
+  const run = id => {
+    const input = tsaInput(corpora.tsa.cases.find(c => c.id === id)), hold = {form: null};
+    const {responseDer, ...rest} = input;
+    const result = assessRawTimestampTokenHeld({...rest, tokenDer: tokenOf(responseDer)}, hold);
+    return {result, hold};
+  };
+  const control = run('tsa-seq-empty');
+  assert.equal(control.result.decision, 'SIGNED_CLAIM');
+  assert.equal(control.hold.form, null);
+  for (const id of ['v-tsa-v1-written', 'v-tsa-v2-extensions']) {
+    const {result, hold} = run(id);
+    assert.equal(result.decision, 'SIGNED_CLAIM', id);
+    assert.equal(hold.form, 'DER_MALFORMED', id);
+  }
+  assert.throws(() => assessRawTimestampTokenHeld({}), TypeError);
+  assert.throws(() => assessRawErsHeld({}), TypeError);
+});
+
+test('the held archive readers are imported only by the document archive entries', () => {
+  const importers = name => readdirSync(directory).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+    .filter(f => new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`).test(readFileSync(new URL(f, directory), 'utf8'))).sort();
+  assert.deepEqual(importers('assessRawTimestampTokenHeld'), ['cades-mtc.mjs', 'jades-mtc.mjs', 'pades-mtc.mjs', 'raw-ers.mjs']);
+  assert.deepEqual(importers('assessRawErsHeld'), ['cades-mtc.mjs']);
+  assert.deepEqual(importers('assessRawTimestampHeld'), ['raw-tsa-retirement.mjs']);
+  for (const name of ['assessCadesMtcSignatureHeld', 'assessJadesMtcSignatureHeld', 'assessPadesMtcSignatureHeld'])
+    assert.deepEqual(importers(name), [], name);
 });
 
 test('assessNoteRelativeIssuanceBeforeFormCheck is imported only by raw-mtc-tlog-note.mjs and carries formFault', () => {

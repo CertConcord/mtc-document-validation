@@ -56,7 +56,8 @@ for (const vector of vectors.cases) test(vector.id, () => {
   assert.equal(result.facts.length, vector.facts);
   assert.ok(!Object.hasOwn(result, 'VALID'));
   const policy = {profileId: result.stream.profileId, requirements: [{role: result.stream.role,
-    subjectId: result.stream.subjectId, scope: result.stream.scope, sourceId: result.stream.sourceId}]};
+    subjectId: result.stream.subjectId, scope: result.stream.scope, sourceId: result.stream.sourceId,
+    targetSha256: sha(b64(status.certificates[certificate].certificate.base64))}]};
   assert.equal(assessHistory({stateAt: vector.history.stateAt, knownAt: vector.history.knownAt, policy,
     facts: result.facts}).decision, vector.history.expected);
 });

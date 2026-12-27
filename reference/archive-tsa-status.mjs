@@ -139,6 +139,9 @@ function revocations(admitted, crls, ocsps) {
           // A time with an octet above 0x7f outside what lists the TSA (timeForm) is held the same way, and the CRL is also
           // unread when it lists the TSA, so a listed revocation that does not refuse the timestamp leaves it open.
           if (crl.timeForm) unread[index] ??= crl.timeForm;
+          // A statement beside the TSA's listing whose issuer cannot be compared (nameFormNeighbour), whatever its time, is held the
+          // same way: the listed entries count, and the CRL is unread, so a listing that does not refuse the timestamp leaves it open.
+          if (crl.nameFormNeighbour) unread[index] ??= 'CRL_ISSUER_NAME_FORM_UNSUPPORTED';
           // Every entry the CRL lists for the serial counts (targetEntries).
           return crl.targetEntries;
         } catch (error) {
@@ -203,6 +206,7 @@ function revocations(admitted, crls, ocsps) {
         if (view.signer && responderDer !== undefined &&
             [view.issuer.spkiDer, view.signer.spkiDer].some(k => certificate(responderDer).spkiDer.equals(k))) return null;
         return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true, formAdmitted: true, holdTimes: true,
+          deferResponderNameForm: true,
           slhDsaCa: view.slhDsaCa, onVerified: () => { verified = true; seen(shownAt); },
           responderStatus: (...delegate) => { shownAt = statusOfDelegate(view, byCrl, ...delegate); },
           ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
@@ -211,7 +215,8 @@ function revocations(admitted, crls, ocsps) {
         // Proven are a response that a key of the TSA's CA signs itself, and one of a delegate whose role and signature hold.
         // Any other delegate's role or identity is not proven, so its response has no effect, whatever it says; profile
         // section P6.3 gives the reason for each kind.
-        if (verified || (responderDer === undefined && (view.signer ||
+        // A delegate refused only because its directoryName cannot be compared is reported after its role and signature hold.
+        if (verified || error.code === 'RESPONDER_NAME_FORM_UNSUPPORTED' || (responderDer === undefined && (view.signer ||
             ocspSignedBy(der, view.issuer.x509.raw, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaCa?.sha256})))) refused ??= error.code;
         return null;
       }
@@ -288,7 +293,24 @@ function revocations(admitted, crls, ocsps) {
   return Object.assign(found, {latestRecordAt, unread, unsupported});
 }
 
-// stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position, signature}.
+// The codes that stand when an archive TSA certificate's form fault is held (profile section P1.2.19).
+export const ARCHIVE_HELD_STANDS = ['ARCHIVE_TSA_REVOKED', 'ARCHIVE_TSA_KEY_COMPROMISE', 'SIGNATURE_TSA_KEY_COMPROMISE'];
+
+// The result of a document archive entry with a held form fault: the result stands when its first reason is one of
+// ARCHIVE_HELD_STANDS, each of which rejects, and is otherwise REJECTED with the held code. Only the identifying hash of the
+// document is kept. form null leaves the result as it is. result carries reason (the signature entries) or reasons (ERS).
+const IDENTIFIERS = ['signedDataSha256', 'jwsSha256', 'pdfSha256', 'evidenceSha256'];
+export function heldArchiveOutcome(result, form) {
+  if (form === null || form === undefined) return result;
+  const many = Array.isArray(result.reasons);
+  const first = many ? result.reasons[0] : result.reason;
+  if (ARCHIVE_HELD_STANDS.includes(first)) return result;
+  const kept = Object.fromEntries(IDENTIFIERS.filter(name => result[name] !== undefined).map(name => [name, result[name]]));
+  return {decision: 'REJECTED', ...(many ? {reasons: [form]} : {reason: form}), ...kept};
+}
+
+// stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position, signature, held}.
+// held marks an archive timestamp whose TSA certificate form fault is held.
 // signature marks the signature timestamp at the head of the chain (section 6.2): its
 // failures use the SIGNATURE_TSA_ codes instead of ARCHIVE_TSA_.
 // position (default: the index) is shared by the parallel tokens of one JAdES arcTst;
@@ -310,9 +332,12 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
     // record may show an earlier revocation or a compromise, so, as after a hold, no later timestamp covers it. The same holds
     // for an unsupported record.
     const open = (tsaStatus, code) => ({tsaStatus, supported: false, fail: code, indeterminate: true, unread: true});
+    // A timestamp whose TSA certificate form fault is held (profile section P1.2.19) is open in the same way: its records about
+    // its own TSA still decide, but its time covers no compromise of another TSA and claims no existence.
     const stands = value => {
       result[k] = unsupported !== null ? open('UNSUPPORTED_RECORD', unsupported)
-        : unread !== null ? open('UNREAD_RECORD', unread) : {...value, supported: true};
+        : unread !== null ? open('UNREAD_RECORD', unread) : stamps[k].held ? open('FORM_HELD', 'DER_MALFORMED')
+        : {...value, supported: true};
     };
     if (!r) { stands({tsaStatus: 'NOT_REVOKED_IN_EVIDENCE'}); continue; }
     if (r.revokedMicros !== null && lowerMicros >= r.revokedMicros) { result[k] = {tsaStatus: 'REVOKED', supported: false, fail: 'ARCHIVE_TSA_REVOKED'}; continue; }

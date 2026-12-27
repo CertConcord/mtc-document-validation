@@ -221,7 +221,7 @@ for (const vector of cases.cases) test(vector.id, () => {
   if (vector.profile === 'mtc') {
     const policy = {profileId: result.stream.profileId, requirements: [{role: result.stream.role,
       subjectId: result.stream.subjectId, scope: result.stream.scope,
-      sourceId: result.stream.sourceId}]};
+      sourceId: result.stream.sourceId, targetSha256: sha(mtcTarget)}]};
     assert.equal(assessHistory({stateAt: profile.stateAt, knownAt: profile.knownAt,
       policy, facts: result.facts}).decision, 'SATISFIED');
   }

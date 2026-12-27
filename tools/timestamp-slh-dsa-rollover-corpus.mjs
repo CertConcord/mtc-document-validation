@@ -77,7 +77,6 @@ const ALGORITHMS = {
   'slh-dsa-sha2-256f': '2.16.840.1.101.3.4.3.25', 'slh-dsa-shake-256s': '2.16.840.1.101.3.4.3.30'
 };
 const sha256 = bytes => createHash('sha256').update(bytes).digest();
-const sha1 = bytes => createHash('sha1').update(bytes).digest();
 const sha256hex = bytes => sha256(bytes).toString('hex');
 const item = bytes => ({bytes: bytes.length, sha256: sha256hex(bytes), base64: bytes.toString('base64')});
 const spkiOf = key => key.export({format: 'der', type: 'spki'});

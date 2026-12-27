@@ -1,5 +1,5 @@
 import {verify} from 'node:crypto';
-import {sameDirectoryName} from './pinned-constraints.mjs';
+import {compareDirectoryNames, sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
   OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, certificateKey,
   compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
@@ -373,6 +373,27 @@ export function crlSignatureProfile(publicKey, signatureAlgorithm, {directMtcCa 
 // caller reports the record as one it cannot read when that revocation does not decide. The target's invalidityDate is then
 // not used, so its revocation counts from its revocationTime. thisUpdate, the target's revocationTime and the time of a group
 // that names the target are never held: a seven-bit fault there is DER_MALFORMED, as on every other reading.
+// A CRL's issuer field against a name: EQUAL (identical DER, or equal as compared), UNEQUAL (also for a field
+// that is not a Name) or INCOMPARABLE.
+export function issuerNaming(field, subject) {
+  if (Buffer.from(field).equals(subject)) return 'EQUAL';
+  try {
+    return compareDirectoryNames(field, subject, {legacyUnequal: true});
+  } catch (error) {
+    if (error instanceof DerError) return 'UNEQUAL';
+    throw error;
+  }
+}
+// The issuer field of a CRL, or null when the record cannot be read that far.
+export function crlIssuerField(recordDer) {
+  try {
+    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+    return raw(expect(fields[fields[0]?.tag === 0x02 ? 2 : 1], 0x30));
+  } catch (error) {
+    if (error instanceof DerError) return null;
+    throw error;
+  }
+}
 // uriFormAdmitted (the archive TSA status step only, through responderStatusByCrl): the target's own distribution point
 // URIs are read as before the seven-bit check (der.mjs httpUris admitted).
 export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
@@ -409,8 +430,13 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (algorithm(inner) !== signedAlgorithm ||
       ((pure || classic) && !raw(inner).equals(raw(outer[1]))))
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
-  if (!raw(expect(fields[at++], 0x30)).equals(issuer.subject))
-    bad('CRL_ISSUER_MISMATCH');
+  // The CRL's issuer field against its signer's subject, compared as RFC 5280 section 7.1 compares names (an
+  // RDN count, an attribute type or another attribute proven unequal decides, whatever the other values). A
+  // name proven unequal is another issuer's CRL. One that cannot be compared is judged by the signature: under
+  // another key it is another issuer's CRL as well; under the signer's key it cannot be read.
+  const naming = issuerNaming(raw(expect(fields[at++], 0x30)), issuer.subject);
+  if (naming === 'UNEQUAL') bad('CRL_ISSUER_MISMATCH');
+  const unverified = naming === 'INCOMPARABLE' ? 'CRL_ISSUER_MISMATCH' : 'CRL_SIGNATURE_INVALID';
   const usage = issuer.extensions.get(certificateOid.keyUsage);
   if (!usage || !(bitString(one(usage.value, 0x03)).bytes[0] & 0x02))
     bad('CRL_SIGNING_KEY_USAGE');
@@ -418,17 +444,18 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (classic?.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
     if (composite) {
-      if (!compositeVerify(composite, raw(outer[0]), signature.bytes)) bad('CRL_SIGNATURE_INVALID');
+      if (!compositeVerify(composite, raw(outer[0]), signature.bytes)) bad(unverified);
       noteComposite(composite.algorithm, 'crl', signature.bytes, issuer);
     } else if (slhDsa) {
-      if (!slhDsaCrlVerified(outer, slhDsa, issuer)) bad('CRL_SIGNATURE_INVALID');
+      if (!slhDsaCrlVerified(outer, slhDsa, issuer)) bad(unverified);
     } else if (!verifyNoted('crl', profile.digest, raw(outer[0]),
       issuerKey, signature.bytes, issuer))
-      bad('CRL_SIGNATURE_INVALID');
+      bad(unverified);
   } catch (error) {
     if (error instanceof DerError) throw error;
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
+  if (naming === 'INCOMPARABLE') bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
   const thisUpdate = encodedTime(fields[at++]);
   if (thisUpdate < issuer.validFrom || thisUpdate > issuer.validUntil)
     bad('CRL_SIGNER_CERT_TIME');
@@ -518,8 +545,17 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const distributionPoint = distributionPoints?.[0] ?? null;
   // A partition covers only certificates that name one of its points.
   if (partitionUris && distributionPoints === null) bad('CRL_PARTITION_UNSUPPORTED');
-  const matches = entries.filter(entry => entry.serial === target.serial &&
-    (!crlIssuer || sameDirectoryName(entry.issuer, target.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED')));
+  // The statements beside the target whose issuer cannot be compared with the target's under RFC 4518 (an entry for its
+  // serial, a revokedGroups or toBeRevoked group whatever its range), each with its time. A proven listing of the target
+  // still decides beside them; without one the CRL is refused (CRL_ISSUER_NAME_FORM_UNSUPPORTED).
+  const incomparable = [];
+  const ofTargetIssuer = (name, statement) => {
+    const outcome = compareDirectoryNames(name, target.issuer);
+    if (outcome === 'INCOMPARABLE') incomparable.push(statement());
+    return outcome === 'EQUAL';
+  };
+  const matches = entries.filter(entry => entry.serial === target.serial && (!crlIssuer || ofTargetIssuer(entry.issuer,
+    () => ({revocationTime: entry.revocationTime, invalidityDate: entry.invalidityDate, timeBound: false}))));
   // Under negativeEvidence each listed entry for the serial is an issuer-signed revocation.
   if (matches.length > 1 && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   // Held seven-bit faults (holdTimes): the target's revocationTime is what lists it and is refused; its invalidityDate is
@@ -541,11 +577,13 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // (CRL_TO_BE_REVOKED_UNSUPPORTED); elsewhere raw-status applies toBeRevoked at its state time. Without an invalidityDate
   // the group's time, thisUpdate, is only an upper bound (timeBound, and revocationTimeBound on the result).
   const serialNumber = BigInt('0x' + target.serial);
-  const ofIssuer = g => g.issuer === null || sameDirectoryName(g.issuer, target.issuer, 'CRL_ISSUER_NAME_FORM_UNSUPPORTED');
+  const ofIssuer = (g, statement) => g.issuer === null || ofTargetIssuer(g.issuer, statement);
   const groupHits = [];
   for (const g of revokedGroups) {
     if (g.issuer === 'other' || g.subtree || g.modulus) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
-    if (!ofIssuer(g) || (g.start !== null && serialNumber < g.start)) continue;
+    // Without an invalidityDate a group's time, thisUpdate, is only an upper bound.
+    if (!ofIssuer(g, () => ({revocationTime: g.invalidityDate ?? thisUpdate, invalidityDate: g.invalidityDate, timeBound: g.invalidityDate === null})) ||
+        (g.start !== null && serialNumber < g.start)) continue;
     if (g.end !== null && serialNumber === g.end) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
     if (g.end === null || serialNumber < g.end) {
       // A held seven-bit fault in the time of a group that names the target is what lists it: refused.
@@ -562,7 +600,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   if (negativeEvidence || mlDsaIssuer) for (const g of toBeRevoked) {
     if (nextUpdate !== null && g.time > nextUpdate) continue;
     if (g.subtree || g.issuer === 'other') bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
-    if (ofIssuer(g) && (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end)) {
+    if (ofIssuer(g, () => ({revocationTime: g.time, invalidityDate: null, timeBound: false})) &&
+        (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end)) {
       if (g.timeFault) bad('DER_MALFORMED');
       groupHits.push({revocationTime: g.time, reason: g.reason, invalidityDate: null});
     }
@@ -571,6 +610,8 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   // the callers that count them all.
   const listed = matches.length && matches[0].reason !== 8 ? [matches[0]] : [];
   const first = [...listed, ...groupHits].sort((a, b) => a.revocationTime - b.revocationTime)[0];
+  // A hold is not a proven revocation: beside a statement that cannot be compared it does not decide.
+  if (incomparable.length && ![...listed, ...groupHits].some(s => s.reason !== 6)) bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
   return {recordSha256: digest(record), signerSha256: issuer.sha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
     removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream, scopeForm, timeForm,
@@ -580,7 +621,10 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     invalidityDate: (first ?? matches[0])?.invalidityDate ?? null,
     revocationTimeBound: groupHits.some(h => h.timeBound),
     targetEntries: [...matches, ...groupHits].map(({revocationTime, reason, invalidityDate, timeBound}) =>
-      ({revocationTime, reason, invalidityDate, timeBound: timeBound === true}))};
+      ({revocationTime, reason, invalidityDate, timeBound: timeBound === true})),
+    // nameFormNeighbour: the CRL lists the target and also holds a statement beside it whose issuer cannot be compared
+    // (nameFormNeighbours, with their times), whatever its time.
+    ...(incomparable.length ? {nameFormNeighbour: true, nameFormNeighbours: incomparable} : {})};
 }
 
 // A CRL that names its key by authorityKeyIdentifier must name the signer's subjectKeyIdentifier, so a CRL of one CA
@@ -790,7 +834,12 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
   const decided = delta.status === 'REVOKED' ? delta : base;
   const release = delta.released ? {status: 'GOOD', revocationTime: null, reason: null, invalidityDate: null,
     releasedHold: {holdTime: base.revocationTime, releasedBy: delta.thisUpdate}} : {};
-  return {...decided, ...release, recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
+  // A statement whose issuer cannot be compared, in either CRL, stays beside the listing the pair decides on; without a
+  // listing the pair is refused.
+  const nameFormNeighbours = [...(base.nameFormNeighbours ?? []), ...(delta.nameFormNeighbours ?? [])];
+  if (nameFormNeighbours.length && (release.status ?? decided.status) !== 'REVOKED') bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
+  return {...decided, ...release, ...(nameFormNeighbours.length ? {nameFormNeighbour: true, nameFormNeighbours} : {}),
+    recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
     crlNumber: base.crlNumber, deltaCrlNumber: delta.crlNumber, baseCrlNumber: delta.baseCrlNumber,
     baseThisUpdate: base.thisUpdate, thisUpdate: delta.thisUpdate, nextUpdate: delta.nextUpdate,
     hasFutureRevocation: base.hasFutureRevocation || delta.hasFutureRevocation};

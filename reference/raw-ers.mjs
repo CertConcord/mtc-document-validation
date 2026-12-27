@@ -1,8 +1,8 @@
 import {reportClassical} from './cert-der.mjs';
 import {createHash} from 'node:crypto';
 import {DerError, children, content, expect, oid, one, raw, smallInteger} from './der.mjs';
-import {assessRawTimestampToken} from './raw-timestamp.mjs';
-import {archiveTsaStatus} from './archive-tsa-status.mjs';
+import {assessRawTimestampToken, assessRawTimestampTokenHeld} from './raw-timestamp.mjs';
+import {archiveTsaStatus, heldArchiveOutcome} from './archive-tsa-status.mjs';
 
 const SHA256 = '2.16.840.1.101.3.4.2.1';
 const SHA512 = '2.16.840.1.101.3.4.2.3';
@@ -202,8 +202,10 @@ function initialChain(names) {
     throw Object.assign(new Error('ERS_INPUT'), {code: 'ERS_INPUT'});
   return names.map(name => INITIAL_NAMES[name]);
 }
+// hold: a TSA certificate form fault of an archive timestamp is kept in hold.form (profile section P1.2.19) and that timestamp
+// is marked held for the archive TSA status step; the caller reports it.
 function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = [],
-  initialChainAlgorithms}) {
+  initialChainAlgorithms}, hold) {
   const initialAlgorithms = initialChain(initialChainAlgorithms);
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
@@ -262,8 +264,10 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
           throw error;
         }
         // The timestamp imprint uses the chain's algorithm.
-        const claim = assessRawTimestampToken({...supplied,
-          tokenDer: stamp.token, coveredDer, imprintAlgorithm: ALGORITHMS[chains[chain].digestAlgorithm].name});
+        const stampHold = {form: null};
+        const claim = assessRawTimestampTokenHeld({...supplied,
+          tokenDer: stamp.token, coveredDer, imprintAlgorithm: ALGORITHMS[chains[chain].digestAlgorithm].name}, stampHold);
+        hold.form ??= stampHold.form;
         if (claim.decision !== 'SIGNED_CLAIM') {
           if (chain > 0 && index === 0 && !stamp.tree &&
               claim.reasons[0] === 'TIMESTAMP_IMPRINT_MISMATCH' &&
@@ -278,7 +282,8 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
         if (tsa < 0) tsa = authorities.push(supplied) - 1;
         // A TSA supplied again stays one TSA; every entry that accepted one of its tokens counts.
         else authorities[tsa] = {...authorities[tsa], accepted: [...(authorities[tsa].accepted ?? [authorities[tsa]]), supplied]};
-        timing.push({tsa, lowerMicros: time - BigInt(claim.accuracyMicros), upperMicros: BigInt(claim.claimedUpperBoundMicros)});
+        timing.push({tsa, lowerMicros: time - BigInt(claim.accuracyMicros), upperMicros: BigInt(claim.claimedUpperBoundMicros),
+          held: stampHold.form !== null});
         // Each timestamp covers the previous one's hash, so only an upper bound before the previous lower
         // bound contradicts the order (RFC 4998 sections 5.1, 5.3; RFC 3161 section 2.4.2).
         if (previousTime !== null && BigInt(claim.claimedUpperBoundMicros) < previousTime) bad('ERS_TIME_ORDER');
@@ -354,5 +359,15 @@ export function evidenceChains(evidenceDer, initialChainAlgorithms) {
 
 // PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
 export function assessRawErs(input) {
-  return reportClassical(() => assessRawErs_unchecked(input));
+  return reportClassical(() => {
+    const hold = {form: null};
+    return heldArchiveOutcome(assessRawErs_unchecked(input, hold), hold.form);
+  });
+}
+
+// For the evidence record attributes of the CAdES entry: an archive TSA certificate form fault is kept in hold.form and the
+// result is not a conclusion; the CAdES entry reports the held fault (profile section P1.2.19).
+export function assessRawErsHeld(input, hold) {
+  if (!hold || typeof hold !== 'object') throw new TypeError('assessRawErsHeld needs a hold object');
+  return reportClassical(() => assessRawErs_unchecked(input, hold));
 }

@@ -293,9 +293,10 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mtc-editor-consistency-cases.json').vectors.map(x => `editor-consistency-vector-${x.index}`),
     ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id),
     ...load('raw-holder-evidence-cases.json').cases.map(x => x.id),
-    ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json', 'raw-lt-responder-key-cases.json', 'raw-seven-bit-decode.json',
+    ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json', 'raw-lt-responder-key-cases.json', 'raw-seven-bit-decode.json', 'raw-name-preparation.json', 'raw-held-history.json',
       ...['status-roles', 'tsa', 'status-target', 'mtc', 'signer', 'delegates', 'archive', 'negative', 'jades-pades',
-        'archive-idp', 'version-entries', 'version-delegates', 'form-gaps', 'archive-version', 'direct-entries', 'status-target-bc', 'issuance-bc', 'delegate-choice', 'retirement-listed', 'mtc-target-order', 'target-held-responder', 'responder-crl-order']
+        'archive-idp', 'version-entries', 'version-delegates', 'form-gaps', 'archive-version', 'direct-entries', 'status-target-bc', 'issuance-bc', 'delegate-choice', 'retirement-listed', 'mtc-target-order', 'target-held-responder', 'responder-crl-order',
+        'archive-held']
         .map(g => `raw-basic-constraints-form-${g}.json`)]
       .flatMap(name => load(name).cases.map(x => x.id)),
     ...JSON.parse(readFileSync(new URL('../cases.json', import.meta.url), 'utf8')).cases
