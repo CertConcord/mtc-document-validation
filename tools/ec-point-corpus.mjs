@@ -255,7 +255,7 @@ row('status-mldsa-ocsp-by-inf', {entry: 'status', kind: 'OCSP', target: 'target-
 row('status-mldsa-ocsp-by-p256', {entry: 'status', kind: 'OCSP', target: 'target-mldsa', record: 'status-ocsp-mldsa-revoked-by-p256',
   responder: 'responder-p256', expected: outcome('UNSUPPORTED', 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED')});
 
-// Supplement 3 (A, A2, B, C). Delegates of M with a P-256 key in the hybrid form, with real signatures; with nocheck (hn, infn);
+// Delegates of M with a P-256 key in the hybrid form, with real signatures; with nocheck (hn, infn);
 // without id-kp-OCSPSigning (roleless); under M's name by another key (self); issued by M's admitted rollover signer (hs).
 const NOCHECK = extension('1.3.6.1.5.5.7.48.1.5', hex('0500'), false);
 const uncompressedOf = pair => pair.publicKey.export({format: 'der', type: 'spki'}).subarray(-65);

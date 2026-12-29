@@ -1,4 +1,4 @@
-import {X509Certificate, createHash, createPublicKey, verify} from 'node:crypto';
+import {ECDH, X509Certificate, createHash, createPublicKey, verify} from 'node:crypto';
 import {types} from 'node:util';
 import {DerError, bitString, children, content, expect, extensions, encodedTime, heldTime,
   one, oid, positiveInteger, raw, sevenBit, sevenBitFault} from './der.mjs';
@@ -49,10 +49,10 @@ const slhDsaKey = key => typeof key?.asymmetricKeyType === 'string' && key.asymm
 // keyAgreement, encipherOnly; decipherOnly in the second byte).
 export const slhDsaForbiddenUsage = bits => (bits[0] & 0x39) !== 0 || ((bits[1] ?? 0) & 0x80) !== 0;
 
-// Classical signature deadlines (PQ-first S2, seconds since the epoch). A classical signature verified for a
+// Classical signature deadlines (PQ-first S2: profile.md, Classical signatures; seconds since the epoch). A classical signature verified for a
 // conclusion counts at a state time before its algorithm's deadline. At or after the deadline it counts only
 // when the caller's classicalCoverage callback shows post-quantum evidence of the signature bound strictly
-// before the deadline. Each algorithm has a tier, as in the Framework S2 tiers: tier A (Ed25519, ECDSA P-256)
+// before the deadline. Each algorithm has a tier: tier A (Ed25519, ECDSA P-256)
 // defaults to 2026-12-02T00:00:00Z and tier B (ECDSA P-384 and P-521, RSA of any length) to
 // 2027-03-15T00:00:00Z. A relying party configures other deadlines per evaluation through classicalDeadlines,
 // whose keys must be keys of CLASSICAL_DEADLINES and whose values must be non-negative safe integers (otherwise
@@ -675,6 +675,24 @@ export function samePointMarked(candidate, responder) {
 export function certificatePublicKey(cert) {
   if (cert.keyFault) bad('CERT_MALFORMED');
   return rsaIdentifierChecked(cert.x509.publicKey, cert.spkiDer, CLASSICAL_ALGORITHM_UNSUPPORTED);
+}
+
+// A text that is the same for two certificates that hold the same public key: for an EC key the curve and both coordinates,
+// whatever form the point has, the hybrid form (06 or 07, as in samePointMarked) on P-256, P-384 and P-521 included; for every
+// other key the bits of its SubjectPublicKeyInfo, so that one RSAPublicKey under several identifiers is one key. An EC key that
+// the platform does not read is compared by its bits. null for any other key that certificate() marked, which is not compared.
+export function publicKeyIdentity(cert) {
+  const bits = cert.publicKeyBits, [algorithm] = children(one(cert.spkiDer, 0x30)), fields = children(algorithm);
+  const curve = algorithmOid(algorithm) === KEY_OID.ec && fields[1]?.tag === 0x06 ? oid(fields[1]) : null, size = EC_POINT_OCTETS[curve];
+  if (size !== undefined && [4, 6, 7].includes(bits[0]) && bits.length === 1 + 2 * size) return `${curve} 04${bits.subarray(1).toString('hex')}`;
+  if (cert.keyFault) return null;
+  if (curve !== null) {
+    try {
+      const {namedCurve} = certificatePublicKey(cert).asymmetricKeyDetails;
+      return `${curve} ${ECDH.convertKey(bits, namedCurve, undefined, 'hex', 'uncompressed')}`;
+    } catch {}
+  }
+  return bits.toString('hex');
 }
 
 // RSA public keys (RFC 8017 section 3.1, RFC 4055 section 1.2). A key is RSA under rsaEncryption, id-RSASSA-PSS or the X.500

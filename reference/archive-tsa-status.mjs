@@ -1,4 +1,4 @@
-import {certificate, formFault, hasOcspNoCheck, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
+import {certificate, formFault, hasOcspNoCheck, publicKeyIdentity, slhDsaForbiddenUsage, slhDsaKeySet} from './cert-der.mjs';
 import {admitCrlSigner, assertCrlSignerAki, crlIssueTime, crlMayNameTarget, crlSignedBy, parseCrl} from './crl-der.mjs';
 import {admitOcspSigner, assertOcspSigningUsage, carriedDelegates, ocspAbout, ocspSignedBy, parseOcsp, responderStatusByCrl} from './ocsp-der.mjs';
 import {DerError, bitString, one} from './der.mjs';
@@ -338,17 +338,19 @@ function revocations(admitted, crls, ocsps) {
     const known = found.filter(r => r.reason === null || [0, 1, 3, 4, 5].includes(r.reason));
     if (known.length < found.length) unsupported[index] ??= 'ARCHIVE_TSA_REASON_UNSUPPORTED';
     found = known;
-    if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, holdMicros, timeBound};
+    if (!found.length) return {revokedMicros: null, compromise: false, compromiseMicros: null, compromiseTimeBound: false, holdMicros, timeBound};
     // Verified CRLs may disagree; a later CRL may change the reason to keyCompromise
     // (RFC 5280 section 5.3.1). The revocation time is the earliest any of them
-    // reports; any of them showing compromise (keyCompromise or an invalidityDate)
-    // makes it a compromise, at the earliest such time.
+    // reports; any of them showing compromise (keyCompromise, no reason, or an invalidityDate)
+    // makes it a compromise, at the earliest such time. RFC 3161 section 4 point 1: without the reasonCode extension the
+    // tokens signed with the key are not relied on, here also for an OCSP response; the stated reason unspecified (0) is an ordinary revocation.
     const revoked = found.reduce((t, r) => Math.min(t, r.revocationTime), Infinity);
-    const compromised = found.filter(r => r.reason === 1 || r.invalidityDate !== null)
-      .map(r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity));
+    const compromising = found.filter(r => r.reason === 1 || r.reason === null || r.invalidityDate !== null);
+    const compromised = compromising.map(r => Math.min(r.revocationTime, r.invalidityDate ?? Infinity));
     const compromise = compromised.length > 0;
     return {revokedMicros: BigInt(revoked) * 1000000n, compromise,
-      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null, holdMicros, timeBound};
+      compromiseMicros: compromise ? BigInt(Math.min(...compromised)) * 1000000n : null,
+      compromiseTimeBound: compromising.some(r => r.timeBound === true), holdMicros, timeBound};
   });
   return Object.assign(found, {latestRecordAt, unread, unsupported});
 }
@@ -369,25 +371,41 @@ export function heldArchiveOutcome(result, form) {
   return {decision: 'REJECTED', ...(many ? {reasons: [form]} : {reason: form}), ...kept};
 }
 
+// The identity of the key of a TSA certificate, or null for a certificate that cannot be read or whose key is marked.
+const keyOf = der => {
+  try { return publicKeyIdentity(certificate(der)); } catch (error) { if (error instanceof DerError) return null; throw error; }
+};
+
 // stamps, in chain order: {tsa (admitted index), lowerMicros, upperMicros, position, signature, held}.
 // held marks an archive timestamp whose TSA certificate form fault is held.
 // signature marks the signature timestamp at the head of the chain (section 6.2): its
 // failures use the SIGNATURE_TSA_ codes instead of ARCHIVE_TSA_.
 // position (default: the index) is shared by the parallel tokens of one JAdES arcTst;
 // a cover must come from a later position.
+// A compromise is one of the key: that of a TSA certificate in admitted counts for every one in admitted with the same
+// public key (publicKeyIdentity), from the earliest such time, and only a stamp made with another key covers it. A revocation
+// that is no compromise, a hold and a record that is unread or unsupported stay with their own certificate.
 // Returns per-stamp tsaStatus, the failure (code, decision REJECTED, UNSUPPORTED or INDETERMINATE, and unread for a record that
 // cannot be assessed) if any, and the newest position whose existence claims stay supported.
 export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
-  const status = revocations(admitted, crls, ocsps);
+  const status = revocations(admitted, crls, ocsps), keys = admitted.map(a => keyOf(a.tsaDer));
+  const sameKey = (a, b) => a === b || (keys[a] !== null && keys[a] === keys[b]);
+  const known = status.map((r, i) => {
+    const compromised = status.filter((other, j) => other?.compromise && sameKey(i, j));
+    if (!compromised.length) return r;
+    return {revokedMicros: r?.revokedMicros ?? null, holdMicros: r?.holdMicros ?? null, compromise: true,
+      compromiseMicros: compromised.map(c => c.compromiseMicros).reduce((a, b) => (b < a ? b : a)),
+      timeBound: r?.timeBound === true, compromiseTimeBound: compromised.some(c => c.compromiseTimeBound)};
+  });
   const n = stamps.length;
   const pos = k => stamps[k].position ?? k;
   const lastPosition = n ? pos(n - 1) : -1;
   const result = new Array(n);
-  // Newest first: a stamp whose TSA reports compromise at C needs a later stamp
-  // from a different TSA, itself supported, whose upper bound precedes C.
+  // Newest first: a stamp whose TSA key is compromised at C needs a later stamp
+  // made with another key, itself supported, whose upper bound precedes C.
   for (let k = n - 1; k >= 0; k--) {
     const {tsa, lowerMicros, upperMicros} = stamps[k];
-    const r = status[tsa], unread = status.unread[tsa], unsupported = status.unsupported[tsa];
+    const r = known[tsa], unread = status.unread[tsa], unsupported = status.unsupported[tsa];
     // A timestamp that the readable records leave standing is open while a record about its TSA cannot be assessed. Such a
     // record may show an earlier revocation or a compromise, so, as after a hold, no later timestamp covers it. The same holds
     // for an unsupported record.
@@ -420,9 +438,15 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
       continue;
     }
     if (!r.compromise) { stands({tsaStatus: r.revokedMicros === null ? 'HELD_AFTER' : 'REVOKED_AFTER'}); continue; }
-    const covers = state => stamps.findIndex((s, j) => pos(j) > pos(k) && s.tsa !== tsa && result[j][state] &&
+    const covers = state => stamps.findIndex((s, j) => pos(j) > pos(k) && !sameKey(s.tsa, tsa) && result[j][state] &&
       s.upperMicros < r.compromiseMicros);
     const cover = covers('supported');
+    // The unknown time of a compromise stated for another certificate of the key is only an upper bound, so the cover may be
+    // too late; without a cover before that bound there is none.
+    if (cover >= 0 && r.compromiseTimeBound) {
+      result[k] = {tsaStatus: 'REVOCATION_TIME_UNKNOWN', supported: false, fail: 'CRL_REVOKED_GROUP_TIME_UNKNOWN', indeterminate: true};
+      continue;
+    }
     if (cover >= 0) { stands({tsaStatus: 'COMPROMISED_COVERED', coveredBy: pos(cover)}); continue; }
     // A cover that is itself open neither covers the compromise nor shows that nothing does.
     const openCover = covers('unread');

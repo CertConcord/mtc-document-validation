@@ -2,7 +2,7 @@
 // positive INTEGERs in their shortest form and nothing more, whatever the AlgorithmIdentifier's parameters, under
 // rsaEncryption, id-RSASSA-PSS and 2.5.8.1.1. The corpus vectors/raw-rsa-key.json (tools/
 // rsa-key-corpus.mjs) runs each key as a delegated responder and a rollover signer on the ordinary status path, the status
-// history, TSA retirement and the archive TSA status step; before names the result of main 0e2d1087 for the same row.
+// history, TSA retirement and the archive TSA status step; before names the result without these rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
@@ -63,7 +63,7 @@ test('the corpus objects match their hashes and every row gives its expected res
   for (const c of corpus.rows) assert.deepEqual(runRow(c.id), c.expected, c.id);
 });
 
-test('no key that breaks a rule gives a positive result, and the controls keep the results of main', () => {
+test('no key that breaks a rule gives a positive result, and the controls keep their results', () => {
   const POSITIVE = new Set(['GOOD', 'ALLOW', 'REVOKED', 'DENY', 'REVOKED_AFTER', 'BOUNDED_PRE_REVOCATION_CLAIM']);
   for (const c of corpus.rows) {
     if (c.rule === 'kept') assert.deepEqual(c.expected, c.before, c.id);

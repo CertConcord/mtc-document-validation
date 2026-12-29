@@ -221,7 +221,7 @@ for (const id of ['good', 'revoked', 'next-revoked'])
 for (const id of ['good', 'revoked']) heads[`relative-${id}`] = head(FIRST[id].map(x => `relative-${x}`), HEAD);
 heads['relative-good-then-revoked'] = head(['relative-good', 'relative-next-revoked'], HEAD + 300, 1);
 
-// Expected results, predicted before the code. Facts are [decision, stateFrom, stateUntil] in seconds from S, stateUntil
+// Expected results. Facts are [decision, stateFrom, stateUntil] in seconds from S, stateUntil
 // null without end. A held target has the DENY facts of its control, only facts its control has, and never ALLOW.
 const DENY = ['DENY', 1800, null], LATE_DENY = ['DENY', 5400, null], HOLD_UNTIL_LATE = ['UNKNOWN', 1800, 5400];
 const HELD = {good: {throws: 'DER_MALFORMED'}, revoked: {facts: [DENY]}, 'hold-revoked': {facts: [LATE_DENY, HOLD_UNTIL_LATE]},
@@ -230,8 +230,8 @@ const EXPECTED = {
   clean: {good: {facts: [['ALLOW', 0, WEEK]]}, revoked: {facts: [DENY]}, 'hold-revoked': {facts: [LATE_DENY, HOLD_UNTIL_LATE]},
     'good-later': {facts: [['ALLOW', 7200, 7200 + WEEK]]}, 'good-then-revoked': {facts: [['ALLOW', 0, WEEK], DENY]},
     'hold-then-revoked': {facts: [['UNKNOWN', 1800, 3600 + WEEK], DENY]}},
-  // Not as predicted: the facts of a target that expires before the evaluation are not
-  // cut at its notAfter, and a good record produced after the notAfter is BOUNDED.
+  // The facts of a target that expires before the evaluation are not cut at its
+  // notAfter, and a good record produced after the notAfter is BOUNDED.
   'clean-early': {good: {facts: [['ALLOW', 0, WEEK]]}, revoked: {facts: [DENY]}, 'hold-revoked': {facts: [LATE_DENY, HOLD_UNTIL_LATE]},
     'good-later': {bounded: 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE'}, 'good-then-revoked': {facts: [['ALLOW', 0, WEEK], DENY]},
     'hold-then-revoked': {facts: [['UNKNOWN', 1800, 3600 + WEEK], DENY]}},

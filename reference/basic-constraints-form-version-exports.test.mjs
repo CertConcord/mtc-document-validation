@@ -126,7 +126,7 @@ const NOT_A_JUDGEMENT = {
     noRevocationAvailable: 'extension reader', privateKeyUsagePeriod: 'extension reader',
     basicConstraintsValue: 'extension reader', assertVersionForm: 'role-check step that refuses a version fault',
     formFault: 'form fault reader', assertSignerStarted: 'time assertion', assertSignerCovered: 'time assertion',
-    assertTimestampDelay: 'time assertion', certificateKey: 'key reader', certificatePublicKey: 'key reader', spkiKeyFault: 'key reader', samePointMarked: 'key reader', subjectPublicKey: 'key reader', validityTimes: 'time reader', certificate: 'certificate parser',
+    assertTimestampDelay: 'time assertion', certificateKey: 'key reader', certificatePublicKey: 'key reader', spkiKeyFault: 'key reader', samePointMarked: 'key reader', publicKeyIdentity: 'key reader', subjectPublicKey: 'key reader', validityTimes: 'time reader', certificate: 'certificate parser',
     rejectUnprocessedCritical: 'extension check', notCaKeyUsage: 'keyUsage check',
     signerConstraints: 'role-check step of the signature entries', admittedIssuer: 'role-check step of the entries',
     admittedMtcIssuer: 'role-check step of the MTC status entry', admittedResponder: 'role-check step of the OCSP reading',
@@ -205,6 +205,7 @@ const NOT_A_JUDGEMENT = {
   'seven-bit-decode-run.mjs': {results: 'seven-bit decode corpus runner'},
   'name-preparation-run.mjs': {results: 'name preparation corpus runner'},
   'rsa-archive-run.mjs': {corpus: 'RSA archive corpus data', runRow: 'RSA archive corpus runner'},
+  'tsa-key-compromise-run.mjs': {results: 'corpus runner'},
   'rsa-pinned-run.mjs': {corpus: 'pinned RSA key corpus data', inputOf: 'pinned RSA key corpus input decoder',
     runRow: 'pinned RSA key corpus runner'},
   'signature-tsa-unused-entry-run.mjs': {CHAIN: 'unused entry runner chain rows', DELEGATE_ROWS: 'two delegates runner rows',
@@ -234,14 +235,14 @@ const NO_VERSION_INPUT = {
       reaches: 'assessRawTimestamp (history-resolution.mjs:47, through headObservation at history-resolution.mjs:176)'}},
   'holder-evidence.mjs': {
     assessHolderEvidence: {reason: 'no corpus with a version form of a TSA of its evidence record',
-      reaches: 'assessRawTimestampToken (raw-ers.mjs:181, through assessRawErs at holder-evidence.mjs:84)'}},
+      reaches: 'assessRawTimestampToken (raw-ers.mjs:183, through assessRawErs at holder-evidence.mjs:84)'}},
   'pades-mtc.mjs': {
     assessPadesMtcSignature: {reason: 'the jades-pades corpus signer is v3; its w0 certificates are TSA delegates',
       reaches: 'assessMtcSignerIssuance (cades-mtc.mjs:717, through assessCadesForPdf at pades-mtc.mjs:420)'}},
   'raw-retirement-closure.mjs': Object.fromEntries(['assessRawRetirementClosure', 'assessRetirementChain', 'assessRetirementBridge',
     'assessRotatingRetirementChain', 'assessRotatingRetirementBridge'].map(name => [name,
     {reason: 'no corpus with a version form of a TSA of its evidence records',
-      reaches: 'assessRawTimestampToken (raw-ers.mjs:181, through assessRawErs at raw-retirement-closure.mjs:548)'}]))
+      reaches: 'assessRawTimestampToken (raw-ers.mjs:183, through assessRawErs at raw-retirement-closure.mjs:548)'}]))
 };
 
 // The inventory: every export of every non-test module of reference/.

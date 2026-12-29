@@ -46,7 +46,7 @@ const relativeOf = (id, alter = false) => {
     checkpointSignatures: signatures, subtreeConsistencyProof: Buffer.from(r.subtreeConsistencyProofHex, 'hex')};
 };
 // A copy of a certificate with byte i from its end changed: in its signature value, so a copy of an X.509 certificate does not
-// verify and a copy of an MTC certificate is not proven; serial, key and issuer stay (supplement 9, 38ab18ca).
+// verify and a copy of an MTC certificate is not proven; serial, key and issuer stay.
 const changed = (der, i) => { const copy = Buffer.from(der); copy[copy.length - 1 - i] ^= 0x01; return copy; };
 // A copy with its one-byte serial set to another one-byte value (so it does not verify), the version and serial found as
 // [0] { INTEGER 2 } INTEGER at the start of the TBSCertificate.

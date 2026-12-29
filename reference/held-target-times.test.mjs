@@ -65,7 +65,7 @@ const FORMS = {
   'notBefore with a fraction': v => [T(0x18, '20' + text(v[0]).slice(0, 12) + '.5Z'), v[1]],
   'notAfter on a day that does not exist': v => [v[0], T(0x17, text(v[1]).slice(0, 2) + '0230' + text(v[1]).slice(6))],
 };
-// The results of the private main before this change, on Node.js 24.22.3: a form only the platform reads goes on to the
+// The results on Node.js 24.22.3, which the held times leave as they were: a form only the platform reads goes on to the
 // reading that refuses it (DER_UNSUPPORTED); a date that does not exist has no time, so the call input is unreadable.
 const EXPECTED = {'notAfter with an offset': 'DER_UNSUPPORTED', 'notAfter with a fraction': 'DER_UNSUPPORTED',
   'notBefore with an offset': 'DER_UNSUPPORTED', 'notBefore with a fraction': 'DER_UNSUPPORTED',

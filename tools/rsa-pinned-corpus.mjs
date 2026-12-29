@@ -1,8 +1,8 @@
-// Generator of vectors/raw-rsa-pinned.json: RSA keys that the caller pins by hash (MTC_RSA_KEY_CHECKS). The TSA key and the
+// Generator of vectors/raw-rsa-pinned.json: RSA keys that the caller pins by hash. The TSA key and the
 // TSA CA key of a timestamp token, and the key of a CRL signed by the CA itself or by an indirect CRL issuer, each with the
 // exponent 65537, the exponent 1 (an RSAPublicKey that RFC 8017 section 3.1 refuses) and the exponent 1 with one byte of the
-// signature changed; and controls where the RSA key (65537 or the exponent 1) is the target's, which verifies nothing. Each row keeps the result of
-// main 0e2d1087, before this rule (before), and the expected result.
+// signature changed; and controls where the RSA key (65537 or the exponent 1) is the target's, which verifies nothing. Each row keeps the result
+// without the RSA key rules (before) and the expected result.
 // Usage: node tools/rsa-pinned-corpus.mjs
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {writeFileSync} from 'node:fs';

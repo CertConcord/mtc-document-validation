@@ -159,7 +159,7 @@ function record(bytes, initialAlgorithms = [SHA256]) {
   return chains;
 }
 
-function treePreimage(source, reduced, digest = hash) {
+function treePreimage(source, reduced, digest) {
   if (!reduced) return source;
   let current = digest(source), preimage;
   for (let index = 0; index < reduced.length; index++) {
@@ -173,13 +173,15 @@ function treePreimage(source, reduced, digest = hash) {
   return preimage;
 }
 
+// Whether the renewal binds in the sorted order of Figure 4, with every hash in the algorithm of its chain.
 function signedSortedVariant(objectDer, historyHash, source, stamp, supplied) {
-  const sorted = Buffer.concat([hash(objectDer), historyHash].sort(Buffer.compare));
+  const {name} = ALGORITHMS[stamp.digestAlgorithm], digest = digestWith(name);
+  const sorted = Buffer.concat([digest(objectDer), historyHash].sort(Buffer.compare));
   if (sorted.equals(source)) return false;
   try {
-    const alternate = treePreimage(sorted, stamp.tree);
+    const alternate = treePreimage(sorted, stamp.tree, digest);
     return assessRawTimestampToken({...supplied, tokenDer: stamp.token,
-      coveredDer: alternate}).decision === 'SIGNED_CLAIM';
+      coveredDer: alternate, imprintAlgorithm: name}).decision === 'SIGNED_CLAIM';
   } catch (error) {
     if (error instanceof DerError) return false;
     throw error;

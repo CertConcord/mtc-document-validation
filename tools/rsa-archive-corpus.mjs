@@ -1,8 +1,8 @@
 // Writes vectors/raw-rsa-archive.json: cases of the archive TSA status step for the RSA public key rules of cert-der.mjs. A
 // delegated responder of a TSA CA whose directoryName cannot be compared with the CA's nameConstraints, with an RSA key that
 // breaks or keeps the rules; and a TSA CA whose own key is RSA (keeping or breaking the rules), the P-256 point at infinity
-// or ML-DSA-87, which signs the TSA certificate and a CRL that lists the TSA. Each row keeps the result of main 0e2d1087
-// (before) and the expected result. Every key is generated in memory and discarded.
+// or ML-DSA-87, which signs the TSA certificate and a CRL that lists the TSA. Each row keeps the result without
+// the RSA key rules, with the EC key rule (before), and the expected result. Every key is generated in memory and discarded.
 // Usage: node tools/rsa-archive-corpus.mjs
 import {createECDH, createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
@@ -130,7 +130,7 @@ const add = (id, s, {crls = [], ocsps = []}, before, expected, rule) =>
   rows.push({id, rule, before, expected, input: {issuer: hexOf(s.issuer), tsa: hexOf(s.tsa),
     crls: crls.map(hexOf), ocsps: ocsps.map(hexOf)}});
 
-// Item 4: a delegate whose O cannot be compared with the CA's excluded TeletexString O.
+// A delegate whose O cannot be compared with the CA's excluded TeletexString O.
 const nameForm = {before: outcome('UNREAD_RECORD', 'RESPONDER_NAME_FORM_UNSUPPORTED')};
 for (const label of ['rsa-65537', 'rsa-1']) {
   const caName = name('RSA archive CA'), caKey = mlKey();
@@ -146,7 +146,7 @@ for (const label of ['rsa-65537', 'rsa-1']) {
   add(`name-form-delegate-${label}`, s, {ocsps: [response]}, nameForm.before,
     label === 'rsa-1' ? outcome('NOT_REVOKED_IN_EVIDENCE') : nameForm.before, label === 'rsa-1' ? 'malformed' : 'kept');
 }
-// Item 5: the TSA CA's own key signs the TSA certificate and a complete CRL that lists the TSA.
+// The TSA CA's own key signs the TSA certificate and a complete CRL that lists the TSA.
 // The CRL lists the TSA with keyCompromise. A marked CA key verifies nothing, so the status is unread.
 const COMPROMISED = outcome('COMPROMISED', 'ARCHIVE_TSA_COMPROMISED'), REFUSED = outcome('UNREAD_RECORD', 'CERT_MALFORMED');
 const CA_BEFORE = {'ml-dsa': COMPROMISED, 'rsa-65537': COMPROMISED, 'rsa-1': COMPROMISED, 'p256-infinity': outcome('NOT_REVOKED_IN_EVIDENCE')};

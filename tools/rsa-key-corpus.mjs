@@ -185,7 +185,7 @@ const headOf = record => {
 
 // Results per entry and kind of key. kept: the key keeps the rules (rsa-65537, rsa-3, the identifier 2.5.8.1.1 and the parameters
 // that are not read); malformed: an RSAPublicKey that breaks a rule, under any parameters and each of the three identifiers.
-// before is the result of main 0e2d1087 (no RSA key rule), after the expected result.
+// before is the result without the RSA key rules, after the expected result.
 const outcome = (decision, reason = null) => ({decision, reason});
 const KEPT = {retirement: outcome('BOUNDED_PRE_REVOCATION_CLAIM'), archive: outcome('REVOKED_AFTER'), 'status-good': outcome('GOOD'),
   'history-good': outcome('ALLOW'), 'status-revoked': outcome('REVOKED'), 'history-revoked': outcome('DENY'),
