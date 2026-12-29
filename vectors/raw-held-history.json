@@ -1300,7 +1300,7 @@
    "target": "ordinary-validity-time",
    "control": "ordinary-clean-good",
    "head": "ordinary-good",
-   "throws": "RAW_STATUS_INPUT"
+   "throws": "DER_MALFORMED"
   },
   {
    "id": "ordinary-no-revocation-good",
@@ -1971,7 +1971,7 @@
    "target": "mtc-validity-time",
    "control": "mtc-clean-good",
    "head": "mtc-good",
-   "throws": "RAW_STATUS_INPUT"
+   "throws": "DER_MALFORMED"
   },
   {
    "id": "mtc-no-revocation-good",

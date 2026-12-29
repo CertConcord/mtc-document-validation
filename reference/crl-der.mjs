@@ -1,7 +1,7 @@
 import {verify} from 'node:crypto';
 import {compareDirectoryNames, sameDirectoryName} from './pinned-constraints.mjs';
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
-  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, certificateKey,
+  OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, certificateKey, certificatePublicKey,
   compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
@@ -396,10 +396,50 @@ export function crlIssuerField(recordDer) {
 }
 // uriFormAdmitted (the archive TSA status step only, through responderStatusByCrl): the target's own distribution point
 // URIs are read as before the seven-bit check (der.mjs httpUris admitted).
-export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa = false,
+// serialIndex (responderStatusByCrl only): a Map that a reading which returns fills with the revokedCertificates entries of
+// the record by serial, each {reason, revocationTime, invalidityDate}, so that the caller can see how the record lists
+// another serial without reading the record again.
+// reading (TSA retirement only, through responderStatusByCrl): a Map that one call keeps for its own duration. It holds the
+// part of a reading that does not depend on the target (the signature, the algorithm profile, the times, the entries and
+// the extensions), or the first error of that part, by the record bytes, the issuer certificate and the options that part
+// depends on. A different issuer or set of options requires another reading.
+// Each target then gets the steps that depend on it (its distribution point, the entries for its serial with
+// the duplicate listing, the groups) in their place: in a whole reading every one of them comes after that part, so the
+// first error a target gets is the one a whole reading gives it. A record with an issuingDistributionPoint is compared
+// with the target inside its extensions and is read whole for each target, as is an indirect record, a negative reading
+// or a reading with held times (holdTimes), whose target steps change the time of an entry.
+export function parseCrl(options) {
+  const {reading = null, negativeEvidence = false, crlIssuer = null, holdTimes = false} = options;
+  const part = reading === null || negativeEvidence || crlIssuer !== null || holdTimes ? crlRecord(options)
+    : storedCrlRecord(options, reading);
+  return crlForTarget(part, options);
+}
+// The target-independent part of a reading kept in reading (above), given to each target as it is: without held times the
+// target steps change nothing in it. One whose reading met an issuingDistributionPoint is not kept (null).
+function storedCrlRecord(options, reading) {
+  const {recordDer, issuer, directMtcCa = false, mlDsaIssuer = false, slhDsaCa = null, allowDelta = false} = options;
+  const key = [digest(Buffer.from(recordDer)), issuer.sha256, directMtcCa, mlDsaIssuer, slhDsaCa != null && slhDsaCa === issuer,
+    allowDelta].join('|');
+  const stored = reading.get(key);
+  if (stored === undefined) {
+    const seen = {partition: false};
+    try {
+      const part = crlRecord(options, seen);
+      reading.set(key, seen.partition ? null : {part});
+      return part;
+    } catch (error) {
+      if (error instanceof DerError) reading.set(key, seen.partition ? null : {code: error.code});
+      throw error;
+    }
+  }
+  if (stored === null) return crlRecord(options);
+  if (stored.code !== undefined) bad(stored.code);
+  return stored.part;
+}
+// seen.partition: set when the record has an issuingDistributionPoint, which a positive reading compares with the target.
+function crlRecord({recordDer, target, issuer: targetIssuer, directMtcCa = false,
   allowNoDistributionPoint = false, mlDsaIssuer = false, ignoreTargetDistributionPoint = false,
-  negativeEvidence = false, allowDelta = false, crlIssuer = null, pointReasons = false, slhDsaCa = null,
-  holdTimes = false, uriFormAdmitted = false}) {
+  negativeEvidence = false, allowDelta = false, crlIssuer = null, slhDsaCa = null, holdTimes = false}, seen = {partition: false}) {
   const readTime = holdTimes ? heldTime : strictTime;
   const issuer = crlIssuer ?? targetIssuer;
   if (crlIssuer && (negativeEvidence || allowNoDistributionPoint || ignoreTargetDistributionPoint))
@@ -482,7 +522,7 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
     if (wrapper.length !== 1) bad('DER_MALFORMED');
     const ext = extensions(wrapper[0]);
     const partition = ext.get(OID.issuingDistributionPoint);
-    if (partition) partitionDer = Buffer.from(partition.value);
+    if (partition) { partitionDer = Buffer.from(partition.value); seen.partition = true; }
     if (partition && !negativeEvidence) ({uris: partitionUris, scopeForm} = positivePartition(partition.value, target, crlIssuer !== null));
     if (partition && !negativeEvidence) reasonsMask = idpReasons(partition.value);
     else if (partition) scopeForm = partitionScope(partition.value);
@@ -534,6 +574,16 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
       (negativeEvidence && (!directMtcCa || removedEntries.some(entry => entry.serial === target.serial)))))
     bad('CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED');
   const heldEntries = entries.filter(entry => entry.reason === 6).map(({serial, issuer: name}) => ({serial, issuer: name}));
+  return {recordSha256: digest(record), signerSha256: issuer.sha256, thisUpdate, nextUpdate, timeForm, entries, partitionUris,
+    partitionDer, crlNumber, baseCrlNumber, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream, scopeForm,
+    removedEntries, heldEntries, hasFutureRevocation};
+}
+// The steps of a reading that depend on the target, after crlRecord.
+function crlForTarget(part, {target, directMtcCa = false, allowNoDistributionPoint = false, mlDsaIssuer = false,
+  ignoreTargetDistributionPoint = false, negativeEvidence = false, crlIssuer = null, pointReasons = false, uriFormAdmitted = false,
+  serialIndex = null}) {
+  const {thisUpdate, nextUpdate, entries, partitionUris, reasonsMask, toBeRevoked, revokedGroups} = part;
+  let {timeForm} = part;
   // The issuer-wide, no-CDP path is used only by a caller that explicitly
   // admits this direct complete CRL source. IDP and delta CRLs were rejected
   // above, and the caller must bind the target to this issuer independently.
@@ -612,7 +662,12 @@ export function parseCrl({recordDer, target, issuer: targetIssuer, directMtcCa =
   const first = [...listed, ...groupHits].sort((a, b) => a.revocationTime - b.revocationTime)[0];
   // A hold is not a proven revocation: beside a statement that cannot be compared it does not decide.
   if (incomparable.length && ![...listed, ...groupHits].some(s => s.reason !== 6)) bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
-  return {recordSha256: digest(record), signerSha256: issuer.sha256,
+  // The entries as a reading for another serial matches them (above, without crlIssuer): by serial alone.
+  if (serialIndex) for (const {serial, reason, revocationTime, invalidityDate} of entries)
+    (serialIndex.get(serial) ?? serialIndex.set(serial, []).get(serial)).push({reason, revocationTime, invalidityDate});
+  const {recordSha256, signerSha256, partitionDer, crlNumber, baseCrlNumber, removedEntries, heldEntries, expiredCertsOnCrl, crlStream,
+    scopeForm, hasFutureRevocation} = part;
+  return {recordSha256, signerSha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
     removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream, scopeForm, timeForm,
     status: first ? 'REVOKED' : 'GOOD', hasFutureRevocation,
@@ -652,7 +707,7 @@ function slhDsaCrlVerified(outer, set, cert) {
     bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signature = bitString(outer[2]);
   if (signature.unused !== 0) bad('DER_MALFORMED');
-  return verify(null, raw(outer[0]), cert.x509.publicKey, signature.bytes);
+  return verify(null, raw(outer[0]), certificatePublicKey(cert), signature.bytes);
 }
 
 // Whether a CRL's signature verifies under a certificate's key with the profile crlSignatureProfile gives the path
@@ -699,6 +754,8 @@ export function admitCrlSigner(signer, issuer, admittedSha256, role = 'CRL_SIGNE
   basicConstraintsValue(signer);
   // A CA certificate never carries noRevAvail (RFC 9608 section 3).
   if (signer.extensions.has('2.5.29.56')) bad(`${role}_NO_REVOCATION_CONFLICT`);
+  // A pinned key that certificate() marked (keyFault) is no public key: refused after the checks above keep their codes.
+  if (signer.keyFault) bad('CERT_MALFORMED');
   return signer;
 }
 

@@ -6,7 +6,8 @@ import {DerError, bitString, one} from './der.mjs';
 // Sections 6.3, 6.5 and 6.6 with section 4.3. A CRL carried in the signature that
 // verifies under an admitted archive TSA's issuer is evidence about that TSA,
 // protected or not, and is used only negatively and for its issue time; trust still comes from admission.
-// A record that does not verify is ignored. An OCSP response the TSA's issuer signs directly counts the same way.
+// A record that does not verify is ignored, but for a response of a delegate whose key is marked (below). An OCSP response the
+// TSA's issuer signs directly counts the same way.
 // A record that a key of the TSA's CA verifies, but that cannot be assessed under any reading, leaves the timestamps of
 // that TSA open with the record's own code, unless it says nothing about the TSA certificate (crlSilent). A response the CA
 // signs itself counts whatever the digitalSignature bit of the CA certificate: RFC 5280 section 4.2.1.3 forbids verifying a
@@ -16,9 +17,9 @@ import {DerError, bitString, one} from './der.mjs';
 // Section 4.3 with 6.3: an SLH-DSA TSA CA key is read only for an admitted TSA one of whose accepted
 // entries (a.accepted, default the entry itself) has a policy with admitSlhDsa, and only under that
 // entry's issuer certificate when its key is one of the SLH-DSA sets. Each CRL or response is read under
-// the first entry's issuer as before, then under each such issuer in entry order, and counts under the
-// first reading it verifies under. An ML-DSA or classical issuer adds no reading, so the option leaves
-// its results unchanged.
+// the TSA's issuer (a.issuerDer, which chainTsaStatus sets for the signature timestamp's TSA), then under each such issuer
+// in entry order; a CRL counts under the first reading it verifies under, and an OCSP response as stated below. An ML-DSA
+// or classical issuer adds no SLH-DSA reading, so the option alone leaves its results unchanged.
 // Section 6.3 with sections P1.2.6 and P4.3: an accepted entry may carry the certificate of its issuer's key-rollover signer,
 // crlSignerDer for CRLs and ocspSignerDer for OCSP responses, admitted by the hash its policy names (crlSignerSha256,
 // ocspSignerSha256) under the same rules as on TSA retirement (admitCrlSigner, admitOcspSigner) against that entry's issuer
@@ -28,8 +29,8 @@ import {DerError, bitString, one} from './der.mjs';
 // CRL_SIGNATURE_ALGORITHM_UNSUPPORTED and an OCSP signer adds no reading), admitSlhDsa (MTC_CLASSICAL_ALGORITHM_UNSUPPORTED)
 // and a keyUsage without the bits of RFC 9909 section 6 (ISSUER_USAGE_UNPROVEN). Each admitted signer adds a reading after
 // all the readings above, in entry order, so a record that verifies today counts as it does today. Signers come only from
-// the accepted entries, so an archive entry no archive timestamp used gives none and is not checked, and a TSA never reads
-// another entry's signer. Its records are negative evidence as the others are.
+// the accepted entries, so an archive entry no archive timestamp used gives none and its signer members are not checked,
+// and a TSA never reads another entry's signer. Its records are negative evidence as the others are.
 export function readings(a, issuer) {
   const list = [{issuer, slhDsaCa: null, crl: true, ocsp: true}];
   const seen = [];
@@ -49,6 +50,8 @@ export function readings(a, issuer) {
       if (e?.[field] === undefined) continue;
       if (!Buffer.isBuffer(e[field]) || !Buffer.isBuffer(e.issuerDer))
         throw new DerError(kind === 'crl' ? 'CRL_SIGNER_NOT_ADMITTED' : 'OCSP_SIGNER_NOT_ADMITTED');
+      // A signer pinned on an entry whose issuer certificate() cannot read is refused with that fault, as the signer cannot
+      // be admitted.
       const own = e.issuerDer.equals(a.issuerDer) ? issuer : certificate(e.issuerDer);
       const signer = admit(certificate(e[field]), own, e.policy?.[pin]);
       let slhDsaCa = null, slhDsaSigner = null;
@@ -65,6 +68,27 @@ export function readings(a, issuer) {
       }
       list.push({issuer: own, signer, signerDer: e[field], slhDsaCa, slhDsaSigner, crl: kind === 'crl', ocsp: kind === 'ocsp'});
     }
+  }
+  // Section 6.3: the CA certificate of an archive entry of the same TSA that no archive timestamp used (a.otherIssuers, set
+  // by chainTsaStatus) adds a reading after all the readings above, in order, so a
+  // record that verifies today counts as it does today. One that cannot be read or whose key certificate() marked adds no
+  // reading and no code; one already read above adds none.
+  // A certificate counts as read when a reading above reads under it itself (not only through a rollover signer); an
+  // accepted entry's issuer that gave no SLH-DSA reading is still read here. The time fault of an accepted entry's issuer is
+  // held by the caller, whether it adds a reading or not.
+  const done = [];
+  for (const der of a.otherIssuers ?? []) {
+    if (!Buffer.isBuffer(der) || der.equals(a.issuerDer) || done.some(d => d.equals(der))) continue;
+    done.push(der);
+    if (list.some(v => !v.signer && v.issuer.x509.raw.equals(der))) continue;
+    let other;
+    try {
+      other = certificate(der);
+    } catch (error) {
+      if (error instanceof DerError) continue;
+      throw error;
+    }
+    if (!other.keyFault) list.push({issuer: other, slhDsaCa: null, crl: true, ocsp: true, other: true});
   }
   return list;
 }
@@ -114,10 +138,23 @@ function revocations(admitted, crls, ocsps) {
       if (error instanceof DerError) return null;
       throw error;
     }
+    // The TSA's CA is pinned by the caller. A CA key that certificate() marked (keyFault: an EC key that is no point, an RSA key
+    // that breaks the rules of profile section P6.1) verifies nothing, so a record of that key shows nothing and is not dropped
+    // unseen: the status is unread (CERT_MALFORMED), as for a time fault of the CA below. The other readings of readings() (an
+    // admitted key-rollover signer, an SLH-DSA CA of an accepted entry with admitSlhDsa) are still admitted and read, and a
+    // revocation they prove counts.
+    if (issuer.keyFault) unread[index] ??= 'CERT_MALFORMED';
     // A validity or privateKeyUsagePeriod time of the TSA's CA with an octet above 0x7f (timeFault) is held as the TSA's own
     // mark is: its records are read, a listed revocation counts, and otherwise the status is unread (profile section P1.2.20).
     if (issuer.timeFault) unread[index] ??= issuer.timeFault;
     const views = readings(a, issuer);
+    // The certificate of an unused entry of the same TSA with a time fault is held as the TSA's CA is (profile section
+    // P1.2.20): a revocation it proves counts, and otherwise the status is unread.
+    for (const view of views) if (view.other && view.issuer.timeFault) unread[index] ??= view.issuer.timeFault;
+    // The same holds for the CA certificate of every accepted entry, also when it adds no reading.
+    for (const e of a.accepted ?? []) {
+      if (Buffer.isBuffer(e.issuerDer) && readable(e.issuerDer)) unread[index] ??= certificate(e.issuerDer).timeFault;
+    }
     let found = crls.flatMap(der => {
       let refused = null;
       for (const view of views) {
@@ -171,7 +208,10 @@ function revocations(admitted, crls, ocsps) {
     // Exactly one carried certificate must serve as the delegate; with more the response cannot be assessed.
     // A signer's reading: a response it signs itself needs digitalSignature; a carried delegate may be one it issued,
     // and neither CA key is a delegate.
-    let refused = null;
+    // Every refusal of a response, in reading order, with the CA of its reading, whose target identifier the response's
+    // statements use; marks: the CAs of the readings that found a delegate whose key certificate() marked.
+    let refusals = [], marks = [];
+    const refuse = (code, view) => { refusals.push({code, issuer: view.issuer}); };
     // A delegate without id-pkix-ocsp-nocheck serves only when a CRL read here shows its own status (RFC 6960 section
     // 4.2.2.2.1, profile section P1.2.7): a complete CRL that the delegate's issuer signs, not before producedAt. One such
     // CRL that shows it revoked or on hold at or before producedAt is enough for its response to have no effect. A delegate
@@ -206,26 +246,46 @@ function revocations(admitted, crls, ocsps) {
         if (view.signer && responderDer !== undefined &&
             [view.issuer.spkiDer, view.signer.spkiDer].some(k => certificate(responderDer).spkiDer.equals(k))) return null;
         return parseOcsp({recordDer: der, target, issuer: view.issuer, responderDer, mlDsaIssuer: true, negativeEvidence: true, formAdmitted: true, holdTimes: true,
-          deferResponderNameForm: true,
+          deferResponderNameForm: true, markedDelegate: true,
           slhDsaCa: view.slhDsaCa, onVerified: () => { verified = true; seen(shownAt); },
           responderStatus: (...delegate) => { shownAt = statusOfDelegate(view, byCrl, ...delegate); },
           ...(view.signer ? {ocspSigner: view.signer, slhDsaSigner: view.slhDsaSigner} : {})});
       } catch (error) {
         if (!(error instanceof DerError) || (view.signer && OCSP_SIGNER_FAULTS.includes(error.code))) throw error;
+        // A delegate of the TSA's CA whose role and status hold but whose key certificate() marked: nothing shows who signed
+        // the response, so it leaves the status unread (CERT_MALFORMED), gives no time and no revocation (profile section
+        // P6.3). It is the one response that does not verify and is not ignored: such a delegate's answer may be a
+        // revocation that counted before the key was refused. A verified failure of another delegate of the same response
+        // comes first, with its time. One whose name form cannot be compared (markedNoEffect) has no effect.
+        if (error.markedNoEffect) return null;
+        if (error.markedDelegate) { marks.push(view.issuer); return null; }
         // Proven are a response that a key of the TSA's CA signs itself, and one of a delegate whose role and signature hold.
         // Any other delegate's role or identity is not proven, so its response has no effect, whatever it says; profile
         // section P6.3 gives the reason for each kind.
         // A delegate refused only because its directoryName cannot be compared is reported after its role and signature hold.
         if (verified || error.code === 'RESPONDER_NAME_FORM_UNSUPPORTED' || (responderDer === undefined && (view.signer ||
-            ocspSignedBy(der, view.issuer.x509.raw, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaCa?.sha256})))) refused ??= error.code;
+            ocspSignedBy(der, view.issuer.x509.raw, {mlDsaIssuer: true, slhDsaSigner: view.slhDsaCa?.sha256})))) refuse(error.code, view);
         return null;
       }
     };
-    for (const der of ocsps) {
+    // A CertID names a CA by its name and the bits of its public key, so the OCSP readings are taken in groups of one CA name and key, in the order of
+    // each group's first reading. Within a group the first reading that assesses a response counts; without one, the
+    // group's first refusal whose CA the response speaks about, with its time; without one, a marked delegate under such a
+    // CA leaves the status unread with no time. A refusal under a CA the response does not speak about (silent) neither
+    // counts nor hides a later one. The results of all groups count, in group order (the first unread code stands), and
+    // one group's assessment does not hide another's refusal or statements. With one group this is the first reading.
+    const groups = [];
+    for (const view of views) {
+      if (!view.ocsp) continue;
+      const group = groups.find(g => g[0].issuer.subject.equals(view.issuer.subject) &&
+        g[0].issuer.publicKeyBits.equals(view.issuer.publicKeyBits));
+      if (group) group.push(view); else groups.push([view]);
+    }
+    for (const der of ocsps) for (const group of groups) {
       let r = null;
-      refused = null;
-      for (const view of views) {
-        if (!view.ocsp) continue;
+      refusals = [];
+      marks = [];
+      for (const view of group) {
         r = attempt(der, undefined, view);
         if (r) break;
         unresolved = false;
@@ -241,14 +301,14 @@ function revocations(admitted, crls, ocsps) {
         if (!delegates.signers.length && unresolved && crls.length) delegates = choose(true);
         r = delegates.selected;
         if (r) break;
-        if (delegates.signers.length > 1) refused ??= 'TSA_OCSP_RESPONDER';
+        if (delegates.signers.length > 1) refuse('TSA_OCSP_RESPONDER', view);
       }
-      if (!r && refused !== null) {
-        const about = ocspAbout(der, target, issuer);
-        if (!about.silent) {
-          unread[index] ??= refused;
-          seen(about.at);
-        }
+      if (!r) {
+        const refusal = refusals.map(x => ({...x, about: ocspAbout(der, target, x.issuer)})).find(x => !x.about.silent);
+        if (refusal) {
+          unread[index] ??= refusal.code;
+          seen(refusal.about.at);
+        } else if (marks.some(m => !ocspAbout(der, target, m).silent)) unread[index] ??= 'CERT_MALFORMED';
       }
       // The SingleResponse thisUpdate is when the status is known correct (section 4.3): it may not follow producedAt, and
       // no revocation may follow it. Such times contradict each other, so the statement cannot be assessed; an unknown
@@ -390,6 +450,17 @@ export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
     newestSupported: newest, supported: result.map(x => x.supported), latestRecordAt: status.latestRecordAt};
 }
 
+// Whether certificate() reads der (a DER fault gives false).
+const readable = der => {
+  try {
+    certificate(der);
+    return true;
+  } catch (error) {
+    if (error instanceof DerError) return false;
+    throw error;
+  }
+};
+
 // Section 6.2 with 6.3, 6.5 and 6.6: the signature timestamp heads the chain at position 0
 // and the archive timestamps follow; its TSA joins the admitted list once. Statuses, coveredBy
 // and newestSupported are reported for the archive timestamps alone, with the signature
@@ -399,9 +470,25 @@ export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = []}) 
   // otherwise, and for the signature timestamp's TSA also its entry. One TSA stays one entry.
   const used = new Set(stamps.map(s => s.tsa));
   const authorities = admitted.map((a, i) => ({...a, accepted: used.has(i) ? [a] : []}));
-  let tsa = authorities.findIndex(a => a.tsaDer.equals(signature.tsaDer));
+  // The signature timestamp joins the TSA's first used archive entry, or else its first entry, whatever their order.
+  const same = authorities.map((a, i) => i).filter(i => authorities[i].tsaDer.equals(signature.tsaDer));
+  let tsa = same.find(i => used.has(i)) ?? same[0] ?? -1;
+  // The CA certificate of every other archive entry of the signature timestamp's TSA that no archive timestamp used is read
+  // after the others (readings), so such an entry takes nothing away. The signature entry's CA is the first reading when the
+  // TSA has no used archive entry, and the used entry's otherwise, each only when it can be read (below); beside a used entry
+  // the signature entry adds no CA reading of its own (only its SLH-DSA reading under admitSlhDsa and the readings of its
+  // pinned rollover signers, as readings() gives them).
+  const others = authorities.filter((a, i) => i !== tsa && !used.has(i) && a.tsaDer.equals(signature.tsaDer));
   if (tsa < 0) tsa = authorities.push({...signature, accepted: [signature]}) - 1;
-  else authorities[tsa] = {...authorities[tsa], accepted: [...authorities[tsa].accepted, signature]};
+  else {
+    // A CA that cannot be read gives no first reading, whether an archive timestamp used its entry or not: the first readable
+    // one, in this order, is read first, and the others after it. Beside a readable used entry the signature entry adds none.
+    const entry = authorities[tsa], open = entry.accepted.length === 0;
+    const candidates = open ? [signature, entry, ...others] : [entry, signature, ...others];
+    const first = candidates.find(c => readable(c.issuerDer)) ?? candidates[0];
+    authorities[tsa] = {...first, accepted: [...entry.accepted, signature],
+      otherIssuers: candidates.filter(c => c !== first && (open || c !== signature)).map(c => c.issuerDer)};
+  }
   const result = archiveTsaStatus({admitted: authorities, crls, ocsps,
     stamps: [{tsa, signature: true, lowerMicros: signature.lowerMicros, upperMicros: signature.upperMicros, position: 0},
       ...stamps.map((s, k) => ({...s, position: (s.position ?? k) + 1}))]});

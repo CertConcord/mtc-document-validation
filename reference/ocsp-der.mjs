@@ -1,7 +1,7 @@
 import {createHash, verify} from 'node:crypto';
-import {MTC_ALGORITHMS, certificate, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
+import {MTC_ALGORITHMS, certificate, samePointMarked, admittedResponder, admittedMtcResponder, digest, classicSignatureProfile,
   noRevocationAvailable, strictEcdsaSignature, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, x509Verified,
-  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, compositeCertificateKey, noteComposite, slhDsaKeySet, slhDsaForbiddenUsage} from './cert-der.mjs';
+  CLASSICAL_ALGORITHM_UNSUPPORTED, certificateKey, certificatePublicKey, compositeCertificateKey, noteComposite, slhDsaKeySet, slhDsaForbiddenUsage} from './cert-der.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
   one, oid, positiveInteger, raw, smallInteger} from './der.mjs';
@@ -204,7 +204,7 @@ export function ocspSignedBy(recordDer, certificateDer, path = {}) {
     const slhDsa = path.slhDsaSigner !== undefined && !path.directMtcCa && signer.sha256 === path.slhDsaSigner
       ? slhDsaKeySet(signer) : null;
     if (slhDsa) return signature.unused === 0 && raw(basic[1]).equals(slhDsa.identifier) &&
-      verify(null, raw(basic[0]), signer.x509.publicKey, signature.bytes);
+      verify(null, raw(basic[0]), certificatePublicKey(signer), signature.bytes);
     const key = certificateKey(signer, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
     const profile = ocspSignatureProfile(key, basic[1], path);
     if (signature.unused !== 0 || !profile || (profile.rsaKey && key.asymmetricKeyType !== 'rsa')) return false;
@@ -228,6 +228,8 @@ export function admitOcspSigner(signer, issuer, admittedSha256) {
   rejectUnprocessedCritical(signer, ['2.5.29.19', '2.5.29.15', '2.5.29.14'], 'OCSP_SIGNER_CRITICAL_EXTENSION_UNSUPPORTED');
   basicConstraintsValue(signer);
   if (signer.extensions.has('2.5.29.56')) bad('OCSP_SIGNER_NO_REVOCATION_CONFLICT');
+  // A pinned key that certificate() marked (keyFault) is no public key: refused after the checks above keep their codes.
+  if (signer.keyFault) bad('CERT_MALFORMED');
   return signer;
 }
 
@@ -267,9 +269,10 @@ const keyUsageBit = (cert, mask) => {
 // is proven when it verifies under the issuer's key and fails otherwise. An MTC candidate is judged by proveMtc, which the MTC
 // status entry gives: 'proven', 'failed', or {decision, reason} when its issuance cannot be decided; without proveMtc it fails.
 // An item is a certificate or an entry {certificateDer, mtcPolicy} or {certificateDer, relative} that only proveMtc reads.
-// memo, a Map that a status history keeps for one call (its head and its later heads), holds the judgement of each certificate
-// given as bytes by what the judgement depends on (below), and the parse of each, so that a certificate many records carry is
-// verified once for each set of policies. found holds the proven
+// memo, a Map that a status history keeps for one call (its head and its later heads), and TSA retirement for one choice of
+// the response's signer (selectOcsp), holds the judgement of each certificate given as bytes by what the judgement depends on
+// (below), and the parse of each, so that a certificate many records or delegates carry is verified once for each set of
+// policies. found holds the proven
 // candidates; undecided holds {certificate, given, decision, reason} for the others that cannot be decided. A statement of
 // this CRL about a proven one counts for the key when its reason is a possible compromise or a hold, and is then judged as if
 // about the responder.
@@ -284,7 +287,7 @@ export function sameKeyCertificates(responder, issuer, given, carried, admitSlhD
   const seen = new Set([responder.sha256]), found = [], undecided = [];
   for (const [index, item] of [...given, ...carried].entries()) {
     const der = Buffer.isBuffer(item) ? item : item.certificateDer;
-    // With a memo (one head) a certificate given as the same Buffer is parsed once; certificate() depends on the bytes alone.
+    // With a memo a certificate given as the same Buffer is parsed once; certificate() depends on the bytes alone.
     const parsed = memo && Buffer.isBuffer(item) ? (memo.parsed ??= new WeakMap()) : undefined;
     let cert = parsed?.get(der);
     if (cert === undefined) {
@@ -294,7 +297,8 @@ export function sameKeyCertificates(responder, issuer, given, carried, admitSlhD
     if (cert === null) continue;
     // seen keeps each certificate judged once in a call and the responder unjudged; it changes no result, since the callers
     // keep the first of each undecided certificate by its hash (the given first) and count the carried ones by hash.
-    if (seen.has(cert.sha256) || !cert.spkiDer.equals(responder.spkiDer)) continue;
+    // A marked key in the hybrid form is compared by its coordinates (samePointMarked); every other key byte for byte.
+    if (seen.has(cert.sha256) || !(cert.spkiDer.equals(responder.spkiDer) || samePointMarked(cert, responder))) continue;
     seen.add(cert.sha256);
     // The certificate's issuer under RFC 4518: proven unequal (also by another RDN or attribute beside a legacy form) is
     // another issuer's certificate; one that cannot be compared is judged as the others are, and if the issuer's key proves it,
@@ -306,8 +310,8 @@ export function sameKeyCertificates(responder, issuer, given, carried, admitSlhD
       : proveMtc ? proveMtc(item, cert) : 'failed';
     // A judgement is kept by what it depends on: an X.509 one by the certificate, the issuer and admitSlhDsa; an MTC one by the
     // certificate and the policies of the record that judges it (proveMtc.memoKey; none, and nothing kept, without it). An
-    // entry object is never kept: its own policy is not in the key. Only the status history passes a memo, and it gives no
-    // entries (status-resolution.mjs builds each record's input without responderKeyCertificates).
+    // entry object is never kept: its own policy is not in the key. The status history gives no entries (status-resolution.mjs
+    // builds each record's input without responderKeyCertificates); TSA retirement gives no proveMtc.
     // The name outcome is part of the key and of the judgement kept.
     const key = !memo || !Buffer.isBuffer(item) ? undefined
       : !isMtcCertificate(der) ? `x509:${cert.sha256}:${issuer.sha256}:${admitSlhDsa}:${naming}`
@@ -367,16 +371,20 @@ export function responderStatusByCrl(input) {
   }
 }
 
+// crlReading (TSA retirement only): the reading map of crl-der.mjs parseCrl that one selectOcsp call keeps.
+// The CRL is read once per issuer and set of options, or whole for each target when it has an issuingDistributionPoint;
+// each target still has its own distribution point and serial.
 function responderCrlStatus({crl, responder, issuer, producedAt, directMtcCa = false, tsaPath = null, keyCertificates = [],
-  carriedCertificates = [], proveMtc, keyMemo, formAdmitted = false}, noRevocation) {
+  carriedCertificates = [], proveMtc, keyMemo, formAdmitted = false, crlReading = null}, noRevocation) {
   // A noRevAvail responder has no status a CRL can show, and names no distribution point.
   let observed;
+  const index = new Map();
   try {
     // The archive TSA status step (formAdmitted) admits a delegate whose own distribution point has a URI with an octet
     // above 0x7f as a right one (profile section P1.2.20): that step never compares the URI, and its response can only take
     // a positive result away. This is the one place that admits it.
     observed = parseCrl({recordDer: crl.der, target: responder, issuer, directMtcCa, uriFormAdmitted: formAdmitted,
-      ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})});
+      serialIndex: index, reading: crlReading, ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})});
   } catch (error) {
     if (error instanceof DerError && ['CRL_TARGET_SCOPE_UNPROVEN', 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED'].includes(error.code))
       bad(noRevocation ? 'RESPONDER_NO_REVOCATION_AVAILABLE' : 'RESPONDER_CRL_SCOPE');
@@ -390,16 +398,27 @@ function responderCrlStatus({crl, responder, issuer, producedAt, directMtcCa = f
   // After the responder's notAfter the CRL shows its status only when it keeps expired certificates from a time at or
   // before that notAfter (expiredCertsOnCRL).
   if (!crlCoversExpired(observed, responder.validUntil)) bad('RESPONDER_CRL_TIME');
-  // The same CRL, already admitted for the responder as complete and in scope, read for each same-key certificate by serial.
-  // Read once per serial. A candidate matters only when this CRL lists its serial with a reason that counts for the key. The
-  // byte search only skips reads: this CRL has no toBeRevoked or revokedGroups (refused above), so a listing is a
-  // revokedCertificates serial, read by positiveInteger and node() in der.mjs, which take only the shortest INTEGER and length;
-  // a listed serial is therefore always this exact TLV in crl.der, and a CRL holding another form of it has been refused. The
-  // TLV found elsewhere (another field, inside a longer value) only costs a read, which then shows the serial is not listed.
+  // The same CRL, already admitted for the responder as complete and in scope, read for each same-key certificate by serial,
+  // from the entries of the one reading above (serialIndex). A reading of this CRL for another certificate, under the same
+  // issuer and options and without its distribution point, differs from the responder's only in the entries it matches by
+  // serial: the CRL has no issuingDistributionPoint, delta indicator, toBeRevoked or revokedGroups (refused above), every
+  // other check of such a reading is the one the responder's passed, and its times are read strictly, so no entry time is
+  // held. It lists a serial at most once (CRL_DUPLICATE_TARGET, as that reading refuses it), and it holds no removeFromCRL
+  // entry, refused in a CRL that is not a delta (crl-der.mjs). Read once per serial. A candidate matters only when this CRL
+  // lists its serial with a reason that counts for the key. The byte search only skips lookups: this CRL has no
+  // toBeRevoked or revokedGroups, so a listing is a revokedCertificates serial, read by positiveInteger and node() in der.mjs,
+  // which take only the shortest INTEGER and length; a listed serial is therefore always this exact TLV in crl.der, and a CRL
+  // holding another form of it has been refused. The TLV found elsewhere (another field, inside a longer value) only costs a
+  // lookup, which then shows the serial is not listed.
   const bySerial = new Map();
   const read = other => {
-    if (!bySerial.has(other.serial)) bySerial.set(other.serial, parseCrl({recordDer: crl.der, target: other, issuer, directMtcCa,
-      ignoreTargetDistributionPoint: true, ...(tsaPath ? {mlDsaIssuer: true, slhDsaCa: tsaPath.slhDsaCa} : {})}));
+    if (!bySerial.has(other.serial)) {
+      const matches = index.get(other.serial) ?? [];
+      if (matches.length > 1) bad('CRL_DUPLICATE_TARGET');
+      const [entry = null] = matches;
+      bySerial.set(other.serial, {status: entry ? 'REVOKED' : 'GOOD', revocationTime: entry?.revocationTime ?? null,
+        reason: entry?.reason ?? null, invalidityDate: entry?.invalidityDate ?? null, targetSerial: other.serial});
+    }
     return bySerial.get(other.serial);
   };
   const counts = shown => shown.status === 'REVOKED' && KEY_REASONS.includes(shown.reason);
@@ -473,6 +492,11 @@ export function carriedDelegates(recordDer, attempt, verified) {
 // certified may then hold an SLH-DSA key too.
 // onVerified is called once the signer's role and the signature hold, before the responses are read.
 // formAdmitted (archive-tsa-status.mjs only): a delegate with a version or cA form fault is not refused for it (admittedResponder).
+// markedDelegate (archive-tsa-status.mjs only): a carried delegate whose key certificate() marked (keyFault) is not refused at its
+// key. Its role checks and responderStatus are made first; then the response is refused with CERT_MALFORMED and the error carries
+// markedDelegate. Without a key, the response's signature algorithm is not checked at all, neither by its identifier nor against
+// the key; the signature BIT STRING is read for its form only. A delegate whose directoryName cannot be compared with the name
+// constraints (deferResponderNameForm) has a role that is not proven: the error then carries markedNoEffect instead.
 // holdTimes (given by the negative readings only: the archive TSA status step and the status entries' negative reading): a time with an
 // octet above 0x7f in another SingleResponse, or in the nextUpdate, archiveCutoff or invalidityDate of the target's, is held
 // as timeForm 'DER_MALFORMED' (profile section P1.2.20): a revocation the response states still counts, and the caller reports
@@ -484,7 +508,7 @@ export function carriedDelegates(recordDer, attempt, verified) {
 export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   directMtcCa = false, mlDsaIssuer = false, negativeEvidence = false, mtcResponder = false, responderCrl = null,
   ocspSigner = null, slhDsaCa = null, slhDsaSigner = null, onVerified = () => {}, responderStatus = null, formAdmitted = false,
-  holdTimes = false, deferResponderNameForm = false}) {
+  holdTimes = false, deferResponderNameForm = false, markedDelegate = false}) {
   // ocspSigner: the CA's new key after a key rollover signs in place of the target's issuer; the
   // CertID still names the target's issuer and its key (RFC 6960 section 4.1.1).
   const caSigner = ocspSigner ?? issuer;
@@ -520,10 +544,11 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
       (slhDsaSignerAdmitted(ocspSigner) && signedBy(signerCert, ocspSigner, true)));
   const slhDsa = slhDsaKeyAdmitted(signerCert) || slhDsaDelegate ? slhDsaKeySet(signerCert) : null;
   const composite = slhDsa ? null : ocspCompositeKey(signerCert, basic[1], directMtcCa);
-  const signerKey = composite || slhDsa ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const marked = markedDelegate && responderDer !== undefined && signerCert.keyFault != null;
+  const signerKey = composite || slhDsa || marked ? null : certificateKey(signerCert, 'OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const pure = {digest: null, ecdsa: false, rsaKey: false};
   const profile = slhDsa ? (raw(basic[1]).equals(slhDsa.identifier) ? pure : null)
-    : composite ? pure : ocspSignatureProfile(signerKey, basic[1], {directMtcCa, mlDsaIssuer});
+    : composite || marked ? pure : ocspSignatureProfile(signerKey, basic[1], {directMtcCa, mlDsaIssuer});
   if (!profile) bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   const signed = raw(basic[0]);
   const signature = bitString(basic[2]);
@@ -582,13 +607,18 @@ export function parseOcsp({recordDer, target, issuer, responderDer, requestDer,
   // decipherOnly bit (admittedResponder already requires digitalSignature).
   if (responderDer && slhDsa &&
       slhDsaForbiddenUsage(bitString(one(signer.extensions.get('2.5.29.15').value, 0x03)).bytes)) bad('RESPONDER_USAGE');
+  if (marked) {
+    const error = new DerError(deferResponderNameForm && nameForm ? nameForm : 'CERT_MALFORMED');
+    if (error.code === 'CERT_MALFORMED') error.markedDelegate = true; else error.markedNoEffect = true;
+    throw error;
+  }
   if (profile.rsaKey && signerKey.asymmetricKeyType !== 'rsa')
     bad('OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
   if (profile.ecdsa) strictEcdsaSignature(signature.bytes);
   try {
     if (slhDsa) {
       // Pure SLH-DSA over ResponseData with the empty context; no classical record.
-      if (!verify(null, signed, signerCert.x509.publicKey, signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
+      if (!verify(null, signed, certificatePublicKey(signerCert), signature.bytes)) bad('OCSP_SIGNATURE_INVALID');
       // RFC 5280 section 4.2.1.3: the CA key signs the response itself only with digitalSignature. Negative evidence about a
       // TSA counts without it (profile section P6.3).
       if (!negativeEvidence && !keyUsageBit(signerCert, 0x80)) bad('OCSP_SIGNING_KEY_USAGE');

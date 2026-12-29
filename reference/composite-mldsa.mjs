@@ -86,7 +86,8 @@ const b64url = bytes => Buffer.from(bytes).toString('base64url');
 
 // Decodes the composite key of a SubjectPublicKeyInfo (RFC 10073 sections 4.1 and 5.1). Returns null when the key is
 // not in the composite arc. A combination that is not supported is thrown as the caller's unsupported code; a key of
-// a supported combination that does not decode exactly is CERT_MALFORMED.
+// a supported combination that does not decode exactly is CERT_MALFORMED, or the DER code of its traditional part when that
+// part cannot be read as DER.
 export function compositePublicKey(spkiDer, unsupported) {
   const fields = children(one(spkiDer, 0x30));
   if (fields.length !== 2) bad('CERT_MALFORMED');
@@ -116,8 +117,10 @@ export function compositePublicKey(spkiDer, unsupported) {
       // RSAPublicKey (RFC 8017 appendix A.1.1), DER, consuming the rest exactly, with the modulus size of the combination.
       const rsa = children(one(tradBytes, 0x30));
       if (rsa.length !== 2) bad('CERT_MALFORMED');
-      const modulus = strictInteger(rsa[0]);
-      strictInteger(rsa[1]);
+      const modulus = strictInteger(rsa[0]), exponent = strictInteger(rsa[1]);
+      // RFC 8017 section 3.1: the public exponent is odd, at least 3 and less than the modulus.
+      const big = bytes => BigInt(`0x${Buffer.from(bytes).toString('hex') || '0'}`), e = big(exponent);
+      if (e % 2n !== 1n || e < 3n || e >= big(modulus)) bad('CERT_MALFORMED');
       const significant = modulus[0] === 0 ? modulus.subarray(1) : modulus;
       if (significant.length * 8 - Math.clz32(significant[0]) + 24 !== t.bits) bad('CERT_MALFORMED');
       modulusLength = t.bits / 8;

@@ -285,7 +285,7 @@ for (const path of Object.keys(PATHS)) {
       ...(id === 'clean' ? CLEAN : HELD)[h]});
   }
   cases.push({id: `${path}-validity-time-good`, path, target: `${path}-validity-time`, control: `${path}-clean-good`,
-    head: `${path}-good`, throws: 'RAW_STATUS_INPUT'});
+    head: `${path}-good`, throws: 'DER_MALFORMED'});
   cases.push({id: `${path}-no-revocation-good`, path, target: `${path}-no-revocation`, head: `${path}-good`,
     bounded: 'TARGET_NO_REVOCATION_AVAILABLE'});
   cases.push({id: `${path}-no-revocation-ca-good`, path, target: `${path}-no-revocation-ca`, control: `${path}-no-revocation-good`,

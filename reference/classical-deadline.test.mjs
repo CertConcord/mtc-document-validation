@@ -293,7 +293,7 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mtc-editor-consistency-cases.json').vectors.map(x => `editor-consistency-vector-${x.index}`),
     ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id),
     ...load('raw-holder-evidence-cases.json').cases.map(x => x.id),
-    ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json', 'raw-lt-responder-key-cases.json', 'raw-seven-bit-decode.json', 'raw-name-preparation.json', 'raw-held-history.json',
+    ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json', 'raw-lt-responder-key-cases.json', 'raw-seven-bit-decode.json', 'raw-name-preparation.json', 'raw-held-history.json', 'raw-held-validity.json', 'raw-responder-key-read-cost.json',
       ...['status-roles', 'tsa', 'status-target', 'mtc', 'signer', 'delegates', 'archive', 'negative', 'jades-pades',
         'archive-idp', 'version-entries', 'version-delegates', 'form-gaps', 'archive-version', 'direct-entries', 'status-target-bc', 'issuance-bc', 'delegate-choice', 'retirement-listed', 'mtc-target-order', 'target-held-responder', 'responder-crl-order',
         'archive-held']
