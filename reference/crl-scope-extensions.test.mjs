@@ -7,6 +7,8 @@ import {assessRawTsaRetirement} from './raw-tsa-retirement.mjs';
 import {archiveTsaStatus} from './archive-tsa-status.mjs';
 import {assessLongTermValues} from './cades-mtc.mjs';
 import {DerError} from './der.mjs';
+import expectations from './record-exits-expectations.json' with {type: 'json'};
+const accepted = expectations['raw-crl-scope-extensions-cases.json'];
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const corpus = load('raw-crl-scope-extensions.json');
@@ -79,7 +81,7 @@ function run(item) {
     try {
       const status = archiveTsaStatus({admitted: [{tsaDer, issuerDer}], crls: [d(item.record)],
         stamps: [{tsa: 0, lowerMicros: micros(at), upperMicros: micros(at + 1)}]});
-      return status.failure ? {decision: status.failure.decision, reasons: [status.failure.code]} : {decision: status.statuses[0].tsaStatus, reasons: []};
+      return status.failure ? {decision: status.failure.decision, reasons: [status.failure.code], ...(item.id === 'crl-scope-extensions-archive-tsa-status-referrals-unused' ? {details: status} : {})} : {decision: status.statuses[0].tsaStatus, reasons: []};
     } catch (error) {
       if (!(error instanceof DerError)) throw error;
       return {decision: 'UNSUPPORTED', reasons: [error.code]};
@@ -95,6 +97,21 @@ function run(item) {
 }
 for (const vector of vectors.cases) test(vector.id, () => {
   const result = run(vector);
+  const change = accepted[vector.id];
+  if (change) {
+    const {details, ...outcome} = result;
+    assert.deepEqual(outcome, {decision: change.decision, reasons: [change.reason]});
+    if (details) {
+      assert.equal(details.latestRecordAt, null);
+      assert.deepEqual(details.statuses, [{tsaStatus: 'UNREAD_RECORD'}]);
+      assert.deepEqual(details.supported, [false]);
+      assert.equal(details.failure.code, change.reason);
+      assert.equal(details.failure.decision, 'INDETERMINATE');
+    }
+    assert.equal(Object.hasOwn(result, 'revocationTime'), false);
+    assert.equal(Object.hasOwn(result, 'revocationReason'), false);
+    return;
+  }
   if (vector.reason === undefined) {
     assert.equal(result.status ?? result.decision, vector.expected);
     assert.deepEqual(result.reasons, []);

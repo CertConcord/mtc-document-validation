@@ -2,18 +2,135 @@
 
 Newest first. A public snapshot has one or more sections here. Profile sections are those of profile.md.
 
+## Draft 01 snapshot: a possible compromise in an unread record
+
+- The edition label stays `draft-01`.
+- An unread or unsupported record that lists an admitted TSA certificate for a possible compromise leaves every admitted TSA certificate with the same key open, with the code of the record where the certificate has no such record of its own. A record whose signed content is not in its exact form counts as such a listing. It proves no compromise and gives no time of one. Any other unread or unsupported record stays with its certificate. Profile section P6.3 states what counts as a listing and as a possible compromise.
+- Vectors: the [shared key corpus](vectors/raw-shared-key-listing.json). Merged vector files keep their bytes; the present expected result codes of the merged rows of this section that differ from their vector files stand in `reference/record-exits-expectations.json`.
+
+## Draft 01 snapshot: where expected results stand
+
+- The edition label stays `draft-01`.
+- README.md names the files that hold the present expected result of a case where it differs from the vector file. No code, vector or expectation changes.
+
+## Draft 01 snapshot: who signed a status record
+
+- The edition label stays `draft-01`.
+- A CRL or OCSP response about a TSA or a later one about the signing certificate, under a signature algorithm outside the profile, is unread when a key of the CA, of an admitted signer or of an authorized responder signed it, or when nothing shows who did and it may name one of them. So a record that nobody admitted signed can take a positive result away, and never gives one. It gives no time and no revocation. Profile sections P6.2 and P6.3 state the rule.
+- One with a fault of its outer form is unread with `DER_MALFORMED` when its signature verifies over the signed octets.
+- A CRL with `statusReferrals` that lists the certificate is unread with `CRL_STATUS_REFERRAL_UNSUPPORTED`. It gives no time.
+- A later response of a carried MTC responder whose issuance is open for a cosigner key, or whose certificate has a form fault, is unread when it speaks about the certificate.
+- Vectors: the [record exits corpus](vectors/raw-record-exits.json). Merged vector files keep their bytes; the present expected result codes of the merged rows of this section that differ from their vector files stand in `reference/record-exits-expectations.json`.
+
+## Draft 01 snapshot: long identifiers, names and PDF objects
+
+- The edition label stays `draft-01`.
+- A long arc of an object identifier is written in hexadecimal; `reference/der.mjs` states the bound.
+- A name value with more successive combining characters than profile section P1.2.21 admits cannot be compared, except with one of identical DER. A CRL whose issuer is another spelling of such a name is that of another issuer, unless a key of the issuer signed it or nothing shows whether such a key signed it.
+- A PDF object that ends after the offset of the next one, or after the start of the cross-reference section of its revision, is refused with `PADES_XREF`, in every revision.
+- No merged vector or expectation changes. Vectors: the [name spelling corpus](vectors/raw-name-spelling.json) and the [PDF object bounds corpus](vectors/raw-pdf-object-bounds.json).
+
+## Draft 01 snapshot: content of a later status record
+
+- The edition label stays `draft-01`.
+- A CRL or an OCSP response that a document carries after its archive timestamp makes no statement about the signing certificate only when its own content has no fault: its version, times, entries and extensions can be read and no critical extension is unknown. Otherwise it is a record that cannot be assessed and gives its own code, after a conflict or a timely revocation that can still be read from it (profile section P6.3).
+- The content of a CRL includes the form of its issuingDistributionPoint, whatever that limits the CRL to, and a crlScope, which is not evaluated, is a fault; the number 0 in cRLNumber or BaseCRLNumber is none. The status of a TSA follows the same rules, also for a response of a delegated responder whose own form cannot be read and where a CRL lists the TSA certificate and the listing does not refuse the timestamp.
+- An aAissuingDistributionPoint takes the entries of a CRL out of the scope of a public-key certificate only when the CRL has no issuingDistributionPoint (profile section P1.2.10).
+- The present expectations of `tsa-unread-records-ocsp-critical-extension-another` and `tsa-unread-records-delegated-critical-extension-another` follow the rule for responses, and that of `ai-00-listed-after` the rule for a CRL that lists the TSA certificate; the vector bytes do not change. Vectors: the [later CRL content corpus](vectors/raw-later-crl-content.json), written by the generator of the status rules documents.
+
+## Draft 01 snapshot: content of a CRL that does not list the TSA
+
+- The edition label stays `draft-01`.
+- A proven CRL that does not list the TSA certificate has no effect only when its own content has no fault: its version, times, entries and extensions can be read and no critical extension is unknown. A fault of the CA certificate it is read under never hides a fault of the content, which leaves the status of the TSA open with the code of the first reading (profile section P6.3).
+- No merged vector or expectation changes. Vectors: the [CRL content corpus](vectors/raw-crl-content.json), written by the generator of the status rules documents.
+
+## Draft 01 snapshot: landmark publications with several expired rows
+
+- The edition label stays `draft-01`.
+- A landmark publication may list more than one expired landmark, and all of them may have expired; at least one must. Every other check of the format still applies to each row, also after the first expired one (profile section P3.2).
+- Only active landmarks are selected for a certificate or belong to the active set. The first expired row is the lower bound of the last active one; an entry that only an expired landmark covers is `MTC_LANDMARK_RANGE` on the direct, note and LDP paths (profile sections P3.2 and P3.4).
+- The merged case `publication-expired-before-final` is `PARSED`; its input is unchanged. No other merged vector or expectation changes. Vectors: the [expired rows corpus](vectors/raw-mtc-landmark-expired-rows.json), with its generator under `tools/` and its runner under `reference/`.
+
+## Draft 01 snapshot: order of the records of a document
+
+- The edition label stays `draft-01`.
+- A protected CRL about a signing certificate with noRevAvail does not end the check of the records: a conflict or a revocation among them decides first, and otherwise the result stays `TARGET_NO_REVOCATION_AVAILABLE`. A revocation that a later CRL lists counts (profile sections P1.2.11 and P6.2).
+- When the CA certificate of a used archive entry or of the entry of an evidence record cannot be read, its timestamps are judged by the records read under the other CA certificates of the same TSA, as the signature timestamp is (profile section P6.3).
+- An evidence record whose TSA status is open is no evidence from before the end of the MTC CA certificate; unless an archive timestamp gives such evidence, the result then is `INDETERMINATE` with `REVOCATION_ISSUER_OUT_OF_BOUNDS` (profile section P6.2).
+- In the `cryptoInfos` of an evidence record `crlVals` comes before `ocspVals`; the other order is `ERS_RECORD_STRUCTURE` (profile section P4.2).
+- No vector or expectation changes.
+
+## Draft 01 snapshot: key-rollover signers whose key cannot be read
+
+- The edition label stays `draft-01`.
+- A record that may be signed by an admitted key-rollover signer of a TSA CA whose SLH-DSA key cannot be read, and that no other key of the CA is shown to have signed, is not passed over. On the archive TSA status step it gives no issue time and leaves the status unread, except where its content has no fault and says nothing about the TSA certificate, and TSA retirement refuses it as `UNSUPPORTED`, with `CRL_SIGNATURE_ALGORITHM_UNSUPPORTED` or `OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED` (profile section P6.3).
+- No vector or expectation changes.
+
+## Draft 01 snapshot: empty lists of subtrees
+
+- The edition label stays `draft-01`.
+- An empty `permittedSubtrees` or `excludedSubtrees` in the nameConstraints of a pinned issuer is `DER_MALFORMED`, alone or beside a right list, on every path that reads the link (RFC 5280 section 4.2.1.10, profile section P4.1).
+- No merged vector or expectation changes. Vectors: the [empty subtrees corpus](vectors/raw-name-constraints-empty-subtrees.json), with its generator under `tools/`.
+
+## Draft 01 snapshot: times and links of status and authority records
+
+- The edition label stays `draft-01`.
+- An OCSP response whose SingleResponse for the target has a `thisUpdate` after `producedAt` is `REJECTED` (`OCSP_THIS_UPDATE_AFTER_PRODUCED`) for each status, on the ordinary and MTC paths and in the status history. The comparison does not apply to a record that a document carries only after its archive timestamp, to negative evidence about a TSA, or while the issuance of the delegated responder is open (profile section P1.2.16).
+- An authority record that a later head adds must name the link digest of the record before it in its stream; another value is `HISTORY_FORK`, checked after the signature and the sequence number and before the announcement time (profile section P2.2).
+- A good record about a target with noRevAvail or a critical freshestCRL is `TARGET_NO_REVOCATION_AVAILABLE` or `CRL_FRESHEST_REQUIRED` whether or not the state time lies in its interval. A conflict or a revocation among the records of a document decides first; in the status history such a record gives no state, and its issue time is still checked (profile sections P1.2.11, P2.3 and P6.2).
+- The records of a TSA are read under the CA certificate of every entry that accepted one of its tokens: the archive entries, the signature entry and the entry of an evidence record. After the readings of the accepted entries come those of the entries of that TSA that no archive timestamp used, for each of its timestamps (profile section P6.3).
+- Vectors: the [status rules corpus](vectors/raw-status-rules.json) and the [status rules documents corpus](vectors/raw-status-rules-documents.json), with their generators under `tools/` and their runners under `reference/`.
+
+## Draft 01 snapshot: the tags of a GeneralName under name constraints
+
+- The edition label stays `draft-01`.
+- When a pinned issuer has nameConstraints, every GeneralName of the subjectAltName and every base has one of the nine tags `a0`, `81`, `82`, `a3`, `a4`, `a5`, `86`, `87` and `88`; any other tag, one written in several octets included, is `DER_MALFORMED` (profile section P4.1). It is held where an octet above `7f` is, so a proven revocation decides first by the same rules.
+- A delegated responder with such a tag in its link is `DER_MALFORMED` on ordinary status, in the history and on TSA retirement, whatever its response states, unless the delegate's own status or the choice between several carried certificates decides first (profile sections P4.1 and P4.3). On the archive TSA status step its response is read, and beside a clean certificate of the same key the clean one is used.
+- No merged vector or expectation changes. Vectors: the [tags corpus](vectors/raw-name-constraints-tags.json), with its generator under `tools/` and its runner under `reference/`.
+
+## Draft 01 snapshot: name constraints of a pinned link
+
+- The edition label stays `draft-01`.
+- The nameConstraints of a pinned issuer are read by the rules that profile sections P4.1 and P1.2.20 state in full: rfc822Name, dNSName and URI bases and names are IA5Strings, so an octet above `7f` in a base or in a name of a constrained form is `DER_MALFORMED`; a base, or a name of a constrained form, outside the preferred name syntax is `<ROLE>_NAME_FORM_UNSUPPORTED`; an empty excluded base covers every name of its form; an excluded base that can match only a name written identically refuses a certificate with a name of its form; a permitted mailbox matches the local part of a subjectAltName rfc822Name exactly; the host of a URI is read after its whole userinfo, and an IP literal, an empty host, a port that is no number or a percent-encoded octet in the host leaves the URI without a host. A proven violation gives `<ROLE>_NAME_CONSTRAINTS` first, unless there is an octet above `7f`.
+- A name constraints fault of the link of a status target, of the TSA on TSA retirement or of a document signer is held as a version fault is (profile section P1.2.19): a proven revocation decides first, then `DER_MALFORMED`, then the name form code. This also holds for a directoryName that cannot be compared: a target with such a name that is proven revoked at the state time is `REVOKED`, and its status history can give the `DENY` fact.
+- For a document signer with a held fault the long-term values and, when they give a result, every later step are read, and a `REJECTED` code of any of them is the result. A document whose signer has a directoryName that cannot be compared can therefore be `REJECTED`, for example when its records conflict, show a revocation at or before the upper bound, or fail another check with a `REJECTED` code, or when a TSA record or the evaluation time refuses it.
+- A delegated responder whose link has a name form fault is held on ordinary status, in the status history and on TSA retirement. The delegate's own status comes first. Ordinary status then gives `REVOKED` for a response that shows the target revoked at the state time, `OCSP_REASON_CONFLICT` for one with two different reasons, and otherwise `RESPONDER_NAME_FORM_UNSUPPORTED`, or the target's own code when its link has a fault too. TSA retirement keeps `TSA_KEY_COMPROMISE`, `TSA_TOKEN_NOT_BEFORE_REVOCATION`, `TSA_CRL_REASON_MISSING` and `RESPONDER_REVOKED`, and gives `TSA_OCSP_RESPONDER` otherwise.
+- An empty excluded base is a violation and not a name form fault, so it is not held, except for a delegate on the archive TSA status step, whose response is read: elsewhere, where it covers a name, the result is the name constraints code (`TSA_OCSP_RESPONDER` for a delegate on TSA retirement) and a revocation in the record is not reported. In the status history a delegate whose name such a base covers ends the history with `RESPONDER_NAME_CONSTRAINTS`.
+- On TSA retirement and the archive TSA status step, a response that carries a clean delegate certificate and a certificate of the same key whose link has a name form fault, or violates an empty excluded base, or on the archive step has an octet above `7f`, is read with the clean one. On TSA retirement such a response can give `BOUNDED_PRE_REVOCATION_CLAIM` or `INDETERMINATE`. On TSA retirement the responder CRL is read with every carried certificate. On TSA retirement two certificates that both have a name form fault leave no selectable signer.
+- On the status entries, and on TSA retirement for the TSA's own link, a held name form fault is reported as `UNSUPPORTED` also where the record itself would be refused, for example for its signature. Two different reasons in one OCSP response are `OCSP_REASON_CONFLICT` all the same, where profile section P1.2.8 gives that code. A document keeps the `REJECTED` code.
+- On the archive TSA status step a delegate with a URI without a host leaves its response unread, so a revocation it states is reported as `INDETERMINATE`.
+- The SLH-DSA references name ETSI TS 119 312 V2.2.1, whose Tables 3.2, A.8 and A.9 keep the sets and the support this profile uses. The profile says that a timestamp token with several `ESSCertIDv2` or with other unsigned attributes is not supported.
+- No merged vector or expectation changes. Vectors: the corpora of the [link](vectors/raw-name-constraints-seven-bit.json), [empty and unmatched bases](vectors/raw-name-constraints-empty-base.json), [held faults](vectors/raw-name-constraints-hold.json), [delegated responders](vectors/raw-name-constraints-delegates.json) and [complete documents](vectors/raw-name-constraints-documents.json), with generators under `tools/` and runners under `reference/`.
+
+## Draft 01 snapshot: one TSA status check for a document with evidence records
+
+- The edition label stays `draft-01`.
+- In a CAdES document with evidence record attributes one check judges the TSA status of the signature timestamp, the archive timestamps and the timestamps of the evidence records together (profile sections P6.3 and P6.4). It reads the records of `SignedData.crls` and of the `cryptoInfos` of every value. A timestamp covers another one only when it covers its bytes, stands in this check and is made with another key, so an evidence record can cover the last archive timestamp, and parallel values never cover each other.
+- An `INDETERMINATE` or `UNSUPPORTED` status of an evidence record is reported after every `REJECTED` check of the document.
+- In the `cryptoInfos` of an evidence record `crlVals` and `ocspVals` stand at most once each and hold exactly one member (`ERS_RECORD_STRUCTURE`), a SEQUENCE (`DER_MALFORMED`); anything else is `REJECTED`. The rule holds for every record that is read, the earlier one of a comparison and those of a retirement closure included (profile section P4.2).
+- In the comparison of TSA keys two RSA keys with the same modulus are one key, whatever their exponents.
+- An uncovered compromise of a timestamp that is not a last one is `REJECTED` before a hold, an interval that spans the revocation or an unknown revocation time leaves the timestamp open.
+- The expected result of these merged rows is `REJECTED` (`ARCHIVE_TSA_KEY_COMPROMISE`), with unchanged bytes: the four rows `s a b, crl-a-250-1-group` of `vectors/raw-tsa-same-key.json`, and `tsa-ocsp-ers-compromised-tsa-by-ocsp-in-cms-crls`. Vectors: [documents with evidence records](vectors/raw-tsa-compromise-evidence-record.json) and [further certificates of one key](vectors/raw-tsa-one-key-certificates.json), made by `tools/tsa-key-compromise-corpus.mjs` and run by `reference/tsa-key-compromise-run.mjs`.
+
+## Draft 01 snapshot: two reasons in one OCSP response
+
+- The edition label stays `draft-01`.
+- A revoked SingleResponse of an OCSP response can state its reason in RevokedInfo or in the reasonCode of singleExtensions. Two different reasons in one SingleResponse for the certificate in question are a conflict, and the response is not accepted (`OCSP_REASON_CONFLICT`, profile section P1.2.8). For a TSA certificate `keyCompromise` in either place counts as such (profile sections P4.3 and P6.3).
+- A record is `UNSUPPORTED` for the sorted order of hash-tree renewal (profile section P4.2) only when it does not bind in the numbered order, and the TSA revocation check is then not reached.
+- No merged vector or expectation changes. Vectors: [reasons of one response](vectors/raw-ocsp-reason-conflict.json), made by `tools/tsa-key-compromise-corpus.mjs` and run by `reference/tsa-key-compromise-run.mjs`.
+
 ## Draft 01 snapshot: compromise of a TSA key
 
 - The edition label stays `draft-01`.
 - In the archive TSA status step (profile section P6.3, also for evidence records, P4.2) a revocation of a TSA certificate that states no reason, in a CRL or an OCSP response, counts as a compromise at its revocation time or an earlier invalidityDate, as keyCompromise does (RFC 3161 section 4 point 1, applied to OCSP responses too). Each record counts for itself. The stated reason `unspecified (0)` alone is an ordinary revocation.
-- A compromise is one of the key: that of a TSA certificate admitted in one such check counts for every TSA certificate admitted in it with the same public key, from the earliest such time, and only a timestamp made with another key covers it. An EC point is compared by its coordinates, whatever its form, and any other key by its bits, whatever the algorithm identifier; a certificate that cannot be read or whose key is refused otherwise is not compared. A revocation that is no compromise, a hold and an unread or unsupported record stay with their certificate.
+- A compromise is one of the key: that of a TSA certificate admitted in one such check counts for every TSA certificate admitted in it with the same public key, from the earliest such time, and only a timestamp made with another key covers it. An EC point is compared by its coordinates, whatever its form, and any other key by its bits, whatever the algorithm identifier; a certificate that cannot be read or whose key is refused otherwise is not compared. A revocation that is no compromise and a hold stay with their certificate.
 - No merged vector or expectation changes. Vectors: [revocation reasons](vectors/raw-tsa-revocation-reason.json) and [certificates of one key](vectors/raw-tsa-same-key.json), made by `tools/tsa-key-compromise-corpus.mjs` and run by `reference/tsa-key-compromise-run.mjs`.
 
 ## Draft 01 snapshot: sorted hash-tree renewal in a SHA-512 chain
 
 - The edition label stays `draft-01`.
-- An evidence record whose hash-tree renewal uses the sorted order of RFC 4998 Figure 4 is `UNSUPPORTED` (`ERS_HASH_RENEWAL_SORTED_VARIANT_UNSUPPORTED`, profile section P4.2). Before, this order was recognised with SHA-256 only, so a renewal chain with SHA-512 in that order was `REJECTED` (`TIMESTAMP_IMPRINT_MISMATCH`, or `ERS_TREE_BINDING` with a reduced hash tree). Now the object hash, the reduced hash tree and the timestamp imprint use the algorithm of the chain.
-- A renewal that binds in neither order stays `REJECTED`, and one in the numbered order keeps its result. No result becomes positive, and no merged vector or expectation changes. `reference/ers-sorted-renewal.test.mjs` makes its records in memory.
+- An evidence record whose hash-tree renewal binds in the sorted order of RFC 4998 Figure 4 and not in the numbered order is `UNSUPPORTED` (`ERS_HASH_RENEWAL_SORTED_VARIANT_UNSUPPORTED`, profile section P4.2). Before, this order was recognised with SHA-256 only, so a renewal chain with SHA-512 in that order was `REJECTED` (`TIMESTAMP_IMPRINT_MISMATCH`, or `ERS_TREE_BINDING` with a reduced hash tree). Now the object hash, the reduced hash tree and the timestamp imprint use the algorithm of the chain.
+- A renewal that binds in neither order stays `REJECTED`, and one in the numbered order keeps its result, also where both orders give the same bytes. A record refused for the sorted order does not reach the TSA revocation check. No result becomes positive, and no merged vector or expectation changes. `reference/ers-sorted-renewal.test.mjs` makes its records in memory.
 
 ## Draft 01 snapshot: CA certificates of the signature TSA
 

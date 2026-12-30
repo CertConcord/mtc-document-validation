@@ -86,10 +86,16 @@ const EXEMPT_NAME = {
 
 const RUNNER = 'basic-constraints-form corpus runner';
 const NOT_A_JUDGEMENT = {
+  'status-record-listing.mjs': {crlStatements: 'strict record reader', ocspStatements: 'strict record reader', crlListsCompromise: 'status record listing reader', ocspListsCompromise: 'status record listing reader'},
+  'shared-key-listing-run.mjs': {sharedKeyListingResult: 'corpus runner'},
+  'status-record-signature.mjs': {statusRecordParts: 'record envelope reader', statusRecordSigner: 'signature attribution primitive'},
+  'record-exits-run.mjs': {assessLaterRecordFixture: 'later record fixture runner', recordExitResult: 'record exit corpus runner',
+    recordFixtureBytes: 'record fixture byte assembly'},
   'archive-availability.mjs': {assessRetainedAvailability: 'retained availability observations; takes no certificate'},
   'archive-tsa-status.mjs': {readings: 'the record readings of one admitted TSA, a step of archiveTsaStatus',
     assertTsaCertificatesCovered: 'assertion on certificate validity ends against proven upper bounds',
-    ARCHIVE_HELD_STANDS: 'constant', heldArchiveOutcome: 'result builder for a held archive TSA form fault'},
+    ARCHIVE_HELD_STANDS: 'constant', heldArchiveOutcome: 'result builder for a held archive TSA form fault',
+    heldSignerOutcome: 'result builder for a held name constraints fault of a document signer'},
   'basic-constraints-form-run-archive-idp.mjs': {results: RUNNER},
   'basic-constraints-form-run-archive-version.mjs': {results: RUNNER},
   'basic-constraints-form-run-archive-held.mjs': {results: RUNNER},
@@ -145,14 +151,14 @@ const NOT_A_JUDGEMENT = {
     compositeMessage: 'composite signature primitive', compositeVerify: 'composite signature primitive',
     compositeKeyUsageAllowed: 'keyUsage check', COMPOSITE_ARC: 'constant', COMPOSITE_ALGORITHMS: 'constant',
     exactCompositeIdentifier: 'identifier check'},
-  'crl-der.mjs': {distributionReasons: 'CRL step', crlSignatureProfile: 'signature profile', parseCrl: 'CRL parser',
+  'crl-der.mjs': {unreadCrl: 'CRL attribution step', partitionForm: 'extension form reader', attributePartitionForm: 'extension form reader', distributionReasons: 'CRL step', crlSignatureProfile: 'signature profile', parseCrl: 'CRL parser',
     assertCrlSignerAki: 'CRL step', crlSignedBy: 'signature check', admitCrlSigner: 'role-check step; refuses a version fault',
     crlReadKey: 'CRL step', assertRolloverOrder: 'CRL step', assertSameCrlIssuer: 'CRL step', crlAuthorityKeyId: 'CRL reader',
-    isDeltaCrl: 'CRL reader', crlMayNameTarget: 'CRL reader', crlIssueTime: 'CRL reader', freshestUris: 'extension reader',
+    isDeltaCrl: 'CRL reader', crlMayNameTarget: 'CRL reader', crlContentFault: 'CRL reader', crlIssueTime: 'CRL reader', freshestUris: 'extension reader',
     crlCoversExpired: 'CRL reader', combineBaseAndDelta: 'CRL step', ALL_REASON_FLAGS: 'constant', issuerNaming: 'name comparison',
     crlIssuerField: 'CRL reader'},
-  'der.mjs': {node: 'DER reader', one: 'DER reader', expect: 'DER reader', children: 'DER reader', exactChildren: 'DER reader',
-    positiveInteger: 'DER reader', smallInteger: 'DER reader', oid: 'DER reader', bitString: 'DER reader',
+  'der.mjs': {byteKeys: 'list helper', textKey: 'list helper', hasRepeat: 'list helper', least: 'list helper', greatest: 'list helper', node: 'DER reader', one: 'DER reader', expect: 'DER reader', children: 'DER reader', childrenOfAnyTag: 'DER reader',
+    exactChildren: 'DER reader', positiveInteger: 'DER reader', smallInteger: 'DER reader', oid: 'DER reader', bitString: 'DER reader',
     encodedTime: 'DER reader', extensions: 'DER reader', DerError: 'error class', raw: 'DER reader', content: 'DER reader',
     sevenBit: 'DER reader', heldTime: 'DER reader', sevenBitFault: 'error test', SEVEN_BIT: 'constant'},
   'history-resolution.mjs': {capturePremises: 'input capture', headObservation: 'head observation step; its head timestamp ' +
@@ -162,7 +168,7 @@ const NOT_A_JUDGEMENT = {
   'holder-evidence.mjs': {rebindingObject: 'byte builder'},
   'jades-mtc.mjs': {jadesDecisionOf: 'code-to-decision mapping'},
   'lifetimes.mjs': {assertPreservationLifetimes: 'lifetime assertion', assertPreservationLifetimesMicros: 'lifetime assertion'},
-  'ocsp-der.mjs': {ocspCoversExpired: 'OCSP reader', ocspCertificates: 'OCSP reader', ocspSignatureProfile: 'signature profile',
+  'ocsp-der.mjs': {unreadOcsp: 'OCSP attribution step',ocspCoversExpired: 'OCSP reader', ocspCertificates: 'OCSP reader', ocspContentFault: 'OCSP reader', ocspSignatureProfile: 'signature profile',
     ocspSignedBy: 'signature check', admitOcspSigner: 'role-check step', assertOcspSigningUsage: 'keyUsage check',
     sameKeyCertificates: 'step of the delegate status', responderStatusByCrl: 'step of the delegate status',
     ocspAbout: 'OCSP reader', carriedDelegates: 'OCSP reader', parseOcsp: 'OCSP parser',
@@ -203,9 +209,18 @@ const NOT_A_JUDGEMENT = {
     tokenImprintAlgorithm: 'token reader', archiveAuthorities: 'input capture', selectTimestampAuthority: 'token reader',
     SLH_DSA_TIMESTAMP: 'constant'},
   'seven-bit-decode-run.mjs': {results: 'seven-bit decode corpus runner'},
+  'name-spelling-run.mjs': {nameSpellingResult: 'name spelling corpus runner'},
   'name-preparation-run.mjs': {results: 'name preparation corpus runner'},
+  'name-constraints-documents-run.mjs': {results: 'name constraints documents corpus runner', withRecords: 'corpus runner helpers'},
+  'name-constraints-hold-run.mjs': {results: 'name constraints hold corpus runner'},
+  'name-constraints-delegates-run.mjs': {results: 'name constraints delegates corpus runner'},
+  'name-constraints-tags-run.mjs': {results: 'name constraints tags corpus runner'},
+  'status-rules-run.mjs': {statusRuleResult: 'status rules corpus runner'},
+  'passed-over-crls-run.mjs': {passedOverResults: 'passed-over CRL corpus runner'},
+  'status-rules-documents-run.mjs': {documentRuleResults: 'status rules documents corpus runner'},
+  'mtc-landmark-expired-rows-run.mjs': {landmarkExpiredRowResult: 'expired landmark rows corpus runner'},
   'rsa-archive-run.mjs': {corpus: 'RSA archive corpus data', runRow: 'RSA archive corpus runner'},
-  'tsa-key-compromise-run.mjs': {results: 'corpus runner'},
+  'tsa-key-compromise-run.mjs': {results: 'corpus runner', entryResults: 'corpus runner', evidenceDocument: 'corpus runner'},
   'rsa-pinned-run.mjs': {corpus: 'pinned RSA key corpus data', inputOf: 'pinned RSA key corpus input decoder',
     runRow: 'pinned RSA key corpus runner'},
   'signature-tsa-unused-entry-run.mjs': {CHAIN: 'unused entry runner chain rows', DELEGATE_ROWS: 'two delegates runner rows',
@@ -519,7 +534,8 @@ test('assessRawTimestampTokenHeld keeps the form fault in hold.form for v1 and v
 });
 
 test('the held archive readers are imported only by the document archive entries', () => {
-  const importers = name => readdirSync(directory).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+  // The runner of the name constraints hold corpus belongs to a test.
+  const importers = name => readdirSync(directory).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'name-constraints-hold-run.mjs')
     .filter(f => new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`).test(readFileSync(new URL(f, directory), 'utf8'))).sort();
   assert.deepEqual(importers('assessRawTimestampTokenHeld'), ['cades-mtc.mjs', 'jades-mtc.mjs', 'pades-mtc.mjs', 'raw-ers.mjs']);
   assert.deepEqual(importers('assessRawErsHeld'), ['cades-mtc.mjs']);

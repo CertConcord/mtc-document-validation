@@ -3,6 +3,7 @@ import {compareDirectoryNames, sameDirectoryName} from './pinned-constraints.mjs
 import {MTC_ALGORITHMS, classicSignatureProfile, digest, strictEcdsaSignature,
   OID as certificateOid, outsideKeyUsage, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, verifyNoted, certificateKey, certificatePublicKey,
   compositeCertificateKey, noteComposite, slhDsaKeySet} from './cert-der.mjs';
+import {statusRecordParts, statusRecordSigner} from './status-record-signature.mjs';
 import {compositeVerify, exactCompositeIdentifier} from './composite-mldsa.mjs';
 import {DerError, bitString, children, content, encodedTime, expect, extensions, heldTime,
   one, oid, positiveInteger, raw, sevenBit, sevenBitFault, smallInteger} from './der.mjs';
@@ -22,7 +23,8 @@ const OID = {
   crlStreamIdentifier: '2.5.29.40',
   crlScope: '2.5.29.44',
   statusReferrals: '2.5.29.45',
-  aaIssuingDistributionPoint: '2.5.29.63'
+  aaIssuingDistributionPoint: '2.5.29.63',
+  soaIdentifier: '2.5.29.50'
 };
 
 // toBeRevoked (ITU-T X.509 (10/2019) section 9.5.2.6): groups of certificates the CRL issuer announces it
@@ -176,7 +178,7 @@ function distributionUris(target, extensionOid = certificateOid.crlDistributionP
     const generalNames = children(names[0]);
     if (!generalNames.length) bad('CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
     const read = httpUris(generalNames, uriFormAdmitted);
-    uris.push(...read.uris);
+    for (const uri of read.uris) uris.push(uri);
     skipped ||= read.skipped;
   }
   if (!uris.length) bad(skipped ? 'DER_MALFORMED' : crlIssuerName ? 'CRL_ISSUER_NOT_AUTHORIZED' : 'CRL_DISTRIBUTION_SCOPE_UNSUPPORTED');
@@ -234,7 +236,8 @@ function partitionUriFault(field) {
     throw error;
   }
 }
-function partitionScope(value) {
+// limits false: only the form of the fields is read, not what they limit the CRL to.
+function partitionScope(value, limits = true) {
   let scopeForm = null;
   for (const field of children(one(value, 0x30))) {
     // The distributionPoint is not matched on a negative reading; a fullName URI with an octet above 0x7f (httpUris) is
@@ -246,7 +249,7 @@ function partitionScope(value) {
     if (content(field)[0] === 0x00) scopeForm = 'DER_MALFORMED';
     // Only onlyContainsUserCerts may be set: an indirect CRL, or a partition of CA or
     // attribute certificates, is not evidence about this TSA certificate here.
-    if (content(field)[0] === 0xff && field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
+    if (limits && content(field)[0] === 0xff && field.tag !== 0x81) bad('CRL_PARTITION_UNSUPPORTED');
   }
   return scopeForm;
 }
@@ -734,8 +737,55 @@ export function crlSignedBy(recordDer, cert, path = {}) {
     return verifyNoted('crl', profile.digest, raw(outer[0]), key, signature.bytes, cert);
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return false;
-    throw error;
+    // The platform does not read the key or the signature: nothing shows who signed, and the caller does not pass the record over.
+    bad('CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
   }
+}
+
+// Whether a CRL refers to other CRLs (statusReferrals), or is limited by a distribution point and does not speak about the target:
+// its time does not count then.
+function limitedElsewhere(recordDer, target) {
+  const fields = children(children(one(recordDer, 0x30))[0]), last = fields.at(-1);
+  if (last.tag !== 0xa0) return false;
+  const ext = extensions(one(content(last), 0x30));
+  return ext.has(OID.statusReferrals) || ([OID.issuingDistributionPoint, OID.aaIssuingDistributionPoint].some(id => ext.has(id)) &&
+    !crlMayNameTarget(recordDer, target));
+}
+
+// The refusal of a CRL that crlSignedBy does not verify under signer, or null when it has no effect (profile section P6.3): the key
+// of signer made its signature all the same, under an algorithm outside the profile or with a fault of the outer form, or nothing
+// shows whether it did. at: its issue time, only for a signature under an algorithm of the profile and not when limitedElsewhere.
+export function unreadCrl(recordDer, target, signer, path = {}) {
+  if (slhDsaKeySet(signer) && !slhDsaCrlSet(signer, path.slhDsaCa)) return null;
+  const parts = statusRecordParts('CRL', recordDer);
+  if (!parts) return null;
+  const answer = statusRecordSigner(parts, signer);
+  if (answer.answer === 'OTHER') return null;
+  let at = null, naming = null, inProfile = false;
+  try {
+    const fields = children(parts.signed), index = fields[0]?.tag === 0x02 ? 1 : 0;
+    if (answer.answer === 'OPEN') naming = compareDirectoryNames(raw(expect(fields[index + 1], 0x30)), signer.subject);
+    if (answer.malformed && raw(fields[index]).equals(raw(parts.algorithm))) {
+      const composite = compositeCertificateKey(signer, 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED');
+      const slh = slhDsaCrlSet(signer, path.slhDsaCa);
+      if (composite) inProfile = !path.directMtcCa && exactCompositeIdentifier(parts.algorithm, composite.algorithm);
+      else if (slh) inProfile = raw(parts.algorithm).equals(slh.identifier);
+      else {
+        algorithm(parts.algorithm);
+        const profile = crlSignatureProfile(certificatePublicKey(signer), parts.algorithm, path);
+        inProfile = profile?.algorithmMatches && profile.keyMatches;
+      }
+      if (inProfile && !limitedElsewhere(parts.content, target)) at = encodedTime(fields[index + 2]);
+    }
+  } catch (error) {
+    // A field that is missing or cannot be read leaves the name or the time open.
+    if (!(error instanceof DerError) && !(error instanceof TypeError)) throw error;
+  }
+  // Who signed it is not known, so only its issuer says whose it may be.
+  if (naming === 'UNEQUAL') return null;
+  if (answer.malformed) return {code: 'DER_MALFORMED', at};
+  if (!crlMayNameTarget(parts.content, target) && crlContentFault(parts.content, signer.subject) === null) return null;
+  return {code: 'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED', at: null};
 }
 
 // A CA's new-key CRL signer after a key rollover (shared by the ordinary and TSA paths): admitted
@@ -809,7 +859,7 @@ export function isDeltaCrl(recordDer) {
 // Whether a CRL of the target's issuer may say something about the target: an entry with its serial number for that issuer
 // (RFC 5280 section 5.3.3 for an indirect CRL), or an extension that speaks of certificates outside the entries. A CRL that
 // cannot be read this far may.
-export function crlMayNameTarget(recordDer, target) {
+export function crlMayNameTarget(recordDer, target, {listedOnly = false} = {}) {
   try {
     const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
     let at = fields[0].tag === 0x02 ? 1 : 0;
@@ -819,11 +869,13 @@ export function crlMayNameTarget(recordDer, target) {
     const entries = fields[at]?.tag === 0x30 ? children(fields[at++]).map(entry => revokedEntry(entry, true)) : [];
     if (fields[at]?.tag === 0xa0) {
       const ext = extensions(one(content(fields[at++]), 0x30));
-      // The entries of a CRL of attribute certificates only are not about a public-key certificate, whatever their serial numbers.
-      const scope = ext.get(OID.issuingDistributionPoint);
-      if (ext.has(OID.aaIssuingDistributionPoint) || (scope && children(one(scope.value, 0x30))
-        .some(field => field.tag === 0x85 && content(field).equals(Buffer.from([0xff]))))) return false;
-      if ([OID.toBeRevoked, OID.revokedGroups, OID.crlScope].some(id => ext.has(id))) return true;
+      // The entries of a CRL of attribute certificates only are not about a public-key certificate, whatever their serial numbers: one
+      // whose issuingDistributionPoint says so, or one with an aAissuingDistributionPoint and no issuingDistributionPoint (X.509 annex L.1).
+      // The latter still covers a public-key certificate with sOAIdentifier unless containsSOAPublicKeyCerts is FALSE (section 17.2.2.2).
+      const scope = ext.get(OID.issuingDistributionPoint), attributes = ext.get(OID.aaIssuingDistributionPoint);
+      const has = (extension, tag, value) => children(one(extension.value, 0x30)).some(field => field.tag === tag && content(field).equals(Buffer.from([value])));
+      if (scope ? has(scope, 0x85, 0xff) : attributes && (!target.extensions.has(OID.soaIdentifier) || has(attributes, 0x85, 0x00))) return false;
+      if (!listedOnly && [OID.toBeRevoked, OID.revokedGroups, OID.crlScope].some(id => ext.has(id))) return true;
     }
     if (at !== fields.length) return true;
     return entries.some(entry => {
@@ -832,6 +884,107 @@ export function crlMayNameTarget(recordDer, target) {
     });
   } catch (error) {
     if (error instanceof DerError || error instanceof TypeError) return true;
+    throw error;
+  }
+}
+
+const GENERAL_NAME_TAGS = [0xa0, 0x81, 0x82, 0xa3, 0xa4, 0xa5, 0x86, 0x87, 0x88];
+// An attribute of a name: its type and one value.
+function attributeForm(value) {
+  const attribute = children(expect(value, 0x30));
+  if (attribute.length !== 2) bad('DER_MALFORMED');
+  oid(attribute[0]);
+}
+// A distributionPoint: one name, which is a fullName of GeneralNames (section 4.2.1.6) or the attributes of one RDN.
+function pointForm(point) {
+  const names = children(point);
+  if (names.length !== 1 || ![0xa0, 0xa1].includes(names[0].tag) || !children(names[0]).length) bad('DER_MALFORMED');
+  for (const part of children(names[0])) {
+    if (names[0].tag === 0xa0) {
+      if (!GENERAL_NAME_TAGS.includes(part.tag)) bad('DER_MALFORMED');
+      // The constructed forms: a directoryName holds one Name of RDNs, an otherName its type and one value; the others can at least be read.
+      if (part.tag === 0xa4) for (const rdn of children(one(content(part), 0x30))) {
+        const attributes = children(expect(rdn, 0x31));
+        if (!attributes.length) bad('DER_MALFORMED');
+        attributes.forEach(attributeForm);
+      }
+      else if (part.tag === 0xa0) {
+        const other = children(part);
+        if (other.length !== 2 || other[1].tag !== 0xa0 || children(other[1]).length !== 1) bad('DER_MALFORMED');
+        oid(other[0]);
+      } else if (part.tag & 0x20) children(part);
+      continue;
+    }
+    attributeForm(part);
+  }
+}
+
+// The form of an aAissuingDistributionPoint (X.509 section 17.2.2.2): fields [0] to [5], each at most once and in order. The last four
+// are BOOLEAN, [2] with the default FALSE and [3] to [5] with the default TRUE, which is not written. A field of a later edition is not read.
+export function attributePartitionForm(value) {
+  let last = -1;
+  for (const field of children(one(value, 0x30))) {
+    const number = field.tag & 0x1f;
+    if ((field.tag & 0xc0) === 0x80 && number > 5 && number > last) bad('CRL_PARTITION_UNSUPPORTED');
+    if (field.tag !== (number ? 0x80 : 0xa0) + number || number <= last) bad('DER_MALFORMED');
+    if (number === 0) { if (partitionUriFault(field)) bad('DER_MALFORMED'); pointForm(field); }
+    if (number === 1) reasonFlags(content(field));
+    if (number > 1 && !content(field).equals(Buffer.from([number === 2 ? 0xff : 0x00]))) bad('DER_MALFORMED');
+    last = number;
+  }
+}
+
+// The form of an issuingDistributionPoint whatever it limits the CRL to (RFC 5280 section 5.2.5): it is not empty, its
+// fields stand once and in order, its distributionPoint and its onlySomeReasons can be read, and at most one kind of certificate is asserted.
+export function partitionForm(value) {
+  const fields = children(one(value, 0x30)), point = fields.find(f => f.tag === 0xa0), reasons = fields.find(f => f.tag === 0x83);
+  if (!fields.length || partitionScope(value, false)) bad('DER_MALFORMED');
+  // Each field once, in the order of its tag number.
+  if (fields.some((field, i) => i && (field.tag & 0x1f) <= (fields[i - 1].tag & 0x1f))) bad('DER_MALFORMED');
+  if (point) pointForm(point);
+  if (reasons) reasonFlags(content(reasons));
+  if (fields.filter(f => [0x81, 0x82, 0x85].includes(f.tag) && content(f)[0] === 0xff).length > 1) bad('DER_MALFORMED');
+}
+
+// The first fault of the content of a CRL, whatever certificate it is read under, or null: its version, its times, its entries, its
+// extensions and their values as crlRecord reads them, an unknown critical extension, a crlScope, which is not evaluated, and an issuer name
+// that cannot be compared with issuerName. Not a fault here: what the CRL is limited to or refers to, the order of its times, and a statement about a certificate.
+export function crlContentFault(recordDer, issuerName) {
+  try {
+    const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
+    let at = 0;
+    const hasVersion = fields[at]?.tag === 0x02;
+    if (hasVersion && smallInteger(fields[at++]) !== 1) bad('CRL_VERSION_UNSUPPORTED');
+    at++;
+    if (issuerNaming(raw(expect(fields[at++], 0x30)), issuerName) === 'INCOMPARABLE') bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
+    const thisUpdate = encodedTime(fields[at++]);
+    if ([0x17, 0x18].includes(fields[at]?.tag)) encodedTime(fields[at++]);
+    if (fields[at]?.tag === 0x30 && children(fields[at++]).map(entry => revokedEntry(entry, true)).some(entry => entry.hasExtensions) && !hasVersion)
+      bad('CRL_VERSION_REQUIRED');
+    if (fields[at]?.tag === 0xa0) {
+      if (!hasVersion) bad('CRL_VERSION_REQUIRED');
+      const ext = extensions(one(content(fields[at++]), 0x30)), value = id => ext.get(id)?.value;
+      if (ext.has(OID.issuingDistributionPoint)) partitionForm(value(OID.issuingDistributionPoint));
+      if (ext.has(OID.aaIssuingDistributionPoint)) attributePartitionForm(value(OID.aaIssuingDistributionPoint));
+      // CRLNumber and BaseCRLNumber are INTEGER (0..MAX) (RFC 5280 sections 5.2.3 and 5.2.4).
+      for (const id of [OID.deltaCrlIndicator, OID.crlNumber]) if (ext.has(id)) {
+        const number = one(value(id), 0x02);
+        if (!content(number).equals(Buffer.from([0]))) positiveInteger(number);
+      }
+      if (ext.has('2.5.29.60')) encodedTime(one(value('2.5.29.60'), 0x18));
+      if (ext.has(OID.toBeRevoked)) toBeRevokedGroups(value(OID.toBeRevoked), thisUpdate);
+      if (ext.has(OID.revokedGroups)) revokedGroupsList(value(OID.revokedGroups), thisUpdate);
+      if (ext.has(OID.crlStreamIdentifier)) one(value(OID.crlStreamIdentifier), 0x02);
+      if ([...ext].some(([id, item]) => item.critical && ![OID.issuingDistributionPoint, OID.toBeRevoked, OID.revokedGroups, OID.crlScope,
+        OID.aaIssuingDistributionPoint, OID.deltaCrlIndicator, OID.statusReferrals].includes(id))) bad('CRL_CRITICAL_EXTENSION_UNSUPPORTED');
+      // A scope statement that is not evaluated could name the certificate, whatever else limits the CRL.
+      if (ext.has(OID.crlScope)) bad('CRL_SCOPE_UNSUPPORTED');
+    }
+    if (at !== fields.length) bad('DER_MALFORMED');
+    return null;
+  } catch (error) {
+    if (error instanceof DerError) return error.code;
+    if (error instanceof TypeError) return 'DER_MALFORMED';
     throw error;
   }
 }

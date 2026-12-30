@@ -1,3 +1,5 @@
+import {certsForm, ecdsaForm, recordEnvelope, responseForm, stringForm} from './record-exits-form.mjs';
+import {fixtureParts, fixtureSignatures} from './record-fixture-parts.mjs';
 // Writes vectors/raw-later-record-receipts.json: one CAdES, PAdES and JAdES B-LTA document, some variants, and the status records and
 // evidence records that a test adds after the archive timestamp (profile section P6.2, records added later). Every signature
 // is ML-DSA. Every key is generated in memory and discarded; only public certificates, documents and records are written. The
@@ -5,9 +7,11 @@
 // Usage: node tools/later-record-receipts-corpus.mjs [output file]
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
+import {children, content, one, raw} from '../reference/der.mjs';
 
 const OUTPUT = process.argv[2] ?? new URL('../vectors/raw-later-record-receipts.json', import.meta.url);
 const TYPE = 'ml-dsa-87';
+const recordExitFixtures = process.argv[3] === '--record-exits';
 
 // DER
 const cat = (...parts) => Buffer.concat(parts);
@@ -84,19 +88,24 @@ const ca = certify(2, superiorName, superiorKey, caName, caKey, [...CA, range]);
 const caNoSign = certify(3, superiorName, superiorKey, caName, caKey, [extension('2.5.29.19', seq(hex('0101ff'))), keyUsage(0x06, 1), range]);
 const MTC_PROOF = seq(oid('1.3.6.1.5.5.7.6.67'));
 const cosigner = Buffer.from(ARC), LABEL = Buffer.from('subtree/v1\n\0', 'ascii');
-const statement = (log, start, end, root, at = 0) => {
+const witnesses = recordExitFixtures ? [
+  {id: hex('81fd5919'), origin: Buffer.from('oid/1.3.6.1.4.1.32473.25'), key: key()},
+  {id: hex('81fd591a'), origin: Buffer.from('oid/1.3.6.1.4.1.32473.26'), key: key()}
+] : [];
+const statement = (log, start, end, root, at = 0, member = cosigner) => {
   const origin = Buffer.from(`${ARC}.0.${log}`);
-  return cat(LABEL, Buffer.from([cosigner.length]), cosigner, uint(at, 8), Buffer.from([origin.length]), origin, uint(start, 8), uint(end, 8), root);
+  return cat(LABEL, Buffer.from([member.length]), member, uint(at, 8), Buffer.from([origin.length]), origin, uint(start, 8), uint(end, 8), root);
 };
-const mtc = (serial, subject, k, extensions) => {
+const mtc = (serial, subject, k, extensions, {version = VERSION, witness = witnesses[0]} = {}) => {
   const log = Number(serial >> 48n), index = Number(serial & (FIRST - 1n)), relative = log === 2, fields = tlv(0xa3, seq(...extensions));
-  const leaf = sha256(hex('00'), hex('00000001'), VERSION, caName, VALIDITY, subject, ALGORITHM, octets(sha256(k.spki)), fields);
-  const row = () => {
-    const signature = sign(null, statement(log, index, index + 1, leaf), caKey.privateKey);
-    return cat(Buffer.from([CA_ID.length]), CA_ID, uint(signature.length, 2), signature);
+  const keyAlgorithm = raw(children(one(k.spki, 0x30))[0]);
+  const leaf = sha256(hex('00'), hex('00000001'), version, caName, VALIDITY, subject, keyAlgorithm, octets(sha256(k.spki)), fields);
+  const row = ({id, origin, key}) => {
+    const signature = sign(null, statement(log, index, index + 1, leaf, 0, origin), key.privateKey);
+    return cat(Buffer.from([id.length]), id, uint(signature.length, 2), signature);
   };
-  const rows = relative ? Buffer.alloc(0) : row();
-  return {leaf, serial, key: k, der: seq(seq(VERSION, integer(serial), MTC_PROOF, caName, VALIDITY, subject, k.spki, fields), MTC_PROOF,
+  const rows = relative ? Buffer.alloc(0) : cat(row({id: CA_ID, origin: cosigner, key: caKey}), ...(witness ? [row(witness)] : []));
+  return {leaf, serial, key: k, der: seq(seq(version, integer(serial), MTC_PROOF, caName, VALIDITY, subject, k.spki, fields), MTC_PROOF,
     bits(cat(uint(0, 2), uint(index, 6), uint(index + 1, 6), uint(0, 2), uint(rows.length, 3), rows)))};
 };
 const targetExtensions = [keyUsage(0x80, 7),
@@ -112,6 +121,11 @@ const others = {standalone: mtc(FIRST + 2n, otherName, otherKey, responderExtens
 const policy = {mtcRevision: '09', logHash: 'sha256', representation: 'standalone', minSerial: String(FIRST), maxSerial: String(LAST),
   caIdHex: CA_ID.toString('hex'), cosigners: [{idHex: CA_ID.toString('hex'), role: 'ca', publicKeySpkiBase64: caKey.spki.toString('base64')}],
   requiredRoles: ['ca'], revokedRanges: []};
+if (recordExitFixtures) {
+  policy.cosigners.push(...witnesses.map((witness, index) => ({idHex: witness.id.toString('hex'), role: 'witness',
+    ...(index === 0 ? {publicKeySpkiBase64: witness.key.spki.toString('base64')} : {})})));
+  policy.requiredRoles.push('witness');
+}
 
 // Two TSAs, each under its own CA: one for the signature timestamp, one for the archive evidence.
 const POLICY = '1.3.6.1.4.1.55555.3161.32';
@@ -146,18 +160,59 @@ const relative = {policy: {...policy, representation: 'relative', landmarkPublic
   rootHashHex: relativeTarget.leaf.toString('hex')}, checkpointSignatures: [{idHex: CA_ID.toString('hex'), message: item(checkpoint),
   signature: item(sign(null, checkpoint, caKey.privateKey))}]};
 
+const signFixture = fixtureSignatures(), componentsByRecord = new WeakMap();
+const statusSignature = (digest, data, signer) => {
+  const make = () => sign(digest, data, signer.privateKey);
+  return recordExitFixtures ? signFixture(signer.privateKey, String(digest), data, make) : make();
+};
+
 // Status records of the CA. entries: [{serial, at, reason}]; extensions: CRL extensions.
-const crl = (issued, entries = [], extensions = [], signer = caKey) => signed(seq(integer(1), ALGORITHM, caName, time(issued), time(issued + WEEK),
-  ...(entries.length ? [seq(...entries.map(({serial = FIRST, at, reason}) => seq(integer(serial), time(at),
-    ...(reason === undefined ? [] : [seq(extension('2.5.29.21', tlv(0x0a, Buffer.from([reason])), false))]))))] : []),
-  ...(extensions.length ? [tlv(0xa0, seq(...extensions))] : [])), signer);
+const crl = (issued, entries = [], extensions = [], signer = caKey, {algorithm = ALGORITHM, shape, missing} = {}) => {
+  let data = missing === 'empty' ? seq() : seq(integer(1), algorithm, ...(missing === 'issuer' ? [] : [caName]),
+    ...(missing === 'thisUpdate' ? [] : [time(issued), time(issued + WEEK)]),
+    ...(entries.length ? [seq(...entries.map(({serial = FIRST, at, reason}) => seq(integer(serial), time(at),
+      ...(reason === undefined ? [] : [seq(extension('2.5.29.21', tlv(0x0a, Buffer.from([reason])), false))]))))] : []),
+    ...(extensions.length ? [tlv(0xa0, seq(...extensions))] : []));
+  if (shape === 'signed-indefinite') data = recordEnvelope(data, 'indefinite');
+  const signature = statusSignature(null, data, signer);
+  const fields = [data, algorithm, signatureBits(signature, shape)];
+  if (['fourth-field', 'extra-field'].includes(shape)) fields.push(hex('0500'));
+  if (shape === 'extra-field') fields.push(hex('0500'));
+  if (shape === 'extra-bytes') fields.push(hex('00'));
+  const record = withEnvelope(seq(...fields), shape);
+  if (recordExitFixtures) componentsByRecord.set(record, [signature]);
+  return record;
+};
 const single = (issued, status, {serial = FIRST, issuerName = caName} = {}) => seq(seq(hash.sha256[1], octets(sha256(issuerName)),
   octets(sha256(caKey.bits)), integer(serial)), status, time(issued), tlv(0xa0, time(issued + WEEK)));
 const GOOD = hex('8000'), UNKNOWN = hex('8200');
 const revoked = (at, reason) => tlv(0xa1, time(at), ...(reason === undefined ? [] : [tlv(0xa0, tlv(0x0a, Buffer.from([reason])))]));
-const ocsp = (issued, singles, {by = caName, signer = caKey, certs = []} = {}) => {
-  const data = seq(tlv(0xa1, by), time(issued), seq(...singles)), signature = bits(sign(null, data, signer.privateKey));
-  return seq(hex('0a0100'), tlv(0xa0, seq(OID.ocspBasic, octets(seq(data, ALGORITHM, signature, ...(certs.length ? [tlv(0xa0, seq(...certs))] : []))))));
+const signatureBits = (signature, shape) => stringForm(0x03, shape === 'empty-signature' ? Buffer.alloc(0) : signature,
+  shape, tlv, shape === 'unused-bits' ? 1 : shape === 'unused-high' ? 8 : 0);
+const withEnvelope = (bytes, shape) => {
+  if (shape !== 'nonminimal-length') return recordEnvelope(bytes, shape?.startsWith('basic-') ? undefined : shape);
+  const lengthOctets = bytes[1] & 127;
+  return cat(Buffer.from([bytes[0], 0x81 + lengthOctets, 0]), bytes.subarray(2));
+};
+const ocsp = (issued, singles, {by = caName, signer = caKey, certs = [], algorithm = ALGORITHM, digest = null, shape, extensions = [], missing} = {}) => {
+  let data = seq(tlv(0xa1, by), ...(missing === 'producedAt' ? [] : [time(issued)]),
+    ...(missing === 'responses' ? [] : [seq(...singles)]), ...(extensions.length ? [tlv(0xa1, seq(...extensions))] : []));
+  if (shape === 'signed-indefinite') data = recordEnvelope(data, 'indefinite');
+  let signedBytes = statusSignature(digest, data, signer);
+  if (shape === 'redundant-ecdsa-integer') {
+    const [r, s] = children(one(signedBytes, 0x30));
+    signedBytes = seq(tlv(2, hex('00'), content(r)), raw(s));
+  }
+  const value = ecdsaForm(signedBytes, shape, tlv);
+  const signature = signatureBits(value, shape);
+  const carried = certsForm(certs, shape, tlv);
+  const fields = [data, algorithm, signature, ...(carried ? [carried] : [])];
+  if (shape === 'extra-field') fields.push(hex('0500'));
+  if (shape === 'extra-bytes') fields.push(hex('00'));
+  const basic = recordEnvelope(seq(...fields), shape === 'basic-trailing' ? 'trailing' : undefined);
+  const response = withEnvelope(responseForm(shape, tlv, OID.ocspBasic, basic), shape);
+  if (recordExitFixtures) componentsByRecord.set(response, [value, ...certs]);
+  return response;
 };
 const byResponder = {by: responderName, signer: responderKey}, byOther = certs => ({by: otherName, signer: otherKey, certs});
 const L = times.laterRecord, distribution = fields => extension('2.5.29.28', seq(...fields));
@@ -303,9 +358,206 @@ const pades = base => {
 };
 
 // The combinations of later records that an evidence record covers.
+// The record-exit corpus shares one set of long-term documents across all later records.
+function recordExitData() {
+  const rows = [], fixtures = {};
+  const {blobs, describe} = fixtureParts();
+  const add = (id, kind, data, expected, number = 'later') => {
+    fixtures[id] = {kind, ...describe(data, componentsByRecord.get(data) ?? [])};
+    rows.push({id, number, vector: 'later-signed', later: [id], expected});
+  };
+  const bound = 'LTA_BOUND_CLAIMS';
+  const supported = '2.16.840.1.101.3.4.3.19';
+  const schemes = {
+    'proven-outside': seq(oid(supported), hex('0500')),
+    'wrong-key': seq(oid(supported), hex('0500')),
+    'unknown-algorithm': seq(oid('1.3.6.1.4.1.32473.24.30')),
+    'other-key-kind': seq(oid('1.2.840.113549.1.1.11'), hex('0500'))
+  };
+  const statements = {
+    'in-time': {entries: [{at: T, reason: 1}], status: revoked(T, 1)},
+    'after': {entries: [{at: T + 5, reason: 1}], status: revoked(T + 5, 1)},
+    'other-target': {entries: [{serial: OTHER, at: T}], status: revoked(T), serial: OTHER},
+    'content-fault': {entries: [{at: T, reason: 1}], status: revoked(T, 1),
+      extensions: [extension('1.3.6.1.4.1.32473.24.31', hex('0500'))]}
+  };
+  const signers = {ca: {signer: caKey}, given: byResponder, carried: byOther([others.standalone])};
+  for (const [kind, authors] of [['CRL', ['ca']], ['OCSP', Object.keys(signers)]]) {
+    const make = (author, statement, options) => kind === 'CRL' ?
+      crl(L, statement.entries, statement.extensions, options.signer ?? caKey, options) :
+      ocsp(L, [single(L, statement.status, {serial: statement.serial})], {...signers[author], ...options, extensions: statement.extensions});
+    for (const author of authors) {
+      for (const [scheme, algorithm] of Object.entries(schemes)) for (const [statement, content] of Object.entries(statements)) {
+        const unread = ['proven-outside', 'unknown-algorithm'].includes(scheme) && statement !== 'other-target';
+        add(['later', kind.toLowerCase(), author, scheme, statement].join('-'), kind,
+          make(author, content, {algorithm, ...(scheme === 'wrong-key' ? {signer: strangerKey} : {})}),
+          unread ? 'UNSUPPORTED/' + kind + '_SIGNATURE_ALGORITHM_UNSUPPORTED' : bound);
+      }
+      for (const shape of ['unused-bits', 'nonminimal-length', ...(kind === 'CRL' ? ['fourth-field'] : [])])
+        add(['later', kind.toLowerCase(), author, shape].join('-'), kind, make(author, statements['in-time'], {shape}),
+          'REJECTED/DER_MALFORMED', shape === 'nonminimal-length' ? 10 : 9);
+    }
+  }
+  const ec = generateKeyPairSync('ec', {namedCurve: 'P-256'});
+  const ecResponder = {privateKey: ec.privateKey, spki: ec.publicKey.export({type: 'spki', format: 'der'})};
+  const ecResponderDer = mtc(FIRST + 13n, otherName, ecResponder, responderExtensions).der;
+  add('later-ocsp-carried-redundant-ecdsa-integer', 'OCSP', ocsp(L, [single(L, revoked(T))], {
+    by: otherName, signer: ecResponder, certs: [ecResponderDer], digest: 'sha256',
+    algorithm: seq(oid('1.2.840.10045.4.3.2')), shape: 'redundant-ecdsa-integer'
+  }), 'REJECTED/DER_MALFORMED', 9);
+  const scopes = {
+    delta: [[extension('2.5.29.20', integer(9), false), extension('2.5.29.27', integer(8))], 'REJECTED/CADES_LT_REVOKED'],
+    ca: [[distribution([point(CRL_URI), hex('8201ff')])], 'UNSUPPORTED/CRL_PARTITION_UNSUPPORTED'],
+    reasons: [[distribution([point(CRL_URI), hex('83020640')])], 'REJECTED/CADES_LT_REVOKED'],
+    distribution: [[distribution([point('https://status.example.test/other.crl')])], 'REJECTED/CADES_LT_REVOKED'],
+    referrals: [[extension('2.5.29.45', seq(), false)], 'UNSUPPORTED/CRL_STATUS_REFERRAL_UNSUPPORTED']
+  };
+  for (const [scope, [extensions, expected]] of Object.entries(scopes)) for (const listed of [true, false])
+    add('later-crl-' + scope + '-' + (listed ? 'listed' : 'unlisted'), 'CRL', crl(L, listed ? [{at: T, reason: 1}] : [], extensions),
+      listed ? expected : bound, scope === 'referrals' ? 13 : 'later');
+  const variants = {
+    open: [mtc(FIRST + 10n, otherName, otherKey, responderExtensions, {witness: witnesses[1]}).der, 'INDETERMINATE/MTC_COSIGNER_KEY_UNAVAILABLE'],
+    version: [mtc(FIRST + 11n, otherName, otherKey, responderExtensions, {version: tlv(0xa0, integer(0))}).der, 'REJECTED/CADES_LT_RESPONDER_PROOF'],
+    ca: [mtc(FIRST + 12n, otherName, otherKey, [extension('2.5.29.19', seq(hex('010101')), false), ...responderExtensions]).der, 'REJECTED/CADES_LT_RESPONDER_PROOF'],
+    relative: [others.relative, bound]
+  };
+  for (const [variant, [der, expected]] of Object.entries(variants)) {
+    for (const [statement, status, serial] of [['revoked', revoked(T), FIRST], ['unknown', UNKNOWN, FIRST], ['other-target', revoked(T), OTHER]])
+      add('later-carried-' + variant + '-' + statement, 'OCSP', ocsp(L, [single(L, status, {serial})], byOther([der])),
+        statement === 'revoked' ? expected : bound);
+    if (variant === 'relative') continue;
+    for (const [order, certs] of [['good-first', [others.standalone, der]], ['fault-first', [der, others.standalone]]])
+      add('later-carried-' + variant + '-' + order, 'OCSP', ocsp(L, [single(L, GOOD)], byOther(certs)), 'REJECTED/CADES_LT_RESPONDER_PROOF');
+  }
+  add('later-crl-scope-content-fault', 'CRL', crl(L, [],
+    [...scopes.ca[0], extension('1.3.6.1.4.1.32473.24.31', hex('0500'))]), 'UNSUPPORTED/CRL_PARTITION_UNSUPPORTED');
+  add('later-crl-revocation-precedence', 'CRL', crl(L, [{at: T, reason: 1}]), 'REJECTED/CADES_LT_REVOKED');
+  for (const [id, later] of [
+    ['held-before-revocation', ['later-carried-open-revoked', 'later-crl-revocation-precedence']],
+    ['held-after-revocation', ['later-crl-revocation-precedence', 'later-carried-open-revoked']]
+  ]) rows.push({id: 'later-' + id, number: 'later', vector: 'later-signed', later, expected: 'REJECTED/CADES_LT_REVOKED'});
+  const review = (letter, id, kind, der, expected, details = {}) => {
+    add('review-later-' + letter + '-' + id, kind, der, expected, 'review-' + letter);
+    Object.assign(rows.at(-1), details);
+  };
+  const derError = 'REJECTED/DER_MALFORMED';
+  for (const [author, options] of Object.entries(signers)) {
+    for (const [label, algorithm] of [['profile', ALGORITHM], ['outside', schemes['proven-outside']]]) {
+      for (const shape of ['certs-empty', 'certs-unreadable', 'certs-wrong-tag', ...(author === 'carried' ?
+        ['certs-wrong-list', 'certs-prefix', 'certs-two-lists'] : [])]) {
+        const lost = author === 'carried' && ['certs-empty', 'certs-unreadable'].includes(shape);
+        review('m', 'ocsp-' + author + '-' + shape + '-' + label, 'OCSP',
+          ocsp(L, [single(L, revoked(T, 1))], {...options, algorithm, shape}), lost ? bound : derError);
+      }
+    }
+    for (const shape of ['bit-definite', 'bit-indefinite', 'bit-wrong-tag', 'bit-early-unused', 'bit-last-unused',
+      'octet-definite', 'octet-indefinite', 'octet-wrong-tag']) {
+      const unread = !shape.endsWith('wrong-tag') && shape !== 'bit-early-unused';
+      review('n', 'ocsp-' + author + '-' + shape, 'OCSP',
+        ocsp(L, [single(L, revoked(T, 1))], {...options, shape}), unread ? derError : bound);
+    }
+    review('o', 'ocsp-' + author + '-signed-indefinite', 'OCSP',
+      ocsp(L, [single(L, revoked(T, 1))], {...options, shape: 'signed-indefinite'}), derError);
+  }
+  for (const shape of ['bit-definite', 'bit-indefinite', 'bit-wrong-tag', 'bit-early-unused', 'bit-last-unused', 'bit-part-overrun'])
+    review('n', 'crl-ca-' + shape, 'CRL', crl(L, [{at: T, reason: 1}], [], caKey, {shape}),
+      ['bit-wrong-tag', 'bit-early-unused', 'bit-part-overrun'].includes(shape) ? bound : derError);
+  review('o', 'crl-ca-signed-indefinite', 'CRL', crl(L, [{at: T, reason: 1}], [], caKey, {shape: 'signed-indefinite'}), derError);
+  review('n', 'ocsp-ca-response-bytes-overrun', 'OCSP',
+    ocsp(L, [single(L, revoked(T, 1))], {shape: 'response-bytes-overrun'}), bound);
+  const unknownAlgorithm = schemes['unknown-algorithm'];
+  const tail = seq(oid(supported + '.0'));
+  const offCurve = {spki: seq(seq(oid('1.2.840.10045.2.1'), oid('1.2.840.10045.3.1.7')), bits(cat(hex('04'), Buffer.alloc(64, 1))))};
+  const offCurveDer = mtc(FIRST + 14n, otherName, offCurve, responderExtensions).der;
+  for (const shape of [undefined, 'unused-bits', 'nonminimal-length'])
+    review('a', 'off-curve-' + (shape ?? 'strict'), 'OCSP',
+      ocsp(L, [single(L, revoked(T))], {...byOther([offCurveDer]), shape}), 'UNSUPPORTED/OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED',
+      {noncanonical: shape === 'nonminimal-length'});
+  for (const [id, algorithm] of [
+    ['rsa-tail', seq(oid('1.2.840.113549.1.1.14.0'))],
+    ['pss-hash-tail', seq(oid('1.2.840.113549.1.1.10'), seq(tlv(0xa0, seq(oid('2.16.840.1.101.3.4.2.1.0')))))]
+  ]) for (const kind of ['CRL', 'OCSP'])
+    review('b', kind.toLowerCase() + '-' + id, kind, kind === 'CRL' ? crl(L, [{at: T}], [], caKey, {algorithm}) :
+      ocsp(L, [single(L, revoked(T))], {algorithm}), id === 'pss-hash-tail' ? bound : 'UNSUPPORTED/' + kind + '_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  const rsaKeys = generateKeyPairSync('rsa', {modulusLength: 2048});
+  const rsaResponder = {privateKey: rsaKeys.privateKey, spki: rsaKeys.publicKey.export({type: 'spki', format: 'der'})};
+  const rsaDer = mtc(FIRST + 15n, otherName, rsaResponder, responderExtensions).der;
+  review('b', 'rsa-responder-pss-hash-tail', 'OCSP', ocsp(L, [single(L, revoked(T))], {
+    by: otherName, signer: rsaResponder, certs: [rsaDer], digest: 'sha256',
+    algorithm: seq(oid('1.2.840.113549.1.1.10'), seq(tlv(0xa0, seq(oid('2.16.840.1.101.3.4.2.1.0')))))
+  }), 'UNSUPPORTED/OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED');
+  for (const kind of ['CRL', 'OCSP']) {
+    const make = ({statement = 'in-time', signer, issued = L, extensions, ...options} = {}) => {
+      const content = statements[statement];
+      return kind === 'CRL' ? crl(issued, content.entries, extensions ?? [], signer, options) :
+        ocsp(issued, [single(issued, content.status, {serial: content.serial})], {signer, ...options});
+    };
+    const label = kind.toLowerCase();
+    review('b', label + '-oid-tail', kind, make({algorithm: tail, signer: strangerKey}), 'UNSUPPORTED/' + kind + '_SIGNATURE_ALGORITHM_UNSUPPORTED');
+    for (const count of [5, 6, 7, 8, 126])
+      review('c', label + '-length-' + count, kind, make({shape: 'length-' + count}), derError);
+    review('c', label + '-oversize', kind, make({shape: 'oversize'}), bound, {noncanonical: true});
+    for (const [name, algorithm] of [['known', ALGORITHM], ['unknown', unknownAlgorithm]])
+      review('d', label + '-empty-' + name, kind, make({shape: 'empty-signature', algorithm}), bound);
+    review('d', label + '-unused-high', kind, make({shape: 'unused-high'}), derError);
+    for (const shape of ['extra-field', 'extra-bytes', 'trailing', ...(kind === 'OCSP' ? ['basic-trailing'] : [])]) {
+      review('e', label + '-' + shape, kind, make({shape, ...(kind === 'OCSP' ? byOther([others.standalone]) : {})}),
+        kind === 'OCSP' && shape === 'extra-field' ? 'REJECTED/CADES_LT_RESPONDER_PROOF' : derError);
+      review('e', label + '-' + shape + '-wrong-key', kind,
+        make({shape, signer: strangerKey, ...(kind === 'OCSP' ? {by: otherName, certs: [others.standalone]} : {})}), bound,
+        {noncanonical: shape === 'trailing'});
+    }
+    review('f', label + '-other-target', kind, make({shape: 'unused-bits', statement: 'other-target'}), derError);
+    review('f', label + '-other-target-after-evaluation', kind,
+      make({shape: 'unused-bits', statement: 'other-target', issued: times.lateRecord}), 'REJECTED/CADES_LT_EVALUATION_TIME');
+    if (kind === 'OCSP') for (const missing of ['producedAt', 'responses'])
+      review('l', label + '-carried-' + missing, kind, make({shape: 'unused-bits', missing, ...byOther([others.standalone])}), 'CODED');
+    for (const missing of kind === 'CRL' ? ['empty', 'issuer', 'thisUpdate'] : ['producedAt', 'responses'])
+      review('g', label + '-' + missing, kind, make({shape: 'unused-bits', missing}), 'CODED');
+    review('k', label + '-unknown-silent', kind, make({shape: 'length-6', statement: 'other-target', algorithm: unknownAlgorithm}),
+      bound, {noncanonical: true});
+  }
+  for (const shape of ['ecdsa-length', 'ecdsa-trailing', 'ecdsa-third']) {
+    for (const [suffix, signer] of [['verified', ecResponder], ['wrong-key', {privateKey: generateKeyPairSync('ec', {namedCurve: 'P-256'}).privateKey}]])
+      review('e', shape + '-' + suffix, 'OCSP', ocsp(L, [single(L, revoked(T))], {
+        by: otherName, signer, certs: [ecResponderDer], digest: 'sha256', algorithm: seq(oid('1.2.840.10045.4.3.2')), shape
+      }), suffix === 'verified' ? derError : bound);
+  }
+  review('g', 'unsigned-empty-crl', 'CRL', crl(L, [], [], strangerKey, {missing: 'empty', shape: 'empty-signature'}),
+    bound, {unauthenticated: 1});
+  for (const [label, extensions] of Object.entries({referrals: scopes.referrals[0],
+    attributes: [distribution([point(CRL_URI), hex('8501ff')])], ca: scopes.ca[0], unlimited: []}))
+    review('h', label, 'CRL', crl(times.lateRecord, [], extensions, caKey, {shape: 'unused-bits'}),
+      extensions.length ? derError : 'REJECTED/CADES_LT_EVALUATION_TIME');
+  for (const [label, algorithm] of [['outside', schemes['proven-outside']], ['unknown', unknownAlgorithm]])
+    review('i', label, 'OCSP', ocsp(L, [single(L, UNKNOWN)], {algorithm}), bound);
+  review('assert', 'carried-attribution-time', 'OCSP',
+    ocsp(times.lateRecord, [single(times.lateRecord, revoked(T))], {...byOther([others.standalone]), shape: 'unused-bits'}),
+    'REJECTED/CADES_LT_EVALUATION_TIME');
+  review('assert', 'given-attribution-time', 'OCSP',
+    ocsp(times.lateRecord, [single(times.lateRecord, revoked(T))], {...byResponder, shape: 'unused-bits'}),
+    'REJECTED/CADES_LT_EVALUATION_TIME');
+  return {rows, fixtures, blobs, describe};
+}
+
 const evidenceCombinations = [[], ['crl-revoked'], ['crl-hold'], ['crl-good'], ['ocsp-revoked'], ['ocsp-hold'], ['ocsp-good'], ['responder-good'],
   ['crl-other-key'], ['unknown-no-certificate'], ['crl-other-key', 'unknown-no-certificate'], ['carried-revoked'], ['ocsp-other-serial'],
   ['crl-other-partition'], ['crl-revoked', 'ocsp-good'], ['crl-good', 'ocsp-revoked'], ['crl-hold', 'ocsp-revoked'], ['crl-revoked', 'ocsp-hold']];
+if (recordExitFixtures) {
+  const {rows, fixtures, blobs, describe} = recordExitData();
+  const base = bases.delegated;
+  const shared = bytes => describe(bytes, [bytes]);
+  const documentParts = [...base.certs, ...Object.values(tsas).flatMap(a => [a.tsa, a.issuer]), responderGood.ocsp];
+  writeFileSync(OUTPUT, JSON.stringify({rows, data: {
+    policyOid: POLICY, crlDistributionPoint: CRL_URI, times, mtcPolicy: policy, document: item(cadesDocument),
+    certificates: {ca: shared(ca), target: shared(target.der), responder: shared(responder.der)},
+    tsas: Object.fromEntries(Object.entries(tsas).map(([id, a]) => [id, {tsa: shared(a.tsa), issuer: shared(a.issuer)}])),
+    documents: {cades: {delegated: describe(cades(base)([]), documentParts)},
+      pades: {delegated: describe(pades(base), documentParts)}, jades: {delegated: item(jades(base))}},
+    baseRecords: {delegated: shared(responderGood.ocsp)}, records: fixtures, blobs
+  }}));
+  process.exit();
+}
 const cadesParts = Object.fromEntries(Object.entries(bases).map(([id, base]) => [id, cades(base)]));
 const documents = {cades: Object.fromEntries(Object.entries(cadesParts).map(([id, make]) => [id, item(make([]))])),
   pades: Object.fromEntries(['delegated', 'delegated-no-signing-use'].map(id => [id, item(pades(bases[id]))])),

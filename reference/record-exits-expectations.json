@@ -1,0 +1,104 @@
+{
+  "raw-mldsa-tsa-crl-cases.json": {
+    "mldsa-tsa-crl-cades-lta-mldsa-crl-algorithm-parameters": "CRL_SIGNATURE_ALGORITHM_UNSUPPORTED",
+    "mldsa-tsa-crl-cades-lta-mldsa-crl-algorithm-mismatch": "CRL_SIGNATURE_ALGORITHM_UNSUPPORTED"
+  },
+  "raw-timestamp-archive-rollover-cases.json": {
+    "archive-rollover-ocsp-slh-dsa-signer-ml-dsa-ca": "UNREAD_RECORD/OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED"
+  },
+  "raw-timestamp-slh-dsa-delegate-cases.json": {
+    "slh-dsa-delegate-archive-under-ml-dsa-ca": "UNREAD_RECORD/OCSP_SIGNATURE_ALGORITHM_UNSUPPORTED"
+  },
+  "raw-crl-content.json": {
+    "chain-noCrlSign-open-referrals-listed": "UNREAD_RECORD/UNREAD_RECORD INDETERMINATE CRL_STATUS_REFERRAL_UNSUPPORTED stands latest none",
+    "chain-ended-open-referrals-listed": "UNREAD_RECORD/UNREAD_RECORD INDETERMINATE CRL_STATUS_REFERRAL_UNSUPPORTED stands latest none",
+    "chain-open-referrals-listed": "UNREAD_RECORD/UNREAD_RECORD INDETERMINATE CRL_STATUS_REFERRAL_UNSUPPORTED stands latest none"
+  },
+  "raw-crl-scope-extensions-cases.json": {
+    "crl-scope-extensions-archive-tsa-status-referrals-unused": {
+      "decision": "INDETERMINATE",
+      "reason": "CRL_STATUS_REFERRAL_UNSUPPORTED"
+    },
+    "crl-scope-extensions-long-term-later-status-referrals-unused": {
+      "decision": "FAILED",
+      "reason": "CRL_STATUS_REFERRAL_UNSUPPORTED"
+    }
+  },
+  "raw-later-record-receipts-cases.json": {
+    "later-record-cades-crl-referral": "UNSUPPORTED/CRL_STATUS_REFERRAL_UNSUPPORTED",
+    "later-record-cades-crl-referral-early": "UNSUPPORTED/CRL_STATUS_REFERRAL_UNSUPPORTED"
+  },
+  "raw-tsa-unread-records-cases.json": {
+    "tsa-unread-records-status-referrals": {
+      "decision": "INDETERMINATE",
+      "reason": "CRL_STATUS_REFERRAL_UNSUPPORTED"
+    },
+    "tsa-unread-records-cades-status-referrals-before": {
+      "decision": "INDETERMINATE",
+      "reason": "CRL_STATUS_REFERRAL_UNSUPPORTED"
+    }
+  },
+  "raw-name-spelling.json": {
+    "30-tsa-crl-archive-unsupported-same-forward": "nonpositive",
+    "30-tsa-crl-archive-unsupported-same-reverse": "nonpositive",
+    "30-tsa-crl-archive-unsupported-same-alone": "nonpositive",
+    "30-tsa-crl-archive-unsupported-issuer-forward": "nonpositive",
+    "30-tsa-crl-archive-unsupported-issuer-reverse": "nonpositive",
+    "30-tsa-crl-archive-unsupported-issuer-alone": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-same-forward": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-same-reverse": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-same-alone": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-responder-forward": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-responder-reverse": "nonpositive",
+    "30-tsa-ocsp-archive-unsupported-responder-alone": "nonpositive",
+    "31-tsa-crl-archive-unsupported-same-forward": "nonpositive",
+    "31-tsa-crl-archive-unsupported-same-reverse": "nonpositive",
+    "31-tsa-crl-archive-unsupported-same-alone": "nonpositive",
+    "31-tsa-crl-archive-unsupported-issuer-forward": "nonpositive",
+    "31-tsa-crl-archive-unsupported-issuer-reverse": "nonpositive",
+    "31-tsa-crl-archive-unsupported-issuer-alone": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-same-forward": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-same-reverse": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-same-alone": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-responder-forward": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-responder-reverse": "nonpositive",
+    "31-tsa-ocsp-archive-unsupported-responder-alone": "nonpositive",
+    "private-tsa-crl-archive-unsupported-same-forward": "nonpositive",
+    "private-tsa-crl-archive-unsupported-same-reverse": "nonpositive",
+    "private-tsa-crl-archive-unsupported-same-alone": "nonpositive",
+    "private-tsa-crl-archive-unsupported-issuer-forward": "nonpositive",
+    "private-tsa-crl-archive-unsupported-issuer-reverse": "nonpositive",
+    "private-tsa-crl-archive-unsupported-issuer-alone": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-same-forward": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-same-reverse": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-same-alone": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-responder-forward": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-responder-reverse": "nonpositive",
+    "private-tsa-ocsp-archive-unsupported-responder-alone": "nonpositive"
+  },
+  "raw-tsa-same-key.json": {
+    "cades: s a3 b [a3 b a], crl-a-unread": "INDETERMINATE CRL_CRITICAL_EXTENSION_UNSUPPORTED",
+    "jades: s a3 b [a3 b a], crl-a-unread": "INDETERMINATE CRL_CRITICAL_EXTENSION_UNSUPPORTED",
+    "pades: s a3 b [a3 b a], crl-a-unread": "INDETERMINATE CRL_CRITICAL_EXTENSION_UNSUPPORTED"
+  },
+  "raw-ocsp-reason-conflict.json": {
+    "cades: s a2 b [a2 b a], ocsp-a-500-0-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-0-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-0-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "cades: s a2 b [a2 b a], ocsp-a-500-1-0": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-1-0": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-1-0": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "cades: s a2 b [a2 b a], ocsp-a-500-1-4": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-1-4": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-1-4": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "cades: s a2 b [a2 b a], ocsp-a-500-1-6": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-1-6": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-1-6": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "cades: s a2 b [a2 b a], ocsp-a-500-4-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-4-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-4-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "cades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "jades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT",
+    "pades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT"
+  }
+}

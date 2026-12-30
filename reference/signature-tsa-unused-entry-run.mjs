@@ -117,7 +117,7 @@ export const CHAIN = [
     {id: `chain-unreadable-used-with-signer-${record}`, record, used: 'unreadable', usedSigner: true},
     {id: `chain-unreadable-used-unreadable-signature-${record}`, record, used: 'unreadable', signature: 'unreadable', unused: 'new'},
     {id: `chain-unreadable-used-marked-signature-${record}`, record, used: 'unreadable', signature: 'marked', unused: 'new'}]),
-  // Two used entries: the signature timestamp joins the first, and the second is read for its own archive timestamp.
+  // Two used entries: the signature timestamp joins the first, and each is read under the CA certificate of the other too.
   {id: 'chain-two-used-new-crl', record: 'new-crl', used: ['own', 'new']},
   // Timestamps before the revocation time of the CRL, beside a certificate of the same key without cRLSign.
   {id: 'chain-early-old-crl', record: 'old-crl', early: true},

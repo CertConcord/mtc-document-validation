@@ -52,11 +52,9 @@ test('archive TSA OCSP corpus records exact bytes', () => {
 for (const vector of vectors.cases) test(vector.id, () => {
   const result = run[vector.format](vector.item);
   assert.equal(result.reason ?? result.reasons?.[0] ?? result.decision, vector.expected);
+  assert.equal(result.decision, vector.decision);
   assert.ok(!Object.hasOwn(result, 'VALID'));
   if (vector.tsaStatus) assert.deepEqual(result.archiveTimestamps.map(label), vector.tsaStatus);
-  // Section 6.4: an indeterminate evidence-record status carries no existence time.
-  if (vector.format === 'ersCades') {
-    assert.equal(result.decision, 'INDETERMINATE');
-    assert.ok(!Object.hasOwn(result, 'existenceAtMicros'));
-  }
+  // Section 6.4: a compromised evidence record gives no existence time.
+  if (vector.format === 'ersCades') assert.ok(!Object.hasOwn(result, 'existenceAtMicros'));
 });

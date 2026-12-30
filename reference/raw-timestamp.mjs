@@ -307,14 +307,16 @@ function signerInfo(value, tsa, signedContent, admitAtsHashIndex, policy) {
 // hold (TSA retirement, and the archive timestamps of the document entries): the TSA certificate's form mark, its versionFault
 // or a cA that cannot be read, is not refused here but kept in hold.form and reported after the retirement's revocation step or
 // the archive TSA status step; a signature timestamp or a timestamp token alone refuses it here (DER_MALFORMED). A readable cA
-// TRUE refuses here on all of them.
+// TRUE refuses here on all of them. With hold.link (TSA retirement only) a name constraints fault of the TSA's link (RFC 5280
+// section 4.2.1.10) is held too, in hold.linkForm: an octet above 0x7f as DER_MALFORMED, any other fault as
+// TIMESTAMP_TSA_NAME_FORM_UNSUPPORTED.
 export function tsaAuthority(tsa, issuer, policy, genTime, hold = null) {
   const marked = () => { if (!hold) bad('DER_MALFORMED'); hold.form ??= 'DER_MALFORMED'; };
   if (tsa.versionFault) marked();
   if (tsa.sha256 !== policy.tsaSha256) bad('TIMESTAMP_TSA_NOT_ADMITTED');
-  // ETSI TS 119 312 V2.1.1 Table A.9: with admitSlhDsa the TSA CA key may also be SLH-DSA. Only this link admits it.
+  // ETSI TS 119 312 V2.2.1 Table A.9: with admitSlhDsa the TSA CA key may also be SLH-DSA. Only this link admits it.
   admittedIssuer(tsa, issuer, policy.issuerSha256, genTime, 'TIMESTAMP_ISSUER_CRITICAL_EXTENSION_UNSUPPORTED', 'TIMESTAMP_TSA',
-    {admitSlhDsa: policy.admitSlhDsa === true});
+    {admitSlhDsa: policy.admitSlhDsa === true, ...(hold?.link ? {holdForm: form => { hold.linkForm ??= form; }} : {})});
   // Sections 4.3 and 6.3 read the TSA certificate's cRLDistributionPoints.
   rejectUnprocessedCritical(tsa, [certOID.basicConstraints, certOID.keyUsage, certOID.extendedKeyUsage,
     certOID.crlDistributionPoints, ...SUBJECT_EXTENSIONS], 'TIMESTAMP_TSA_CRITICAL_EXTENSION_UNSUPPORTED');
@@ -552,7 +554,7 @@ export function assessRawTimestamp(input) {
 
 // For TSA retirement (raw-tsa-retirement.mjs): the TSA certificate's form mark is kept in hold.form (tsaAuthority).
 // Its result is not a conclusion: a held form fault of the TSA certificate is in hold.form and in the result as
-// tsaFormFault, and the caller reports it after its revocation step.
+// tsaFormFault, a name constraints fault of its link in hold.linkForm alone, and the caller reports it after its revocation step.
 export function assessRawTimestampHeld(input, hold) {
   if (!hold || typeof hold !== 'object') throw new TypeError('assessRawTimestampHeld needs a hold object');
   const result = reportClassical(() => assessRawTimestamp_unchecked(input, hold));

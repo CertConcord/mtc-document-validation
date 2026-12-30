@@ -44,8 +44,19 @@ test('a used entry CA that cannot be read leaves the first reading to the next c
     assert.equal(expected[`chain-unreadable-used-with-signer-${record}`], 'THROWN DER_MALFORMED', record);
 });
 
-test('a second used entry of the TSA is read for its own archive timestamp only', () => {
-  assert.match(expected['chain-two-used-new-crl'], /^NOT_REVOKED_IN_EVIDENCE\/NOT_REVOKED_IN_EVIDENCE,REVOKED REJECTED\/ARCHIVE_TSA_REVOKED /);
+test('two used entries of the TSA are read under the CA certificate of each other', () => {
+  assert.match(expected['chain-two-used-new-crl'], /^REVOKED\/REVOKED,REVOKED REJECTED\/ARCHIVE_TSA_REVOKED /);
+});
+
+test('a signature entry CA whose key is marked adds no reading beside a used entry that can be read', () => {
+  for (const record of ['none', 'old-crl', 'new-crl'])
+    assert.equal(chainRow({record, used: 'own', signature: 'marked'}), chainRow({record, used: 'own'}), record);
+});
+
+test('a CRL stays unread when no CA certificate of the TSA has cRLSign', () => {
+  for (const early of [true, false])
+    assert.match(chainRow({record: 'old-crl', used: 'no-crl-sign', signature: 'no-crl-sign', early}),
+      /^UNREAD_RECORD\/UNREAD_RECORD INDETERMINATE\/CRL_SIGNING_KEY_USAGE /);
 });
 
 test('another certificate of the signature entry CA with the same name and key bits takes no assessed response away', () => {

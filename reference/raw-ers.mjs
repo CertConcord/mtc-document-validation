@@ -1,6 +1,6 @@
 import {reportClassical} from './cert-der.mjs';
 import {createHash} from 'node:crypto';
-import {DerError, children, content, expect, oid, one, raw, smallInteger} from './der.mjs';
+import {DerError, children, content, expect, hasRepeat, oid, one, raw, smallInteger} from './der.mjs';
 import {assessRawTimestampToken, assessRawTimestampTokenHeld} from './raw-timestamp.mjs';
 import {archiveTsaStatus, heldArchiveOutcome} from './archive-tsa-status.mjs';
 
@@ -110,18 +110,24 @@ function cryptoInfos(node) {
       for (const c of children(expect(values[0], 0x30))) out.certificates.push(Buffer.from(raw(expect(c, 0x30))));
       continue;
     }
-    // RevocationValues: crlVals [0] EXPLICIT SEQUENCE OF CertificateList, ocspVals [1] EXPLICIT
-    // SEQUENCE OF BasicOCSPResponse (wrapped here as a successful OCSPResponse); other values unsupported.
+    // RevocationValues: crlVals [0] EXPLICIT SEQUENCE OF CertificateList, then ocspVals [1] EXPLICIT
+    // SEQUENCE OF BasicOCSPResponse (wrapped here as a successful OCSPResponse), each at most once, in this order (RFC 5126
+    // section 6.3.4) and with exactly one SEQUENCE; other values unsupported.
+    let last = 0;
     for (const field of children(expect(values[0], 0x30))) {
+      if (field.tag !== 0xa0 && field.tag !== 0xa1) bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
+      const members = children(field);
+      if (field.tag <= last || members.length !== 1) bad('ERS_RECORD_STRUCTURE');
+      last = field.tag;
       if (field.tag === 0xa0) {
-        for (const crl of children(expect(children(field)[0], 0x30))) out.crls.push(Buffer.from(raw(expect(crl, 0x30))));
-      } else if (field.tag === 0xa1) {
-        for (const basic of children(expect(children(field)[0], 0x30))) out.ocsps.push(ocspResponse(Buffer.from(raw(expect(basic, 0x30)))));
-      } else bad('ERS_CRYPTO_INFOS_UNSUPPORTED');
+        for (const crl of children(expect(members[0], 0x30))) out.crls.push(Buffer.from(raw(expect(crl, 0x30))));
+      } else {
+        for (const basic of children(expect(members[0], 0x30))) out.ocsps.push(ocspResponse(Buffer.from(raw(expect(basic, 0x30)))));
+      }
     }
   }
   for (const list of [out.certificates, out.crls, out.ocsps])
-    if (list.some((b, i) => list.findIndex(c => c.equals(b)) !== i)) bad('ERS_CRYPTO_INFOS_DUPLICATE');
+    if (hasRepeat(list)) bad('ERS_CRYPTO_INFOS_DUPLICATE');
   return out;
 }
 
@@ -205,9 +211,10 @@ function initialChain(names) {
   return names.map(name => INITIAL_NAMES[name]);
 }
 // hold: a TSA certificate form fault of an archive timestamp is kept in hold.form (profile section P1.2.19) and that timestamp
-// is marked held for the archive TSA status step; the caller reports it.
+// is marked held for the archive TSA status step; the caller reports it. judge false: the TSA status is not judged here, and the
+// result gives the stamps and the records of cryptoInfos for the one check of the document.
 function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, alsoBoundDer = [], crls = [], ocsps = [],
-  initialChainAlgorithms}, hold) {
+  initialChainAlgorithms}, hold, judge = true) {
   const initialAlgorithms = initialChain(initialChainAlgorithms);
   if (!Buffer.isBuffer(evidenceDer) || !Buffer.isBuffer(objectDer) ||
       !Array.isArray(timestampEvidence) || !Array.isArray(alsoBoundDer) ||
@@ -301,11 +308,12 @@ function assessRawErs_unchecked({evidenceDer, objectDer, timestampEvidence, also
     }
     // Sections 4.2 and 6.4 with the archive TSA revocation rule of section 6.3: every
     // ArchiveTimeStamp, in chain order, against the CRLs of cryptoInfos and those given.
+    if (!judge) return {decision: 'BOUND_CLAIMS', reasons: [], evidenceSha256, observations, timing, infos: chains.infos};
     const tsaCheck = archiveTsaStatus({stamps: timing, admitted: authorities, crls: [...chains.infos.crls, ...crls],
       ocsps: [...chains.infos.ocsps, ...ocsps]});
     observations.forEach((o, k) => Object.assign(o, tsaCheck.statuses[k]));
     if (tsaCheck.failure?.decision === 'REJECTED') bad(tsaCheck.failure.code);
-    // An unsupported or unread TSA record is marked, so that section 6.4 reports it after its own REJECTED checks.
+    // The result says when an unsupported or unread TSA record gives it.
     const unsupportedTsaRecord = tsaCheck.failure?.decision === 'UNSUPPORTED', unreadTsaRecord = tsaCheck.failure?.unread === true;
     if (tsaCheck.failure) return {decision: tsaCheck.failure.decision, reasons: [tsaCheck.failure.code], evidenceSha256, observations,
       newestSupported: tsaCheck.newestSupported, ...(unsupportedTsaRecord ? {unsupportedTsaRecord} : {}),
@@ -367,9 +375,9 @@ export function assessRawErs(input) {
   });
 }
 
-// For the evidence record attributes of the CAdES entry: an archive TSA certificate form fault is kept in hold.form and the
-// result is not a conclusion; the CAdES entry reports the held fault (profile section P1.2.19).
-export function assessRawErsHeld(input, hold) {
+// For the evidence record attributes of the CAdES entry: an archive TSA certificate form fault is kept in hold.form (profile
+// section P1.2.19), so the result is not a conclusion. That entry passes judge false and judges the TSA status itself.
+export function assessRawErsHeld(input, hold, judge = true) {
   if (!hold || typeof hold !== 'object') throw new TypeError('assessRawErsHeld needs a hold object');
-  return reportClassical(() => assessRawErs_unchecked(input, hold));
+  return reportClassical(() => assessRawErs_unchecked(input, hold, judge));
 }

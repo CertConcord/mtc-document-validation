@@ -2,8 +2,8 @@
 // the TSA (profile sections 6.3 and P6.3), each a complete CRL of the TSA's CA, with no issuingDistributionPoint, with one whose only
 // field is onlyContainsUserCerts written TRUE (81 01 ff), or with one whose only field is onlyContainsUserCerts written FALSE (81 01
 // 00), which DER never encodes (X.690 (02/2021) section 11.5). A CRL lists the TSA's serial before the stamp, after it, or not at all.
-// A revocation that a CRL with the FALSE flag lists still counts; when it lists none, the CRL cannot be assessed (DER_MALFORMED), so it
-// shows no absence of revocation. Every certificate and CRL is signed by its issuer over its final bytes; every signature is
+// A revocation before the stamp that a CRL with the FALSE flag lists still counts; when it lists none or a later one, the CRL cannot be
+// assessed (DER_MALFORMED), so it shows no absence of revocation. Every certificate and CRL is signed by its issuer over its final bytes; every signature is
 // ML-DSA-87; every key is generated in memory and discarded, and only public certificates and records are written. The corpus is
 // generated once and frozen.
 // Usage: node tools/basic-constraints-form-archive-idp-corpus.mjs [output file]
@@ -106,8 +106,8 @@ add('ai-noidp-listed-before', [crlId('none', 'before')], 'no issuingDistribution
 add('ai-00-listed-before', [crlId('00', 'before')], 'onlyContainsUserCerts written FALSE; the revocation listed before the stamp counts',
   as('ai-noidp-listed-before'));
 add('ai-noidp-listed-after', [crlId('none', 'after')], 'no issuingDistributionPoint; the TSA revoked after the stamp', null);
-add('ai-00-listed-after', [crlId('00', 'after')], 'onlyContainsUserCerts written FALSE; the revocation listed after the stamp counts',
-  as('ai-noidp-listed-after'));
+add('ai-00-listed-after', [crlId('00', 'after')], 'onlyContainsUserCerts written FALSE; the revocation listed after the stamp does not refuse it, so the CRL cannot be assessed',
+  'UNREAD_RECORD DER_MALFORMED');
 add('ai-00-unlisted-plus-right', [crlId('00', 'unlisted'), crlId('none', 'unlisted')],
   'the FALSE-flag CRL that lists nothing beside a right complete CRL that lists nothing: it still cannot be assessed',
   'UNREAD_RECORD DER_MALFORMED');

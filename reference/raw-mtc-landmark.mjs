@@ -33,12 +33,14 @@ export function parseMtcLandmarkPublication(bytes, admittedAt) {
       bad();
     if (rows.length && (size >= rows.at(-1).treeSize ||
         expiration > rows.at(-1).expiration)) bad();
-    // Section 6.4.3 requires an expiration *before* current time: equality
-    // is active in a non-final row and cannot be the expired predecessor.
-    if (i < lines.length - 1 ? expiration < time : expiration >= time) bad();
     rows.push({number: Number(number), treeSize: Number(size), expiration});
   }
-  return {latest: Number(latest), rows,
+  // At least one row must have expired *before* the current time; equality is
+  // still active. Expirations never increase, so the active rows come first
+  // and the row after them is the expired predecessor.
+  const firstExpired = rows.findIndex(row => row.expiration < time);
+  if (firstExpired < 0) bad();
+  return {latest: Number(latest), rows, activeCount: firstExpired,
     publicationSha256: createHash('sha256').update(bytes).digest('hex')};
 }
 
@@ -46,9 +48,11 @@ export function parseMtcLandmarkPublication(bytes, admittedAt) {
 // identifies the lowest listed landmark covering the entry and its subtree.
 export function selectMtcLandmarkSubtree(publication, index) {
   if (!Number.isSafeInteger(index) || index < 0 || index >= 2 ** 48 ||
-      !publication || !Array.isArray(publication.rows))
+      !publication || !Array.isArray(publication.rows) ||
+      !Number.isSafeInteger(publication.activeCount) ||
+      publication.activeCount >= publication.rows.length)
     throw new DerError('MTC_LANDMARK_RANGE');
-  for (let i = 0; i + 1 < publication.rows.length; i++) {
+  for (let i = 0; i < publication.activeCount; i++) {
     const selected = publication.rows[i], previous = publication.rows[i + 1];
     if (previous.treeSize <= index && index < selected.treeSize) {
       const subtrees = selectMtcCoveringSubtrees(previous.treeSize,

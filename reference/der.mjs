@@ -1,18 +1,16 @@
 // Strict, bounded DER primitives for the raw-status reference subset.
 // Every signed object is checked against its original bytes; this is not a
 // general ASN.1 or PKIX implementation.
+import {createHash} from 'node:crypto';
+
 export class DerError extends Error {
   constructor(code) { super(code); this.code = code; }
 }
 
 const bad = code => { throw new DerError(code); };
 
-export function node(bytes, start = 0, limit = bytes.length) {
-  if (!Buffer.isBuffer(bytes) || start < 0 || start >= limit || limit > bytes.length)
-    bad('DER_MALFORMED');
-  const tag = bytes[start];
-  if ((tag & 0x1f) === 0x1f) bad('DER_UNSUPPORTED');
-  let at = start + 1;
+// The length octets at a position: where the content starts and ends.
+function extent(bytes, at, limit) {
   if (at >= limit) bad('DER_MALFORMED');
   let length = bytes[at++];
   if (length & 0x80) {
@@ -25,7 +23,15 @@ export function node(bytes, start = 0, limit = bytes.length) {
   }
   const end = at + length;
   if (!Number.isSafeInteger(end) || end > limit) bad('DER_MALFORMED');
-  return {bytes, tag, start, valueStart: at, end};
+  return {valueStart: at, end};
+}
+
+export function node(bytes, start = 0, limit = bytes.length) {
+  if (!Buffer.isBuffer(bytes) || start < 0 || start >= limit || limit > bytes.length)
+    bad('DER_MALFORMED');
+  const tag = bytes[start];
+  if ((tag & 0x1f) === 0x1f) bad('DER_UNSUPPORTED');
+  return {bytes, tag, start, ...extent(bytes, start + 1, limit)};
 }
 
 export function one(bytes, tag) {
@@ -53,6 +59,21 @@ export function children(value) {
   return result;
 }
 
+// As children, but a tag written in several octets (X.690 section 8.1.2.4, for a number of 31 or above), whatever number it has, is
+// returned with its first octet as its tag, for a caller that has a closed list of tags.
+export function childrenOfAnyTag(value) {
+  if (!(value.tag & 0x20)) bad('DER_MALFORMED');
+  const {bytes} = value, result = [];
+  for (let start = value.valueStart; start < value.end;) {
+    let at = start;
+    if ((bytes[start] & 0x1f) === 0x1f) do at++; while (at < value.end && bytes[at] & 0x80);
+    const child = {bytes, tag: bytes[start], start, ...extent(bytes, at + 1, value.end)};
+    result.push(child);
+    start = child.end;
+  }
+  return result;
+}
+
 export function exactChildren(value, count) {
   const list = children(value);
   if (list.length !== count) bad('DER_MALFORMED');
@@ -74,27 +95,59 @@ export function smallInteger(value, tag = 0x02) {
   return bits[0];
 }
 
+// The number in the seven low bits of each octet, the first the highest: the bits are gathered into octets and converted once.
+function base128(octets) {
+  if (octets.length <= 7) return BigInt(octets.reduce((n, octet) => n * 128 + (octet & 0x7f), 0));
+  const packed = Buffer.alloc(Math.ceil(octets.length * 7 / 8));
+  let at = packed.length, bits = 0, count = 0;
+  for (let i = octets.length - 1; i >= 0; i--) {
+    bits |= (octets[i] & 0x7f) << count;
+    count += 7;
+    if (count >= 8) { packed[--at] = bits & 0xff; bits >>= 8; count -= 8; }
+  }
+  if (count) packed[--at] = bits;
+  return BigInt(`0x${packed.toString('hex')}`);
+}
+
+// An arc of more than 256 bits is written in hexadecimal: RFC 5280 appendix B sets no maximum size, no algorithm or extension that is read
+// here has such an arc, and an arc of a trust anchor identifier of 32 octets has at most 224 bits.
+const arcText = arc => arc >> 256n ? `0x${arc.toString(16)}` : String(arc);
+
 export function oid(value) {
   expect(value, 0x06);
   const bits = content(value);
   if (!bits.length) bad('DER_MALFORMED');
   const arcs = [];
-  let number = 0n;
-  let active = false;
-  for (const byte of bits) {
-    if (!active && byte === 0x80) bad('DER_MALFORMED');
-    number = number * 128n + BigInt(byte & 0x7f);
-    active = true;
-    if (!(byte & 0x80)) {
-      arcs.push(number);
-      number = 0n;
-      active = false;
-    }
+  let start = 0;
+  for (let i = 0; i < bits.length; i++) {
+    if (i === start && bits[i] === 0x80) bad('DER_MALFORMED');
+    if (!(bits[i] & 0x80)) { arcs.push(base128(bits.subarray(start, i + 1))); start = i + 1; }
   }
-  if (active) bad('DER_MALFORMED');
+  if (start !== bits.length) bad('DER_MALFORMED');
   const first = arcs.shift();
   const firstArc = first < 40n ? 0n : first < 80n ? 1n : 2n;
-  return [firstArc, first - firstArc * 40n, ...arcs].map(String).join('.');
+  return [firstArc, first - firstArc * 40n, ...arcs].map(arcText).join('.');
+}
+
+// The least and the greatest number of a list of any length, Infinity and -Infinity for an empty one.
+export const least = list => list.reduce((a, b) => Math.min(a, b), Infinity);
+export const greatest = list => list.reduce((a, b) => Math.max(a, b), -Infinity);
+
+// A key that equal strings share and no others: a short string itself, a long one by its SHA-256 hash. A list may name one long string
+// many times, and the platform's own hash of a long string is that of its length.
+export const textKey = text => text.length < 1024 ? `short ${text}` : `long ${createHash('sha256').update(text, 'utf16le').digest('hex')}`;
+// The same for byte strings, made once for each object.
+export function byteKeys() {
+  const keys = new Map();
+  return bytes => {
+    if (!keys.has(bytes)) keys.set(bytes, bytes.length < 1024 ? `short ${bytes.toString('latin1')}` : `long ${createHash('sha256').update(bytes).digest('hex')}`);
+    return keys.get(bytes);
+  };
+}
+// Whether two of these byte strings are equal.
+export function hasRepeat(list) {
+  const key = byteKeys(), seen = new Set();
+  return list.some(bytes => seen.size === seen.add(key(bytes)).size);
 }
 
 export function bitString(value) {
@@ -109,7 +162,8 @@ export function bitString(value) {
 // The content octets of a DER time or IA5String read as text. Every octet of these types is at most 0x7f (X.680 (02/2021)
 // sections 41 and 46 to 47, X.690 (02/2021) sections 11.7 and 11.8), so a content octet above 0x7f is refused (code, default
 // DER_MALFORMED) before the text is read or matched; a decoding that clears bit 7 would read it as another character. A
-// legal octet in a form a caller does not support keeps that caller's own code. One check for every such read.
+// legal octet in a form a caller does not support keeps that caller's own code. A name constraints comparison that holds a fault marks such an octet itself
+// (pinned-constraints.mjs checkSevenBit).
 export const SEVEN_BIT = 'seven-bit';
 export function sevenBit(bytes, code = 'DER_MALFORMED') {
   for (const byte of bytes) if (byte > 0x7f) { const error = new DerError(code); error.form = SEVEN_BIT; throw error; }

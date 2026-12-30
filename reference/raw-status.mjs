@@ -1,5 +1,5 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, noRevocationAvailable, outerSignatureAlgorithm, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, x509Verified, classicalEntry, CLASSICAL_ALGORITHM_UNSUPPORTED} from './cert-der.mjs';
-import {DerError} from './der.mjs';
+import {DerError, greatest, least} from './der.mjs';
 import {compareDirectoryNames} from './pinned-constraints.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired, laterRevocation, mayBeBackdated, RESPONDER_KEY_CERTIFICATES,
   ocspCertificates, sameKeyCertificates} from './ocsp-der.mjs';
@@ -33,20 +33,36 @@ const decision = (status, reason, observation = {}) => ({decision: status,
 // The status history (history.carryHeld) reads on instead: when every mark is the target's own (its version, time or cA
 // fault), the result of the record as for the same target without the fault is returned with heldForm, and the history
 // decides (profile section P1.2.19). A mark of the record, or of a noRevAvail beside an unreadable cA, is not carried.
+// A name constraints fault of the target's link (RFC 5280 section 4.2.1.10) is a mark of the target too: an octet above 0x7f
+// as DER_MALFORMED, any other fault as the link's name form code, after which the result is UNSUPPORTED; DER_MALFORMED comes
+// before a name form code. In the status history the name form fault of a delegated responder's link is carried the same way;
+// an octet above 0x7f in it still refuses the record. Two different reasons in one OCSP response of a proven signer come before a
+// name form code.
+// The document entries (history.targetHold, profile section P6.2) carry the target's marks too: the held code goes to targetHold.form and
+// the result is the one for the same target without the fault. A mark of the record keeps the handling above.
 const HELD_FORM_STANDS = ['RESPONDER_REVOKED'];
 function assessStatus(input, admitTarget, directMtcCa, negativeEvidence, history = {}) {
-  const mark = {form: null, targetOnly: true};
+  const mark = {form: null, targetOnly: true, target: null, record: null};
   const result = assessMarkedStatus(input, mark, admitTarget, directMtcCa, negativeEvidence, history);
   if (mark.form !== null && history.carryHeld === true && mark.targetOnly) return {...result, heldForm: mark.form};
-  if (mark.form === null || result.decision === 'REVOKED' || HELD_FORM_STANDS.includes(result.reasons?.[0])) return result;
+  const {targetHold} = history, form = targetHold ? mark.record : mark.form;
+  if (targetHold && ((targetHold.form ?? null) === null || mark.target === 'DER_MALFORMED')) targetHold.form = mark.target;
+  if (form === null || result.decision === 'REVOKED' || HELD_FORM_STANDS.includes(result.reasons?.[0])) return result;
+  // Two different reasons in the response refuse it before a name form fault, unless its signer is not proven to be a delegate.
+  if (form.endsWith('_UNSUPPORTED') && result.reasons?.[0] === 'OCSP_REASON_CONFLICT' && !history.unprovenDelegate?.()) return result;
   return {kind: result.kind ?? input.kind, recordSha256: result.recordSha256 ?? digest(input.recordDer),
-    stateAt: input.stateAt, knownAt: input.knownAt, ...decision('REJECTED', mark.form)};
+    stateAt: input.stateAt, knownAt: input.knownAt, ...decision(form.endsWith('_UNSUPPORTED') ? 'UNSUPPORTED' : 'REJECTED', form)};
 }
 
 function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer,
   requestDer, stateAt, knownAt, policy, admittedReceipt, deltaDer, admittedDeltaReceipt, crlIssuerDer, responderCrlDer, crlSignerDer, ocspSignerDer, crlIssuerSignerDer,
   reasonCrlDers, admittedReasonReceipts, responderKeyCertificates}, mark, admitTarget, directMtcCa, negativeEvidence = false, history = {}) {
-  const held = (form, target = false) => { if (form) { mark.form ??= form; if (!target) mark.targetOnly = false; } };
+  const held = (form, target = false) => {
+    if (!form) return;
+    for (const of of ['form', target ? 'target' : 'record'])
+      if (mark[of] === null || form === 'DER_MALFORMED') mark[of] = form;
+    if (!target) mark.targetOnly = false;
+  };
   if (!['OCSP', 'CRL'].includes(kind) || ![recordDer, targetDer, issuerDer].every(Buffer.isBuffer) ||
       (responderDer !== undefined && !Buffer.isBuffer(responderDer)) ||
       (requestDer !== undefined && !Buffer.isBuffer(requestDer)) ||
@@ -162,6 +178,13 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
       throw new DerError('RESPONDER_CRL_NOT_ADMITTED');
     observation = kind === 'OCSP'
       ? parseOcsp({recordDer, target, issuer, responderDer, requestDer, directMtcCa, negativeEvidence, holdTimes: negativeEvidence,
+        uncheckedThisUpdate: history.conflictOnly === true || history.unprovenDelegate?.() === true,
+        attributeOnly: history.attributeOnly === true,
+        holdResponderNameForm: form => {
+          // An octet above 0x7f refuses the record, before a name form fault of the target too.
+          if (form === 'DER_MALFORMED') { held(form); throw new DerError(form); }
+          held(form, true);
+        },
         mtcResponder: admission?.mtcResponder === true, ...(ocspSigner ? {ocspSigner} : {}),
         responderCrl: responderCrlDer === undefined ? null : {der: responderCrlDer,
           distributionPoint: policy.responderCrlDistributionPoint, compromiseMode: policy.compromiseMode,
@@ -236,6 +259,7 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
       }
     }
   } catch (error) {
+    if (error.recordAttribution && history.onAttribution) history.onAttribution(error.recordAttribution);
     if (!(error instanceof DerError)) throw error;
     const unresolved = ['OCSP_TARGET_NOT_FOUND', 'OCSP_NONCE_REQUEST_MISSING',
       'OCSP_RESPONSE_UNAVAILABLE',
@@ -251,6 +275,10 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
   statements ??= kind === 'CRL' ? listedStatements(observation) : [];
   observation = withStatements(observation, statements, policy.compromiseMode, stateAt);
   let observed = withoutNeighbours({kind, stateAt, knownAt, ...observation});
+  // A SingleResponse for the target with two different reasons contradicts itself. Such a response makes no statement, so a
+  // receipt fault of it does not show one either.
+  const conflict = kind === 'OCSP' && (observation.targetResponses ?? [observation]).some(single => single.conflictingReasons);
+  if (conflict) delete observed.statements;
   // A signed CRL cannot list any revocation processed after its issue date,
   // including an entry for a certificate other than the selected target.
   if (kind === 'CRL' && observation.hasFutureRevocation)
@@ -296,6 +324,8 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
     if (receipt.observedAt > knownAt) return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
   }
 
+  // The receipt rules come before the conflict.
+  if (conflict) return decision('REJECTED', 'OCSP_REASON_CONFLICT', observed);
   // toBeRevoked: a group in force at the state time (R <= stateAt <= nextUpdate) that names the target
   // revokes it at R; one this reference cannot evaluate (a name subtree, or an issuer that is not a directoryName) blocks
   // any conclusion other than a listing; before R a group is a notice only. Every group in force counts beside the listing
@@ -335,7 +365,7 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
   const groupTimeBound = observation.revocationTimeBound === true;
   if (neighbours.length) {
     if (observation.status !== 'REVOKED') return decision('UNSUPPORTED', 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', withoutNeighbours(observed));
-    const listedAt = Math.min(...(statements.length ? statements : [observation]).map(s => statementTime(s, policy.compromiseMode)));
+    const listedAt = least((statements.length ? statements : [observation]).map(s => statementTime(s, policy.compromiseMode)));
     const earlier = neighbours.some(n => n.timeBound || statementTime(n, policy.compromiseMode) < listedAt);
     observation = {...observation, nameFormNeighbour: true, revocationTimeBound: groupTimeBound || earlier};
     observed = {...observed, ...observation};
@@ -375,13 +405,17 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
   // Before the interval: the history path keeps a good record outside its interval, so it must not be the reason here.
   if (observation.status === 'GOOD' && mayBeBackdated(laterOfResponder, admittedReceipt))
     return decision('INDETERMINATE', 'RESPONDER_REVOKED_AFTER_RESPONSE', observed);
+  // Nor may it hide that no good record can show that this target is not revoked: a noRevAvail target, or one that needs its
+  // freshest CRL. A listed revocation has decided above, and an unknown status keeps its order. The result keeps the status and
+  // the times of the record, which the history and the document entries compare with other records.
+  if (observation.status === 'GOOD' && !negativeEvidence && history.conflictOnly !== true) {
+    if (noRevocation) return decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE', observed);
+    if (freshestRequired) return decision('INDETERMINATE', 'CRL_FRESHEST_REQUIRED', observed);
+  }
   if (observation.nextUpdate === null || stateAt < observation.thisUpdate ||
       stateAt > observation.nextUpdate)
     return decision('INDETERMINATE', 'STATUS_INTERVAL_NOT_COVERED', observed);
   if (observation.status === 'UNKNOWN') return decision('UNKNOWN', null, observed);
-  // A record cannot show that a noRevAvail target is not revoked; a listed revocation still decides.
-  if (noRevocation && !negativeEvidence) return decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE', observed);
-  if (freshestRequired && !negativeEvidence) return decision('INDETERMINATE', 'CRL_FRESHEST_REQUIRED', observed);
   return decision('GOOD', null, observed);
 }
 
@@ -429,7 +463,7 @@ export function unionOfReasonParts(observation, reasonParts, policy, stateAt) {
     observation: {...(listed ?? observation), recordSha256: observation.recordSha256, distributionPoint: policy.crlDistributionPoint,
       distributionPoints: observation.distributionPoints, reasonCrlSha256s: reasonParts.map(p => p.recordSha256),
       reasonsMask: [...union].sort((a, b) => a - b),
-      thisUpdate: Math.max(...all.map(o => o.thisUpdate)), nextUpdate: Math.min(...all.map(o => o.nextUpdate)),
+      thisUpdate: greatest(all.map(o => o.thisUpdate)), nextUpdate: least(all.map(o => o.nextUpdate)),
       hasFutureRevocation: all.some(o => o.hasFutureRevocation), ...(nameFormNeighbours.length ? {nameFormNeighbour: true, nameFormNeighbours} : {})}};
 }
 
@@ -449,9 +483,9 @@ function withStatements(observation, statements, mode, stateAt) {
 // compared under RFC 4518 (nameForm): it is undecided, as on the MTC path.
 function assessRawStatus_unchecked(input, history) {
   const undecided = [];
-  const result = assessStatus(input, (target, issuer, policy, stateAt) => {
-    admittedIssuer(target, issuer, policy.issuerSha256, stateAt);
-    return {onUndecidedKeyCertificates: list => undecided.push(...list)};
+  const result = assessStatus(input, (target, issuer, policy, stateAt, kind, held) => {
+    admittedIssuer(target, issuer, policy.issuerSha256, stateAt, undefined, undefined, {holdForm: form => held(form, true)});
+    return {onUndecidedKeyCertificates: list => list.forEach(x => undecided.push(x))};
   }, false, false, history);
   const distinct = undecided.filter((u, i) => undecided.findIndex(v => v.certificate.sha256 === u.certificate.sha256) === i);
   return distinct.length ? withUndecidedKeyCertificates(result, distinct) : result;
@@ -803,7 +837,7 @@ function withUndecidedKeyCertificates(result, undecided) {
 // carried (the status history only): certificates of the stream's other records, read as carried by the response.
 // onCarried receives the SHA-256 of each undecided carried certificate that is counted.
 // keyMemo (the status history only): its judgements of the same-key certificates for one call (sameKeyCertificates).
-function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [], onCarried, keyMemo, carryHeld = false} = {}) {
+function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [], onCarried, keyMemo, carryHeld = false, targetHold, conflictOnly = false, onAttribution} = {}) {
   if (!input || typeof input !== 'object') fail('RAW_STATUS_INPUT');
   // A copy of each; with the history's memo, one copy per certificate for the whole call, so that its parse is kept too.
   const copies = keyMemo ? (keyMemo.copies ??= new WeakMap()) : undefined;
@@ -942,7 +976,7 @@ function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [],
     const usage = admittedMtcIssuer(target, issuer, policy.issuerSha256,
       stateAt, {caName: mtcCaName(admitted.caId),
         caSpki: caKey.export({format: 'der', type: 'spki'}),
-        minSerial: admitted.minSerial, maxSerial: admitted.maxSerial, afterExpiry});
+        minSerial: admitted.minSerial, maxSerial: admitted.maxSerial, afterExpiry, holdForm: form => held(form, true)});
     // A delegated responder signs the OCSP record instead of the CA; an indirect CRL issuer signs the CRL
     // (MTC -08 section 5.4 rules out the ordinary one-level issuance by the CA, so it is proven as a delegate).
     if (kind === 'OCSP' && captured.responderDer !== undefined) {
@@ -970,9 +1004,9 @@ function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [],
         captured.responderKeyCertificates ?? [], [...carriedKeyCertificates, ...carried], false, proveMtc, matters, keyMemo);
       // matters let only candidates in range be judged, so every one found or undecided here is in range.
       if (found.length) throw new DerError('RESPONDER_REVOKED');
-      undecidedKeys.push(...undecided);
+      undecided.forEach(x => undecidedKeys.push(x));
       return {mtcResponder: true, proveMtc, carriedKeyCertificates, keyMemo,
-        onUndecidedKeyCertificates: list => undecidedKeys.push(...list)};
+        onUndecidedKeyCertificates: list => list.forEach(x => undecidedKeys.push(x))};
     }
     if (kind === 'CRL' && captured.crlIssuerDer !== undefined) {
       admitDelegate(captured.crlIssuerDer, delegateProofs(crlIssuerMtcPolicy, crlIssuerRelative, mtcPolicy, relative),
@@ -984,13 +1018,17 @@ function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [],
     }
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
-  }, true, input.negativeEvidence === true, {carryHeld});
+  }, true, input.negativeEvidence === true, {carryHeld, targetHold, conflictOnly, attributeOnly: onAttribution !== undefined,
+    onAttribution,
+    unprovenDelegate: () => open?.issuanceOpenFor === 'DELEGATE'});
   // Of a candidate seen by the ranges and by the CRL the first entry stands; the given are read first on both. An open issuance
   // already leaves no GOOD result, so only the count can change it.
   const distinct = undecidedKeys.filter((u, i) => undecidedKeys.findIndex(v => v.certificate.sha256 === u.certificate.sha256) === i);
   onCarried?.(distinct.filter(u => !u.given).map(u => u.certificate.sha256));
   const keyed = withUndecidedKeyCertificates(result, distinct);
-  if (open && !['REJECTED', 'UNSUPPORTED'].includes(result.decision))
+  // A conflict of reasons in a response whose signer is not proven to be a delegate is no definite failure.
+  if (open && (!['REJECTED', 'UNSUPPORTED'].includes(result.decision) ||
+      (open.issuanceOpenFor === 'DELEGATE' && result.reasons[0] === 'OCSP_REASON_CONFLICT')))
     return {...result, decision: 'INDETERMINATE', reasons: [open.code, ...result.reasons], issuanceOpenFor: open.issuanceOpenFor,
       ...(keyed.undecidedCarriedKeyCertificates ? {undecidedCarriedKeyCertificates: keyed.undecidedCarriedKeyCertificates} : {})};
   return mtcRevision === undefined ? keyed : {...keyed, mtcRevision};
@@ -1019,6 +1057,10 @@ export function statusForHistory(input, carried, keyMemo, {carryHeld = false} = 
 
 // For the document entries (section 6.2). They decide the end of the target and of the MTC CA themselves, and their own
 // classicalEntry applies the deadlines and the caller's coverage once to every signature, those of the records included.
-export function mtcStatusForDocument(input) {
-  return assessRawMtcStatus_unchecked(input, {afterExpiry: true});
+// hold: receives the held code of the target in hold.form; without it such a target is refused as by the other entries.
+// conflictOnly: the record is carried after an archive timestamp and only checked for a conflict; its thisUpdate is not compared
+// with its producedAt (profile section P1.2.16), and a good one is read as for a target without noRevAvail or a critical
+// freshestCRL (profile section P1.2.11).
+export function mtcStatusForDocument(input, hold, {conflictOnly = false, onAttribution} = {}) {
+  return assessRawMtcStatus_unchecked(input, {afterExpiry: true, targetHold: hold, conflictOnly, onAttribution});
 }

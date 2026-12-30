@@ -13,6 +13,7 @@ import {assessRawMtcStatus} from './raw-status.mjs';
 import {assessRawMtcIssuance} from './raw-mtc-issuance.mjs';
 import {classicalBoundaries, derContent, derItems, expectationDigest, observed,
   receivedHashes, signedBitString} from './classical-boundary.mjs';
+import recordExitExpectations from './record-exits-expectations.json' with {type: 'json'};
 
 const load = name => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url)));
 const b64 = value => Buffer.from(value, 'base64');
@@ -294,6 +295,7 @@ test('only the declared expectations differ from main', () => {
     ...load('raw-mtc-editor-consistency-cases.json').editorEmptyTree.cases.map(x => x.id),
     ...load('raw-holder-evidence-cases.json').cases.map(x => x.id),
     ...['raw-responder-key-cases.json', 'raw-tsa-responder-key-cases.json', 'raw-lt-responder-key-cases.json', 'raw-seven-bit-decode.json', 'raw-name-preparation.json', 'raw-held-history.json', 'raw-held-validity.json', 'raw-responder-key-read-cost.json',
+      'raw-name-constraints-seven-bit.json', 'raw-name-constraints-empty-base.json', 'raw-name-constraints-hold.json', 'raw-name-constraints-delegates.json', 'raw-name-constraints-tags.json', 'raw-status-rules.json', 'raw-mtc-landmark-expired-rows.json', 'raw-name-constraints-empty-subtrees.json',
       ...['status-roles', 'tsa', 'status-target', 'mtc', 'signer', 'delegates', 'archive', 'negative', 'jades-pades',
         'archive-idp', 'version-entries', 'version-delegates', 'form-gaps', 'archive-version', 'direct-entries', 'status-target-bc', 'issuance-bc', 'delegate-choice', 'retirement-listed', 'mtc-target-order', 'target-held-responder', 'responder-crl-order',
         'archive-held']
@@ -344,6 +346,8 @@ test('only the declared expectations differ from main', () => {
   }).flatMap(([to, ids]) => ids.map(id => [id, {from: 'CADES_LTA_BOUND_CLAIMS', to}]))),
   'ca-key-usage-archive-negative-evidence-after-period-unused': [{from: 'NOT_REVOKED_IN_EVIDENCE', to: 'INDETERMINATE'},
     {from: {'cases.json': 'NOT_REVOKED_IN_EVIDENCE'}, to: 'CRL_SIGNER_PRIVATE_KEY_USAGE'}]};
+  // One TSA status check for a document with evidence records (profile section P6.3): its archive timestamp is no last one.
+  const oneCheck = {'tsa-ocsp-ers-compromised-tsa-by-ocsp-in-cms-crls': {from: 'ARCHIVE_TSA_COMPROMISED', to: 'ARCHIVE_TSA_KEY_COMPROMISE'}};
   // A TSA CA that signs an OCSP response itself needs digitalSignature on TSA retirement (profile section P4.3).
   const signing = {...Object.fromEntries(Object.entries({
     TSA_OCSP_DUPLICATE_TARGET: ['retirement-duplicate-ocsp-responses'],
@@ -367,9 +371,20 @@ test('only the declared expectations differ from main', () => {
     RESPONDER_REVOKED_AFTER_RESPONSE: ['responder-crl-revoked-after-produced-at', 'responder-crl-key-compromise-invalidity-before-revocation-time-only'],
     RESPONDER_CRL_NOT_YET_KNOWN: ['responder-crl-crl-after-not-after-with-expired-certs', 'expired-certs-responder-t-equal-not-after', 'rollover-delegate-new-key-delegate-with-new-key-crl']
   }).flatMap(([to, ids]) => ids.map(id => [id, [{from: 'GOOD', to: 'INDETERMINATE'}, {from: {'cases.json': 'GOOD'}, to}]])));
-  assert.equal(expectationDigest(files, {changed: {...changed, ...evaluationTime, ...expiry, ...unread, ...signing, ...laterEntry, 'note-wrong-key-id': note, 'cades-mtc-ess-explicit-hash-algorithm': ess},
+  // The records of a TSA are read under the CA certificate of every entry that accepted one of its tokens (profile section P6.3).
+  const everyEntry = {'pinned-link-lta-delegated-responder-outside-permitted-ignored': {from: 'CADES_LTA_BOUND_CLAIMS', to: 'ARCHIVE_TSA_REVOKED'}};
+  // A landmark publication may list more than one expired row (profile section P3.2).
+  const expiredRows = {'publication-expired-before-final': {from: 'MTC_LANDMARK_FORMAT', to: 'PARSED'}};
+  assert.equal(expectationDigest(files, {changed: {...changed, ...evaluationTime, ...expiry, ...unread, ...oneCheck, ...signing, ...laterEntry, ...everyEntry, ...expiredRows, 'note-wrong-key-id': note, 'cades-mtc-ess-explicit-hash-algorithm': ess},
     added: [...added, ...noteAdded]}),
     '240bfcac123cbd9d2a865c3a0278ddbbcf4d79df8db4d4cd76c9102a5a2eedd3');
+  // Two expectations of a corpus that the digest leaves out follow the rule for the content of a response (profile section P6.3).
+  const following = ['tsa-unread-records-ocsp-critical-extension-another', 'tsa-unread-records-delegated-critical-extension-another'];
+  const rowsOf = parsed => parsed.cases.filter(x => following.includes(x.id)).map(x => x.expected);
+  assert.deepEqual(rowsOf(JSON.parse(readFileSync(new URL('../cases.json', import.meta.url), 'utf8'))), following.map(() => 'INDETERMINATE/OCSP_CRITICAL_EXTENSION_UNSUPPORTED'));
+  assert.deepEqual(rowsOf(load('raw-tsa-unread-records-cases.json')), following.map(() => ({decision: 'INDETERMINATE', reason: 'OCSP_CRITICAL_EXTENSION_UNSUPPORTED'})));
+  // One of the archive step: a CRL with a form fault that lists the TSA after the timestamp.
+  assert.equal(load('raw-basic-constraints-form-archive-idp.json').cases.find(x => x.id === 'ai-00-listed-after').expected, 'UNREAD_RECORD DER_MALFORMED');
 });
 
 // Every classical signature an entry verified is decided, not only those a quorum needs. In the ML-DSA corpus
@@ -654,4 +669,21 @@ test('the coverage callback receives the hash of the signature value bytes', () 
   assert.deepEqual(received.get('document-signer'), [sha(cms[0].content)]);
   // The TSA certificate verified under its issuer.
   assert.deepEqual(received.get('certificate'), [sha(signedBitString(timestamp.tsaDer))]);
+});
+
+
+test('accepted status record expectations differ from their merged rows', () => {
+  for (const [file, changes] of Object.entries(recordExitExpectations)) {
+    const vector = load(file);
+    const rows = vector.cases ?? vector.rows;
+    for (const [id, expected] of Object.entries(changes)) {
+      const row = rows.find(row => row.id === id);
+      assert.ok(row, id);
+      assert.notDeepEqual(row.expected, expected, id);
+      if (typeof expected !== 'string') {
+        assert.notEqual(row.reason ?? row.expected?.reason, expected.reason, id);
+        assert.notEqual(row.expected?.decision ?? row.expected, expected.decision, id);
+      }
+    }
+  }
 });
