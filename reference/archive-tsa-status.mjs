@@ -106,8 +106,8 @@ const OCSP_SIGNER_FAULTS = ['OCSP_SIGNER_KEY_USAGE', 'OCSP_SIGNER_CA_CONSTRAINT'
 // certificate it reads under or of the scope, so the content of the CRL is asked for its own faults as well (crlContentFault).
 const UNLISTED = ['CRL_PARTITION_UNSUPPORTED', 'CRL_INDIRECT_UNSUPPORTED', 'CRL_REMOVE_FROM_COMPLETE_UNSUPPORTED', 'TSA_CRL_REVOCATION_AFTER_ISSUE', 'CRL_TIME_UNSUPPORTED',
   'CRL_SIGNATURE_ALGORITHM_UNSUPPORTED', 'CRL_ISSUER_MISMATCH', 'CRL_SIGNING_KEY_USAGE', 'CRL_SIGNER_PRIVATE_KEY_USAGE', 'CRL_SIGNER_CERT_TIME'];
-const crlSilent = (code, der, target) => (code === 'CRL_STATUS_REFERRAL_UNSUPPORTED' || UNLISTED.includes(code)) &&
-  !crlMayNameTarget(der, target, {listedOnly: code === 'CRL_STATUS_REFERRAL_UNSUPPORTED'});
+const crlSilent = (code, der, target, evaluatedAt) => (code === 'CRL_STATUS_REFERRAL_UNSUPPORTED' || UNLISTED.includes(code)) &&
+  !crlMayNameTarget(der, target, {groupsAt: code === 'CRL_STATUS_REFERRAL_UNSUPPORTED' ? evaluatedAt : undefined});
 // The scope of these excludes the TSA certificate, so their time does not count either (section 6.2).
 const CRL_OUT_OF_SCOPE = ['CRL_STATUS_REFERRAL_UNSUPPORTED', 'CRL_PARTITION_UNSUPPORTED', 'CRL_INDIRECT_UNSUPPORTED'];
 
@@ -123,7 +123,7 @@ const once = ask => { let answer; return () => answer ??= ask(); };
 // each TSA the code of its first record that cannot be assessed, or null. unsupported: for each TSA the code of its first CRL
 // among UNSUPPORTED_RECORDS, or else of a reason that is not supported, or null. listing: for each TSA the kind and the code of its
 // first unread or unsupported record that lists its certificate for a possible compromise of the key, or null.
-function revocations(admitted, crls, ocsps) {
+function revocations(admitted, crls, ocsps, evaluatedAt) {
   let latestRecordAt = null;
   const seen = at => { if (at !== null) latestRecordAt = Math.max(latestRecordAt ?? at, at); };
   const unread = admitted.map(() => null), unsupported = admitted.map(() => null), listing = admitted.map(() => null);
@@ -251,7 +251,7 @@ function revocations(admitted, crls, ocsps) {
         return [];
       }
       const clean = issuers.every(issuer => crlContentFault(der, issuer.subject) === null);
-      const silent = clean && crlSilent(refused, der, target);
+      const silent = clean && crlSilent(refused, der, target, evaluatedAt);
       if (!silent) leave(unread, refused, record);
       // A CRL with statusReferrals is no source of status, so it gives no time when it lists the TSA either.
       const timeless = CRL_OUT_OF_SCOPE.includes(refused) && (silent || (clean && refused === 'CRL_STATUS_REFERRAL_UNSUPPORTED'));
@@ -500,8 +500,9 @@ const keyOf = der => {
 // lists the certificate for a possible compromise: it leaves every certificate in admitted with the same key open.
 // Returns per-stamp tsaStatus, the failure (code, decision REJECTED, UNSUPPORTED or INDETERMINATE, and unread for a record that
 // cannot be assessed) if any, and the newest position whose existence claims stay supported.
-export function archiveTsaStatus({stamps, admitted, crls, ocsps = []}) {
-  const status = revocations(admitted, crls, ocsps);
+export function archiveTsaStatus({stamps, admitted, crls, ocsps = [], evaluatedAt = Infinity}) {
+  if (evaluatedAt !== Infinity && !Number.isSafeInteger(evaluatedAt)) throw new TypeError('evaluatedAt must be an integer number of seconds');
+  const status = revocations(admitted, crls, ocsps, evaluatedAt);
   // One text for each key; a certificate without a key identity is compared as a whole.
   const keys = admitted.map(a => keyOf(a.tsaDer) ?? `certificate ${a.tsaDer.toString('hex')}`), sameKey = (a, b) => keys[a] === keys[b];
   // The compromise of each key: the earliest time stated for one of its certificates.
@@ -623,7 +624,7 @@ const readable = der => {
 // has its attribute (from 0, in the order in which the attributes cover each other) and its value within the attribute; they take
 // the positions after the archive timestamps, one for each attribute. recordStands says that all of theirs stand, and a coveredBy
 // past the archive timestamps is the position of an attribute.
-export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = [], record = null}) {
+export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = [], record = null, evaluatedAt}) {
   // Every TSA carries its accepted entries: the archive entry if an archive timestamp used it, none
   // otherwise, and for the signature timestamp's TSA also its entry.
   const used = new Set(stamps.map(s => s.tsa));
@@ -659,7 +660,7 @@ export function chainTsaStatus({signature, stamps, admitted, crls, ocsps = [], r
     authorities[i] = {...a, issuerDer, acceptedIssuers, otherIssuers};
   }
   const after = Math.max(-1, greatest(stamps.map((s, k) => s.position ?? k))) + 2;
-  const result = archiveTsaStatus({admitted: authorities, crls, ocsps,
+  const result = archiveTsaStatus({admitted: authorities, crls, ocsps, evaluatedAt,
     stamps: [{tsa, signature: true, lowerMicros: signature.lowerMicros, upperMicros: signature.upperMicros, position: 0},
       ...stamps.map((s, k) => ({...s, position: (s.position ?? k) + 1})),
       ...(record?.stamps ?? []).map(({attribute, ...s}) => ({...s, tsa: recordTsa, position: after + attribute}))]});

@@ -480,7 +480,7 @@ function padesSignature({pdfBytes, certificateDer, mtcPolicy, relative, timestam
     if (archive !== undefined && !documentTimestamps.length) fail('PADES_DOC_TIMESTAMP_MISSING');
     // TSA revocation evidence among the DSS CRLs and OCSP responses, used only negatively and for its time;
     // the signature timestamp heads the chain.
-    const tsaCheck = documentTimestamps.length ? chainTsaStatus({stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps,
+    const tsaCheck = documentTimestamps.length ? chainTsaStatus({evaluatedAt: lt.evaluatedAt, stamps: timing, admitted, crls: dss.crls, ocsps: dss.ocsps,
       signature: {...timestamp, lowerMicros: BigInt(cades.timestamp.genTimeMicros) - BigInt(cades.timestamp.accuracyMicros),
         upperMicros: BigInt(cades.timestamp.claimedUpperBoundMicros)}}) : null;
     if (tsaCheck?.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);

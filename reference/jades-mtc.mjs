@@ -335,7 +335,7 @@ function jadesSignature({jwsJson, certificateDer, mtcPolicy, relative, timestamp
       });
       // Archive TSA revocation evidence among the carried CRLs, used only negatively and for its time;
       // the parallel tokens of one arcTst share a position.
-      tsaCheck = chainTsaStatus({stamps: timing, admitted, crls: crlEvidence, ocsps: ocspEvidence,
+      tsaCheck = chainTsaStatus({evaluatedAt: lt.evaluatedAt, stamps: timing, admitted, crls: crlEvidence, ocsps: ocspEvidence,
         signature: {...timestamp, lowerMicros: BigInt(stamp.genTimeMicros) - BigInt(stamp.accuracyMicros),
           upperMicros: BigInt(stamp.claimedUpperBoundMicros)}});
       if (tsaCheck.failure?.decision === 'REJECTED') fail(tsaCheck.failure.code);

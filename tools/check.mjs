@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {inflateRawSync} from 'node:zlib';
 import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -1652,6 +1653,22 @@ assert.equal(toBeRevoked.format,'original-to-be-revoked-der-v1');
 assert.equal(toBeRevokedCases.format,'original-to-be-revoked-cases-v1');
 assert.deepEqual(json('cases.json').cases.filter(x=>x.component==='raw-to-be-revoked')
   .map(x=>[x.id,x.expected]),[...toBeRevokedCases.cases,...toBeRevokedCases.historyCases].map(x=>[x.id,x.reason??x.expected]));
+for(const [file,format] of [['raw-announced-revocations','announced-revocations-v1'],['raw-hold-beside-group','hold-beside-group-v1']]){
+  const corpus=json(`vectors/${file}.json`);
+  assert.equal(corpus.format,format);
+  assert.equal(new Set(corpus.cases.map(x=>x.id)).size,corpus.cases.length);
+  const objects=new Map();
+  for(const [id,item] of Object.entries(corpus.objects)){
+    const bytes=item.parts?Buffer.concat(item.parts.map(part=>{
+      assert.ok(objects.has(part),part);
+      return objects.get(part);
+    })):item.deflateBase64===undefined?Buffer.from(item.base64,'base64'):
+      inflateRawSync(Buffer.from(item.deflateBase64,'base64'),{maxOutputLength:item.bytes});
+    assert.equal(bytes.length,item.bytes,id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),id);
+    objects.set(id,bytes);
+  }
+}
 const revokedGroups=json('vectors/raw-revoked-groups.json');
 const revokedGroupsCases=json('vectors/raw-revoked-groups-cases.json');
 assert.equal(revokedGroups.format,'original-revoked-groups-der-v1');

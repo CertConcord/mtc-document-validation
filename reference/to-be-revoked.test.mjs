@@ -32,9 +32,9 @@ test('toBeRevoked corpus records exact bytes', () => {
   }
 });
 
-// ToBeRevoked (ITU-T X.509 (10/2019) section 9.5.2.6) is applied on the ordinary and MTC single-CRL paths and
-// refused on every other CRL path; it is never ignored. The negative-evidence and TSA paths read it too, and read
-// revokedGroups (section 9.5.2.7), here a name subtree it cannot evaluate.
+// Public single-status entries apply toBeRevoked under the CRL freshness interval.
+// Negative-evidence and TSA entries read applicable groups as listings. The status history uses the
+// announced date under the CRL interval and its own state time.
 function run(item) {
   if (item.form === 'mtc') {
     const m = id => b64(mtc.objects[id].derBase64);

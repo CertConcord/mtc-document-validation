@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, X509Certificate} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import expectations from './record-exits-expectations.json' with {type: 'json'};
 import {assessCadesMtcSignature} from './cades-mtc.mjs';
 import {assessJadesMtcSignature} from './jades-mtc.mjs';
 import {assessPadesMtcSignature} from './pades-mtc.mjs';
@@ -44,12 +45,17 @@ const SUPERSEDED = {
   'statement-order-later-to-be-superseded-60-incomparable-issuer-key-compromise-10': {expected: {reason: 'CADES_LT_REVOKED'}},
   'statement-order-history-to-be-key-compromise-60-superseded-60-incomparable-issuer': {throws: undefined, facts: [['DENY', 60, null]]},
   'statement-order-history-to-be-superseded-60-incomparable-issuer-key-compromise-60': {throws: undefined, facts: [['DENY', 60, null]]}};
+// A hold is no revocation that decides beside a group that cannot be read, and a hold without a date leaves the state unknown from
+// the certificate's notBefore when no earlier good record is there (profile sections P1.2.9 and P2.3).
+const REPLACED = expectations['raw-statement-order-cases.json'];
 test('superseded expectations name cases of this file', () => {
   const ids = new Set([...vectors.statusCases, ...vectors.documentCases, ...vectors.laterCases, ...vectors.historyCases].map(v => v.id));
-  for (const id of Object.keys(SUPERSEDED)) assert.ok(ids.has(id), id);
+  for (const id of Object.keys({...SUPERSEDED, ...REPLACED})) assert.ok(ids.has(id), id);
   assert.equal(Object.keys(SUPERSEDED).length, 10);
+  assert.equal(Object.keys(REPLACED).length, 23);
+  assert.equal(Object.keys({...SUPERSEDED, ...REPLACED}).length, 33);
 });
-const current = vector => SUPERSEDED[vector.id] ? {...vector, ...SUPERSEDED[vector.id]} : vector;
+const current = vector => ({...vector, ...SUPERSEDED[vector.id], ...REPLACED[vector.id]});
 const rows = list => list?.map(s => [s.reason, minutes(s.revocationTime), minutes(s.invalidityDate)]);
 const FIELDS = ['revocationTime', 'invalidityDate', 'holdTime', 'effectiveRevocationAt'];
 for (const c of vectors.statusCases.map(current)) test(c.id, () => {
@@ -133,5 +139,6 @@ for (const c of vectors.historyCases.map(current)) test(c.id, () => {
   if (c.throws) return assert.throws(run, {code: c.throws});
   const r = run();
   assert.equal(r.decision, 'HISTORY_FACTS_RESOLVED');
-  assert.deepEqual(r.facts.map(f => [f.decision, minutes(f.stateFrom), f.stateUntil === Number.MAX_SAFE_INTEGER ? null : minutes(f.stateUntil)]), c.facts);
+  const notBefore = Date.parse(new X509Certificate(d('target')).validFrom) / 1000;
+  assert.deepEqual(r.facts.map(f => [f.decision, f.stateFrom === notBefore ? 'notBefore' : minutes(f.stateFrom), f.stateUntil === Number.MAX_SAFE_INTEGER ? null : minutes(f.stateUntil)]), c.facts);
 });

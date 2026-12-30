@@ -272,6 +272,8 @@ test('only the declared expectations differ from main', () => {
   const changed = Object.fromEntries(['active-five-equal-expiration-still-active',
     'active-nonzero-expired-predecessor', 'active-same-latest-expiry-refresh'].map(id => [id, {from, to}]));
   const added = [...Object.keys(changed).map(id => `${id}-pq-covered`),
+    ...load('raw-announced-revocations.json').cases.map(x => x.id),
+    ...load('raw-hold-beside-group.json').cases.map(x => x.id),
     'active-five-equal-expiration-still-active-pq-cover-at-deadline'];
   const note = {from: 'MTC_CHECKPOINT_QUORUM', to: 'MTC_CHECKPOINT_KEY_UNAVAILABLE'};
   const noteAdded = ['note-wrong-mirror-key-id', 'note-wrong-key-id-mirror-missing',
@@ -675,10 +677,15 @@ test('the coverage callback receives the hash of the signature value bytes', () 
 test('accepted status record expectations differ from their merged rows', () => {
   for (const [file, changes] of Object.entries(recordExitExpectations)) {
     const vector = load(file);
-    const rows = vector.cases ?? vector.rows;
+    const rows = vector.cases ?? vector.rows ?? Object.values(vector).filter(Array.isArray).flat();
     for (const [id, expected] of Object.entries(changes)) {
       const row = rows.find(row => row.id === id);
       assert.ok(row, id);
+      // A file with a list of cases for each entry replaces whole fields of its rows.
+      if (!vector.cases && !vector.rows) {
+        assert.notDeepEqual({...row, ...expected}, row, id);
+        continue;
+      }
       assert.notDeepEqual(row.expected, expected, id);
       if (typeof expected !== 'string') {
         assert.notEqual(row.reason ?? row.expected?.reason, expected.reason, id);

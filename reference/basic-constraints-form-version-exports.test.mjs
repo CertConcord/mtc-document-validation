@@ -88,6 +88,7 @@ const RUNNER = 'basic-constraints-form corpus runner';
 const NOT_A_JUDGEMENT = {
   'status-record-listing.mjs': {crlStatements: 'strict record reader', ocspStatements: 'strict record reader', crlListsCompromise: 'status record listing reader', ocspListsCompromise: 'status record listing reader'},
   'shared-key-listing-run.mjs': {sharedKeyListingResult: 'corpus runner'},
+  'announced-revocations-run.mjs': {sha: 'test helper', corpusObjects: 'test helper', unpack: 'test helper', readDocument: 'corpus runner', rawStatus: 'corpus runner', run: 'corpus runner'},
   'status-record-signature.mjs': {statusRecordParts: 'record envelope reader', statusRecordSigner: 'signature attribution primitive'},
   'record-exits-run.mjs': {assessLaterRecordFixture: 'later record fixture runner', recordExitResult: 'record exit corpus runner',
     recordFixtureBytes: 'record fixture byte assembly'},
@@ -156,7 +157,7 @@ const NOT_A_JUDGEMENT = {
     crlReadKey: 'CRL step', assertRolloverOrder: 'CRL step', assertSameCrlIssuer: 'CRL step', crlAuthorityKeyId: 'CRL reader',
     isDeltaCrl: 'CRL reader', crlMayNameTarget: 'CRL reader', crlContentFault: 'CRL reader', crlIssueTime: 'CRL reader', freshestUris: 'extension reader',
     crlCoversExpired: 'CRL reader', combineBaseAndDelta: 'CRL step', ALL_REASON_FLAGS: 'constant', issuerNaming: 'name comparison',
-    crlIssuerField: 'CRL reader'},
+    crlIssuerField: 'CRL reader', groupNaming: 'CRL reader', unreadableGroup: 'CRL reader'},
   'der.mjs': {byteKeys: 'list helper', textKey: 'list helper', hasRepeat: 'list helper', least: 'list helper', greatest: 'list helper', node: 'DER reader', one: 'DER reader', expect: 'DER reader', children: 'DER reader', childrenOfAnyTag: 'DER reader',
     exactChildren: 'DER reader', positiveInteger: 'DER reader', smallInteger: 'DER reader', oid: 'DER reader', bitString: 'DER reader',
     encodedTime: 'DER reader', extensions: 'DER reader', DerError: 'error class', raw: 'DER reader', content: 'DER reader',

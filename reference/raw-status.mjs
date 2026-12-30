@@ -1,10 +1,9 @@
 import {certificate, admittedIssuer, admittedMtcIssuer, digest, noRevocationAvailable, outerSignatureAlgorithm, rejectUnprocessedCritical, basicConstraintsValue, assertVersionForm, x509Verified, classicalEntry, CLASSICAL_ALGORITHM_UNSUPPORTED} from './cert-der.mjs';
 import {DerError, greatest, least} from './der.mjs';
-import {compareDirectoryNames} from './pinned-constraints.mjs';
 import {parseOcsp, admitOcspSigner, assertOcspSigningUsage, ocspCoversExpired, laterRevocation, mayBeBackdated, RESPONDER_KEY_CERTIFICATES,
   ocspCertificates, sameKeyCertificates} from './ocsp-der.mjs';
 import {parseCrl, combineBaseAndDelta, freshestUris, admitCrlSigner, crlReadKey, assertRolloverOrder, assertSameCrlIssuer,
-  ALL_REASON_FLAGS, distributionReasons, crlCoversExpired} from './crl-der.mjs';
+  ALL_REASON_FLAGS, distributionReasons, crlCoversExpired, groupNaming, unreadableGroup} from './crl-der.mjs';
 import {MTC_ISSUANCE_OPEN, admittedPolicy, assessRawMtcIssuanceBeforeFormCheck, mtcCaName, mtcProofForm} from './raw-mtc-issuance.mjs';
 import {assessMtcSignerIssuance, assessRawMtcRelativeIssuanceBeforeFormCheck} from './raw-mtc-relative.mjs';
 import {assessRawMtcLdpResponseBeforeFormCheck, MAX_MTC_LDP_RESPONSE_BYTES} from './raw-mtc-ldp.mjs';
@@ -324,47 +323,76 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
     if (receipt.observedAt > knownAt) return decision('INDETERMINATE', 'RECORD_NOT_YET_KNOWN', observed);
   }
 
+  function goodRecordCode(good) {
+    // A record issued after expiry must still cover the certificate.
+    if (!negativeEvidence) {
+      if (kind === 'CRL' && !crlCoversExpired(observation, targetNotAfter)) return 'CRL_TARGET_EXPIRED_BEFORE_CRL';
+      if (kind === 'OCSP' && !ocspCoversExpired(observation, targetNotAfter)) return 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE';
+    }
+    if (kind === 'CRL' && observation.reasonsMask && !ALL_REASON_FLAGS.every(f => observation.reasonsMask.includes(f)))
+      return 'CRL_REASONS_NOT_COVERED';
+    if (!good) return null;
+    // The history keeps a good record outside its interval. These refusals precede the interval check.
+    if (mayBeBackdated(laterOfResponder, admittedReceipt)) return 'RESPONDER_REVOKED_AFTER_RESPONSE';
+    if (!negativeEvidence && history.conflictOnly !== true) {
+      if (noRevocation) return 'TARGET_NO_REVOCATION_AVAILABLE';
+      if (freshestRequired) return 'CRL_FRESHEST_REQUIRED';
+    }
+    return null;
+  }
+
   // The receipt rules come before the conflict.
   if (conflict) return decision('REJECTED', 'OCSP_REASON_CONFLICT', observed);
-  // toBeRevoked: a group in force at the state time (R <= stateAt <= nextUpdate) that names the target
-  // revokes it at R; one this reference cannot evaluate (a name subtree, or an issuer that is not a directoryName) blocks
-  // any conclusion other than a listing; before R a group is a notice only. Every group in force counts beside the listing
-  // and the other groups. Negative evidence reads it in parseCrl.
+  // An announced group takes effect at R if R is at or before the state time and within the CRL's interval.
+  // The public single-status entries also require the state time to be within the interval's end. An unreadable
+  // group follows the same bounds, and every applicable group is considered beside listed entries.
+  // Negative evidence reads the groups in parseCrl.
   if (kind === 'CRL' && !negativeEvidence && observation.toBeRevoked?.length) {
-    const inForce = observation.toBeRevoked.filter(g => g.time <= stateAt && (observation.nextUpdate === null || stateAt <= observation.nextUpdate));
-    const unreadable = g => g.subtree || g.issuer === 'other';
-    if (observation.status !== 'REVOKED' && inForce.some(unreadable)) return decision('UNSUPPORTED', 'CRL_TO_BE_REVOKED_UNSUPPORTED', observed);
+    const inForce = observation.toBeRevoked.filter(g => g.time <= stateAt &&
+      (observation.nextUpdate === null || (history.announcedWithinInterval ? stateAt : g.time) <= observation.nextUpdate));
+    // Only a listed revocation decides beside a group that cannot be read. A hold may be released and is no such revocation.
+    const listedRevocation = statements.some(s => !isHold(s));
+    if (!listedRevocation && inForce.some(unreadableGroup)) return decision('UNSUPPORTED', 'CRL_TO_BE_REVOKED_UNSUPPORTED', observed);
     // A group whose issuer cannot be compared under RFC 4518 (whatever its range) is a statement beside the target: it blocks
     // the result only when nothing lists the target with a revocation; a hold alone is not one.
-    const beside = [];
-    const ofIssuer = g => {
-      if (g.issuer === null) return true;
-      const outcome = compareDirectoryNames(g.issuer, targetIssuerName);
-      if (outcome === 'INCOMPARABLE') beside.push({revocationTime: g.time, invalidityDate: null, timeBound: false});
-      return outcome === 'EQUAL';
-    };
-    const hits = inForce.filter(g => !unreadable(g) && ofIssuer(g) &&
-      (g.serials ? g.serials.includes(targetSerial) : g.start <= targetSerial && targetSerial <= g.end));
-    if (beside.length && observation.status !== 'REVOKED' && !hits.some(h => !isHold(h)))
+    const naming = inForce.map(g => groupNaming(g, targetSerial, targetIssuerName)), saying = what => inForce.filter((g, i) => naming[i] === what);
+    const beside = saying('INCOMPARABLE').map(g => ({revocationTime: g.time, invalidityDate: null, timeBound: false}));
+    const hits = saying('NAMED');
+    if (beside.length && !listedRevocation && !hits.some(h => !isHold(h)))
       return decision('UNSUPPORTED', 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', observed);
     if (beside.length) {
       observation = {...observation, nameFormNeighbour: true, nameFormNeighbours: [...(observation.nameFormNeighbours ?? []), ...beside]};
       observed = {...observed, ...observation};
     }
     if (hits.length) {
+      if (history.announcedGoodRecord && statements.every(isHold)) {
+        // A held form fault of the record refuses a good record first. A hold in an entry is read before the other rules of a good
+        // record; one in a group is not, since a range of serial numbers does not show that the CRL still keeps the certificate.
+        const code = mark.record ?? (observation.entryListed ? null : goodRecordCode(true));
+        if (code !== null) observed.goodRecordCode = code;
+        if (statements.length && !observation.entryListed) observed.heldInGroup = true;
+        observed.announcedOnly = true;
+      }
       statements = [...statements, ...hits.map(g => ({revocationTime: g.time, reason: g.reason, invalidityDate: null, timeBound: false}))];
       observation = withStatements(observation, statements, policy.compromiseMode, stateAt);
       observed = {...observed, ...observation};
     }
   }
+  // Without an announcement the same holds for a record whose only statements are holds in revokedGroups groups.
+  if (kind === 'CRL' && !negativeEvidence && history.announcedGoodRecord && !observed.announcedOnly && !observation.entryListed &&
+      statements.length && statements.every(isHold)) {
+    const code = goodRecordCode(true);
+    if (code !== null) observed.goodRecordCode = code;
+    observed.heldInGroup = true;
+  }
   // Statements beside the target whose issuer cannot be compared (nameFormNeighbours, from any CRL read here, whatever their
-  // time): without a listing of the target they refuse the result. Beside one, nameFormNeighbour stays on the result, and a
+  // time): without a listed revocation of the target they refuse the result. Beside one, nameFormNeighbour stays on the result, and a
   // neighbour earlier than the listing, or one whose time is only an upper bound, makes the listing's time an upper bound
   // (revocationTimeBound): the revocation it may state could be earlier.
   const neighbours = observation.nameFormNeighbours ?? [];
   const groupTimeBound = observation.revocationTimeBound === true;
   if (neighbours.length) {
-    if (observation.status !== 'REVOKED') return decision('UNSUPPORTED', 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', withoutNeighbours(observed));
+    if (!statements.some(s => !isHold(s))) return decision('UNSUPPORTED', 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', withoutNeighbours(observed));
     const listedAt = least((statements.length ? statements : [observation]).map(s => statementTime(s, policy.compromiseMode)));
     const earlier = neighbours.some(n => n.timeBound || statementTime(n, policy.compromiseMode) < listedAt);
     observation = {...observation, nameFormNeighbour: true, revocationTimeBound: groupTimeBound || earlier};
@@ -376,42 +404,28 @@ function assessMarkedStatus({kind, recordDer, targetDer, issuerDer, responderDer
       observation.invalidityDate !== null
       ? Math.min(observation.revocationTime, observation.invalidityDate)
       : observation.revocationTime;
+    // What a revocation that is not in force at the state time leaves open about it. A neighbour that may hold at the state time (its
+    // time not after it, or only an upper bound) refuses the result; when every neighbour's time is known and after the state time
+    // the state is read as without them. A revokedGroups time without invalidityDate (timeBound) is an upper bound: it cannot show
+    // the state time before it.
+    const openBefore = timeBound => neighbours.some(n => n.timeBound || statementTime(n, policy.compromiseMode) <= stateAt)
+      ? 'CRL_ISSUER_NAME_FORM_UNSUPPORTED' : timeBound ? 'CRL_REVOKED_GROUP_TIME_UNKNOWN' : null;
     // certificateHold (RFC 5280 section 5.3.1) suspends the certificate and may be released.
-    if (observation.reason === 6 && stateAt >= effective)
+    if (observation.reason === 6 && stateAt >= effective) {
+      // The status history reads on behind the hold: openBehindHold is the code of a revocation of the record that stays open.
+      const revocations = history.carryHeld === true ? statements.filter(s => !isHold(s)) : [];
+      const open = revocations.length ? openBefore(revocations.some(s => s.timeBound)) : null;
       return decision('INDETERMINATE', kind === 'OCSP' ? 'OCSP_CERTIFICATE_ON_HOLD' : 'CRL_CERTIFICATE_ON_HOLD',
-        {...observed, holdTime: effective});
-    // Before the listing a neighbour that may hold at the state time (its time not after it, or only an upper bound) refuses
-    // the result; when every neighbour's time is known and after the state time the state is read as without them.
-    if (stateAt < effective && neighbours.some(n => n.timeBound || statementTime(n, policy.compromiseMode) <= stateAt))
-      return decision('UNSUPPORTED', 'CRL_ISSUER_NAME_FORM_UNSUPPORTED', observed);
-    // A revokedGroups time without invalidityDate is an upper bound: it cannot show the state time before it.
-    if (groupTimeBound && stateAt < effective)
-      return decision('INDETERMINATE', 'CRL_REVOKED_GROUP_TIME_UNKNOWN', observed);
+        {...observed, holdTime: effective, ...(open === null ? {} : {openBehindHold: open})});
+    }
+    const open = stateAt < effective ? openBefore(groupTimeBound) : null;
+    if (open !== null) return decision(open === 'CRL_ISSUER_NAME_FORM_UNSUPPORTED' ? 'UNSUPPORTED' : 'INDETERMINATE', open, observed);
     return stateAt >= effective
       ? decision('REVOKED', null, {...observed, effectiveRevocationAt: effective})
       : decision('INDETERMINATE', 'REVOCATION_AFTER_STATE_TIME', observed);
   }
-  // A record issued after the target's notAfter speaks for it only when it keeps expired certificates from a time at or
-  // before that notAfter: expiredCertsOnCRL for a CRL, archiveCutoff for OCSP, on the ordinary
-  // and MTC paths alike.
-  if (kind === 'CRL' && !negativeEvidence && !crlCoversExpired(observation, targetNotAfter))
-    return decision('INDETERMINATE', 'CRL_TARGET_EXPIRED_BEFORE_CRL', observed);
-  if (kind === 'OCSP' && !negativeEvidence && !ocspCoversExpired(observation, targetNotAfter))
-    return decision('INDETERMINATE', 'OCSP_TARGET_EXPIRED_BEFORE_RESPONSE', observed);
-  // A listed entry decides whatever its reason (RFC 5280 section 6.3.3); the absence of one shows no revocation only
-  // when the reasons covered reach every reason (interim_reasons_mask).
-  if (kind === 'CRL' && observation.reasonsMask && !ALL_REASON_FLAGS.every(f => observation.reasonsMask.includes(f)))
-    return decision('INDETERMINATE', 'CRL_REASONS_NOT_COVERED', observed);
-  // Before the interval: the history path keeps a good record outside its interval, so it must not be the reason here.
-  if (observation.status === 'GOOD' && mayBeBackdated(laterOfResponder, admittedReceipt))
-    return decision('INDETERMINATE', 'RESPONDER_REVOKED_AFTER_RESPONSE', observed);
-  // Nor may it hide that no good record can show that this target is not revoked: a noRevAvail target, or one that needs its
-  // freshest CRL. A listed revocation has decided above, and an unknown status keeps its order. The result keeps the status and
-  // the times of the record, which the history and the document entries compare with other records.
-  if (observation.status === 'GOOD' && !negativeEvidence && history.conflictOnly !== true) {
-    if (noRevocation) return decision('INDETERMINATE', 'TARGET_NO_REVOCATION_AVAILABLE', observed);
-    if (freshestRequired) return decision('INDETERMINATE', 'CRL_FRESHEST_REQUIRED', observed);
-  }
+  const goodCode = goodRecordCode(observation.status === 'GOOD');
+  if (goodCode !== null) return decision('INDETERMINATE', goodCode, observed);
   if (observation.nextUpdate === null || stateAt < observation.thisUpdate ||
       stateAt > observation.nextUpdate)
     return decision('INDETERMINATE', 'STATUS_INTERVAL_NOT_COVERED', observed);
@@ -451,7 +465,8 @@ const negativeStatements = observation => (observation.targetEntries ?? observat
 // The CRLs of a reason-partitioned set read as one (RFC 5280 section 6.3.3): every part's listing counts, whatever the order of
 // the parts; the reasons are their union and the window their intersection. A statement beside the target whose issuer cannot
 // be compared, in any part, stays with the result (nameFormNeighbours).
-const withoutNeighbours = ({nameFormNeighbours, ...rest}) => rest;
+// entryListed is for the reading here only.
+const withoutNeighbours = ({nameFormNeighbours, entryListed, ...rest}) => rest;
 
 export function unionOfReasonParts(observation, reasonParts, policy, stateAt) {
   const all = [observation, ...reasonParts];
@@ -837,7 +852,7 @@ function withUndecidedKeyCertificates(result, undecided) {
 // carried (the status history only): certificates of the stream's other records, read as carried by the response.
 // onCarried receives the SHA-256 of each undecided carried certificate that is counted.
 // keyMemo (the status history only): its judgements of the same-key certificates for one call (sameKeyCertificates).
-function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [], onCarried, keyMemo, carryHeld = false, targetHold, conflictOnly = false, onAttribution} = {}) {
+function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [], onCarried, keyMemo, carryHeld = false, targetHold, conflictOnly = false, announcedWithinInterval = false, onAttribution} = {}) {
   if (!input || typeof input !== 'object') fail('RAW_STATUS_INPUT');
   // A copy of each; with the history's memo, one copy per certificate for the whole call, so that its parse is kept too.
   const copies = keyMemo ? (keyMemo.copies ??= new WeakMap()) : undefined;
@@ -1018,7 +1033,7 @@ function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [],
     }
     // Explicit application restriction for direct OCSP ResponseData signing.
     if (kind === 'OCSP' && !(usage & 0x80)) throw new DerError('OCSP_SIGNING_KEY_USAGE');
-  }, true, input.negativeEvidence === true, {carryHeld, targetHold, conflictOnly, attributeOnly: onAttribution !== undefined,
+  }, true, input.negativeEvidence === true, {carryHeld, targetHold, conflictOnly, announcedWithinInterval, announcedGoodRecord: afterExpiry, attributeOnly: onAttribution !== undefined,
     onAttribution,
     unprovenDelegate: () => open?.issuanceOpenFor === 'DELEGATE'});
   // Of a candidate seen by the ranges and by the CRL the first entry stands; the given are read first on both. An open issuance
@@ -1036,11 +1051,11 @@ function assessRawMtcStatus_unchecked(input, {afterExpiry = false, carried = [],
 
 // PQ-first S2: classical signatures verified by this entry pass the single deadline gate in cert-der.mjs.
 export function assessRawStatus(input) {
-  return classicalEntry('STATUS', input?.stateAt, input, () => assessRawStatus_unchecked(input));
+  return classicalEntry('STATUS', input?.stateAt, input, () => assessRawStatus_unchecked(input, {announcedWithinInterval: true}));
 }
 
 export function assessRawMtcStatus(input) {
-  return classicalEntry('STATUS', input?.stateAt, input, () => assessRawMtcStatus_unchecked(input));
+  return classicalEntry('STATUS', input?.stateAt, input, () => assessRawMtcStatus_unchecked(input, {announcedWithinInterval: true}));
 }
 
 // For the status history: the same entry, with the certificates that the stream's other records carry, which count as carried.
@@ -1058,7 +1073,7 @@ export function statusForHistory(input, carried, keyMemo, {carryHeld = false} = 
 // For the document entries (section 6.2). They decide the end of the target and of the MTC CA themselves, and their own
 // classicalEntry applies the deadlines and the caller's coverage once to every signature, those of the records included.
 // hold: receives the held code of the target in hold.form; without it such a target is refused as by the other entries.
-// conflictOnly: the record is carried after an archive timestamp and only checked for a conflict; its thisUpdate is not compared
+// conflictOnly: the record is carried after an archive timestamp; its thisUpdate is not compared
 // with its producedAt (profile section P1.2.16), and a good one is read as for a target without noRevAvail or a critical
 // freshestCRL (profile section P1.2.11).
 export function mtcStatusForDocument(input, hold, {conflictOnly = false, onAttribution} = {}) {

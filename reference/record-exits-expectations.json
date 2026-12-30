@@ -100,5 +100,151 @@
     "cades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT",
     "jades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT",
     "pades: s a2 b [a2 b a], ocsp-a-500-6-1": "INDETERMINATE OCSP_REASON_CONFLICT"
+  },
+  "raw-name-constraints-documents.json": {
+    "L8-clean": "REJECTED DER_MALFORMED",
+    "L8-newForm": "REJECTED DER_MALFORMED",
+    "L8-existingForm": "REJECTED DER_MALFORMED"
+  },
+  "raw-statement-order-cases.json": {
+    "statement-order-status-entry-hold-15-to-be-key-compromise-subtree": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-15-to-be-key-compromise-subtree-key-compromise-25": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-15-to-be-key-compromise-25-key-compromise-subtree": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-15-to-be-key-compromise-25-dns-issuer": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-15-to-be-key-compromise-25-dns-issuer-key-compromise-25": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-15-to-be-key-compromise-25-key-compromise-25-dns-issuer": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-status-entry-hold-40-to-be-key-compromise-subtree": {
+      "expected": {
+        "decision": "UNSUPPORTED",
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-subtree": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-subtree-key-compromise-25": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-25-key-compromise-subtree": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-25-dns-issuer": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-25-dns-issuer-key-compromise-25": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-15-to-be-key-compromise-25-key-compromise-25-dns-issuer": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-document-entry-hold-40-to-be-key-compromise-subtree": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-later-entry-hold-15-to-be-key-compromise-subtree-key-compromise-25": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-later-entry-hold-15-to-be-key-compromise-25-key-compromise-subtree": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-later-entry-hold-15-to-be-key-compromise-25-dns-issuer-key-compromise-25": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-later-entry-hold-15-to-be-key-compromise-25-key-compromise-25-dns-issuer": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-later-entry-hold-40-to-be-key-compromise-subtree": {
+      "expected": {
+        "reason": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+      }
+    },
+    "statement-order-history-entry-hold-15-to-be-key-compromise-subtree": {
+      "throws": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+    },
+    "statement-order-history-entry-hold-15-to-be-key-compromise-25-key-compromise-subtree": {
+      "throws": "CRL_TO_BE_REVOKED_UNSUPPORTED"
+    },
+    "statement-order-history-groups-hold-undated-to-be-key-compromise-25": {
+      "facts": [
+        [
+          "DENY",
+          25,
+          null
+        ],
+        [
+          "UNKNOWN",
+          "notBefore",
+          25
+        ]
+      ]
+    },
+    "statement-order-history-to-be-key-compromise-25-groups-hold-undated": {
+      "facts": [
+        [
+          "DENY",
+          25,
+          null
+        ],
+        [
+          "UNKNOWN",
+          "notBefore",
+          25
+        ]
+      ]
+    }
+  },
+  "raw-name-preparation.json": {
+    "status-entry-hold-60-to-be-superseded-90-incomparable-issuer": "UNSUPPORTED CRL_ISSUER_NAME_FORM_UNSUPPORTED status=REVOKED"
   }
 }

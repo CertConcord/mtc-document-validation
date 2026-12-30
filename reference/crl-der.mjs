@@ -28,7 +28,7 @@ const OID = {
 };
 
 // toBeRevoked (ITU-T X.509 (10/2019) section 9.5.2.6): groups of certificates the CRL issuer announces it
-// will revoke at revocationTime R; between R and the CRL's nextUpdate they are revoked. Each group gives its issuer
+// will revoke at revocationTime R. A group takes effect at R when R is at or before nextUpdate. Each group gives its issuer
 // (null for the CRL issuer, the directoryName, or 'other' for another GeneralName form), its reason (or null), R and
 // either serial numbers, an inclusive serial range, or a name subtree ('subtree', which this reference cannot
 // evaluate). R must be later than thisUpdate (DER_MALFORMED).
@@ -106,6 +106,26 @@ function revokedGroupsList(value, thisUpdate, readTime = strictTime) {
     if (i !== parts.length || (start !== null && end !== null && start > end)) bad('DER_MALFORMED');
     return {issuer, reason, invalidityDate, timeFault, start, end, modulus};
   });
+}
+
+// What a revokedGroups or toBeRevoked group says of a certificate, given by its serial number and its issuer: 'NAMED'; 'OTHER',
+// other certificates only; 'INCOMPARABLE', an issuer that cannot be compared under RFC 4518, whatever the range; or 'UNREADABLE', a
+// name subtree, a modulus, an issuer that is not a directoryName, or a serial number equal to the endingNumber of a revokedGroups
+// range. The end of a revokedGroups range is exclusive and may be absent; that of a toBeRevoked range is inclusive.
+// unreadableGroup: the groups that cannot be read whatever the certificate.
+export const unreadableGroup = group => group.issuer === 'other' || group.subtree === true || group.modulus === true;
+export function groupNaming(group, serial, issuer) {
+  if (unreadableGroup(group)) return 'UNREADABLE';
+  const compared = group.issuer === null ? 'EQUAL' : compareDirectoryNames(group.issuer, issuer);
+  if (compared !== 'EQUAL') return compared === 'INCOMPARABLE' ? 'INCOMPARABLE' : 'OTHER';
+  let named;
+  if (group.serials) named = group.serials.includes(serial);
+  else {
+    const {start, end} = group, exclusive = group.modulus !== undefined;
+    named = (start === null || start <= serial) && (end === null || serial <= end);
+    if (named && exclusive && serial === end) return 'UNREADABLE';
+  }
+  return named ? 'NAMED' : 'OTHER';
 }
 
 // The time readers of parseCrl: strictTime reads every time through encodedTime (a seven-bit fault is DER_MALFORMED);
@@ -541,8 +561,8 @@ function crlRecord({recordDer, target, issuer: targetIssuer, directMtcCa = false
     if (expired) expiredCertsOnCrl = held(readTime(one(expired.value, 0x18)));
     const number = ext.get(OID.crlNumber);
     if (number) crlNumber = positiveInteger(one(number.value, 0x02));
-    // toBeRevoked and revokedGroups are read on the single-CRL, negative-evidence and TSA paths
-    // and refused on every other; revokedGroups is read whether or not it is marked critical.
+    // Read both group extensions on complete direct CRLs. This module applies the groups on the negative-evidence
+    // and TSA paths. revokedGroups is read whether or not it is marked critical.
     const announced = ext.get(OID.toBeRevoked), grouped = ext.get(OID.revokedGroups);
     if (announced || grouped) {
       if (crlIssuer) bad('CRL_INDIRECT_UNSUPPORTED');
@@ -627,18 +647,18 @@ function crlForTarget(part, {target, directMtcCa = false, allowNoDistributionPoi
   // endingNumber, a modulus, a name subtree or an issuer that is not a directoryName cannot be evaluated here and is
   // refused on every path (CRL_REVOKED_GROUPS_UNSUPPORTED). On the negative-evidence and TSA paths a toBeRevoked group
   // whose R is not after nextUpdate is a revocation at R, and one that cannot be evaluated is refused
-  // (CRL_TO_BE_REVOKED_UNSUPPORTED); elsewhere raw-status applies toBeRevoked at its state time. Without an invalidityDate
-  // the group's time, thisUpdate, is only an upper bound (timeBound, and revocationTimeBound on the result).
+  // (CRL_TO_BE_REVOKED_UNSUPPORTED). On the other paths raw-status applies the group from R if R is within the
+  // CRL interval; public single-status entries also require the state time to be no later than nextUpdate.
+  // Without an invalidityDate a revokedGroups time, thisUpdate, is only an upper bound (timeBound, and revocationTimeBound on the result).
   const serialNumber = BigInt('0x' + target.serial);
-  const ofIssuer = (g, statement) => g.issuer === null || ofTargetIssuer(g.issuer, statement);
   const groupHits = [];
   for (const g of revokedGroups) {
-    if (g.issuer === 'other' || g.subtree || g.modulus) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
+    const naming = groupNaming(g, serialNumber, target.issuer);
+    if (naming === 'UNREADABLE') bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
     // Without an invalidityDate a group's time, thisUpdate, is only an upper bound.
-    if (!ofIssuer(g, () => ({revocationTime: g.invalidityDate ?? thisUpdate, invalidityDate: g.invalidityDate, timeBound: g.invalidityDate === null})) ||
-        (g.start !== null && serialNumber < g.start)) continue;
-    if (g.end !== null && serialNumber === g.end) bad('CRL_REVOKED_GROUPS_UNSUPPORTED');
-    if (g.end === null || serialNumber < g.end) {
+    if (naming === 'INCOMPARABLE')
+      incomparable.push({revocationTime: g.invalidityDate ?? thisUpdate, invalidityDate: g.invalidityDate, timeBound: g.invalidityDate === null});
+    if (naming === 'NAMED') {
       // A held seven-bit fault in the time of a group that names the target is what lists it: refused.
       if (g.timeFault) bad('DER_MALFORMED');
       groupHits.push({revocationTime: g.invalidityDate ?? thisUpdate, reason: g.reason, invalidityDate: g.invalidityDate,
@@ -652,9 +672,10 @@ function crlForTarget(part, {target, directMtcCa = false, allowNoDistributionPoi
   if (matches.length && groupHits.length && !negativeEvidence) bad('CRL_DUPLICATE_TARGET');
   if (negativeEvidence || mlDsaIssuer) for (const g of toBeRevoked) {
     if (nextUpdate !== null && g.time > nextUpdate) continue;
-    if (g.subtree || g.issuer === 'other') bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
-    if (ofIssuer(g, () => ({revocationTime: g.time, invalidityDate: null, timeBound: false})) &&
-        (g.serials ? g.serials.includes(serialNumber) : g.start <= serialNumber && serialNumber <= g.end)) {
+    const naming = groupNaming(g, serialNumber, target.issuer);
+    if (naming === 'UNREADABLE') bad('CRL_TO_BE_REVOKED_UNSUPPORTED');
+    if (naming === 'INCOMPARABLE') incomparable.push({revocationTime: g.time, invalidityDate: null, timeBound: false});
+    if (naming === 'NAMED') {
       if (g.timeFault) bad('DER_MALFORMED');
       groupHits.push({revocationTime: g.time, reason: g.reason, invalidityDate: null});
     }
@@ -673,7 +694,8 @@ function crlForTarget(part, {target, directMtcCa = false, allowNoDistributionPoi
   return {recordSha256, signerSha256,
     targetSerial: target.serial, distributionPoint, distributionPoints, partitionDistributionPoints: partitionUris, partitionDer, crlNumber, baseCrlNumber, thisUpdate, nextUpdate,
     removedEntries, heldEntries, released: matches[0]?.reason === 8, reasonsMask, expiredCertsOnCrl, toBeRevoked, revokedGroups, crlStream, scopeForm, timeForm,
-    status: first ? 'REVOKED' : 'GOOD', hasFutureRevocation,
+    // entryListed: an entry, and not only a group, lists the target, so the CRL still keeps the certificate.
+    entryListed: listed.length > 0, status: first ? 'REVOKED' : 'GOOD', hasFutureRevocation,
     revocationTime: (first ?? matches[0])?.revocationTime ?? null,
     reason: (first ?? matches[0])?.reason ?? null,
     invalidityDate: (first ?? matches[0])?.invalidityDate ?? null,
@@ -858,14 +880,16 @@ export function isDeltaCrl(recordDer) {
 
 // Whether a CRL of the target's issuer may say something about the target: an entry with its serial number for that issuer
 // (RFC 5280 section 5.3.3 for an indirect CRL), or an extension that speaks of certificates outside the entries. A CRL that
-// cannot be read this far may.
-export function crlMayNameTarget(recordDer, target, {listedOnly = false} = {}) {
+// cannot be read this far may. groupsAt, for a CRL refused for its statusReferrals: only what the CRL states itself counts, and
+// that is an entry or a group (groupNaming) that does not name other certificates only, a toBeRevoked group from its time R
+// if R is not after groupsAt and not after nextUpdate.
+export function crlMayNameTarget(recordDer, target, {groupsAt} = {}) {
   try {
     const fields = children(expect(children(one(Buffer.from(recordDer), 0x30))[0], 0x30));
     let at = fields[0].tag === 0x02 ? 1 : 0;
     let entryIssuer = Buffer.from(raw(expect(fields[at + 1], 0x30)));
     at += 3;
-    if ([0x17, 0x18].includes(fields[at]?.tag)) at++;
+    const thisUpdate = fields[at - 1], nextUpdate = [0x17, 0x18].includes(fields[at]?.tag) ? fields[at++] : null;
     const entries = fields[at]?.tag === 0x30 ? children(fields[at++]).map(entry => revokedEntry(entry, true)) : [];
     if (fields[at]?.tag === 0xa0) {
       const ext = extensions(one(content(fields[at++]), 0x30));
@@ -875,7 +899,15 @@ export function crlMayNameTarget(recordDer, target, {listedOnly = false} = {}) {
       const scope = ext.get(OID.issuingDistributionPoint), attributes = ext.get(OID.aaIssuingDistributionPoint);
       const has = (extension, tag, value) => children(one(extension.value, 0x30)).some(field => field.tag === tag && content(field).equals(Buffer.from([value])));
       if (scope ? has(scope, 0x85, 0xff) : attributes && (!target.extensions.has(OID.soaIdentifier) || has(attributes, 0x85, 0x00))) return false;
-      if (!listedOnly && [OID.toBeRevoked, OID.revokedGroups, OID.crlScope].some(id => ext.has(id))) return true;
+      const announced = ext.get(OID.toBeRevoked), grouped = ext.get(OID.revokedGroups);
+      if (groupsAt === undefined) {
+        if (announced || grouped || ext.has(OID.crlScope)) return true;
+      } else if (announced || grouped) {
+        const issuedAt = encodedTime(thisUpdate), until = Math.min(groupsAt, nextUpdate === null ? Infinity : encodedTime(nextUpdate));
+        const groups = [...(grouped ? revokedGroupsList(grouped.value, issuedAt) : []),
+          ...(announced ? toBeRevokedGroups(announced.value, issuedAt).filter(g => g.time <= until) : [])];
+        if (groups.some(g => groupNaming(g, BigInt('0x' + target.serial), target.issuer) !== 'OTHER')) return true;
+      }
     }
     if (at !== fields.length) return true;
     return entries.some(entry => {
@@ -1044,10 +1076,10 @@ export function combineBaseAndDelta(base, delta, rolloverSigners = []) {
   const decided = delta.status === 'REVOKED' ? delta : base;
   const release = delta.released ? {status: 'GOOD', revocationTime: null, reason: null, invalidityDate: null,
     releasedHold: {holdTime: base.revocationTime, releasedBy: delta.thisUpdate}} : {};
-  // A statement whose issuer cannot be compared, in either CRL, stays beside the listing the pair decides on; without a
-  // listing the pair is refused.
+  // A statement whose issuer cannot be compared, in either CRL, stays beside the revocation the pair decides on; without one,
+  // or beside a hold only, the pair is refused.
   const nameFormNeighbours = [...(base.nameFormNeighbours ?? []), ...(delta.nameFormNeighbours ?? [])];
-  if (nameFormNeighbours.length && (release.status ?? decided.status) !== 'REVOKED') bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
+  if (nameFormNeighbours.length && (release.status || decided.status !== 'REVOKED' || decided.reason === 6)) bad('CRL_ISSUER_NAME_FORM_UNSUPPORTED');
   return {...decided, ...release, ...(nameFormNeighbours.length ? {nameFormNeighbour: true, nameFormNeighbours} : {}),
     recordSha256: base.recordSha256, deltaSha256: delta.recordSha256,
     crlNumber: base.crlNumber, deltaCrlNumber: delta.crlNumber, baseCrlNumber: delta.baseCrlNumber,

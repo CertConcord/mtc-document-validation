@@ -1,4 +1,5 @@
 import test from 'node:test';
+import expectations from './record-exits-expectations.json' with {type: 'json'};
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -12,6 +13,8 @@ import {results} from './name-constraints-documents-run.mjs';
 // is the result, and in every other case the fault's code is. A fault of the link between a TSA and its CA refuses the document at
 // that TSA's token; a delegated responder of the archive TSA's CA whose link has a fault is read.
 const corpus = JSON.parse(readFileSync(new URL('../vectors/raw-name-constraints-documents.json', import.meta.url)));
+const replacements = expectations['raw-name-constraints-documents.json'];
+const expectedOf = row => replacements[row.id] ?? row.expected;
 const HELD = {sevenBit: 'REJECTED DER_MALFORMED', newForm: 'UNSUPPORTED MTC_TARGET_NAME_FORM_UNSUPPORTED',
   existingForm: 'UNSUPPORTED MTC_TARGET_NAME_FORM_UNSUPPORTED'};
 
@@ -26,15 +29,23 @@ test('the name constraints documents corpus records exact bytes', () => {
   assert.equal(new Set(corpus.rows.map(r => r.id)).size, 122);
 });
 
+test('registered name constraints expectations differ from their vector rows', () => {
+  for (const [id, expected] of Object.entries(replacements)) {
+    const row = corpus.rows.find(row => row.id === id);
+    assert.ok(row, id);
+    assert.notEqual(row.expected, expected, id);
+  }
+});
+
 const actual = new Map(results(corpus).map(r => [r.id, r.actual]));
 for (const r of corpus.rows) test(`name constraints documents: ${r.id}`, () =>
-  assert.deepEqual(actual.get(r.id), Object.fromEntries(r.formats.map(f => [f, r.expected]))));
+  assert.deepEqual(actual.get(r.id), Object.fromEntries(r.formats.map(f => [f, expectedOf(r)]))));
 
 test('a held fault gives the rejection of the clean signer or its own code', () => {
-  const clean = new Map(corpus.rows.filter(r => r.link === 'clean' && !r.tsa).map(r => [r.row, r.expected]));
+  const clean = new Map(corpus.rows.filter(r => r.link === 'clean' && !r.tsa).map(r => [r.row, expectedOf(r)]));
   assert.equal(clean.size, 26);
   for (const r of corpus.rows.filter(r => r.link !== 'clean'))
-    assert.equal(r.expected, clean.get(r.row).startsWith('REJECTED') ? clean.get(r.row) : HELD[r.link], r.id);
+    assert.equal(expectedOf(r), clean.get(r.row).startsWith('REJECTED') ? clean.get(r.row) : HELD[r.link], r.id);
 });
 
 test('the outcome of a held signer keeps the hash of the document and nothing else of the result', () => {
